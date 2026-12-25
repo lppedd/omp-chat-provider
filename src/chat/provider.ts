@@ -19,6 +19,7 @@ import { ConnectionFlow } from "../extension/connectionFlow.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
+import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 import { lacksEarlierMessages } from "./convert.ts";
@@ -48,6 +49,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     @Inject(ReplyStore) private readonly store: ReplyStore,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
     @Inject(ConnectionFlow) private readonly connectionFlow: ConnectionFlow,
+    @Inject(Quotas) private readonly quotas: Quotas,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
     registry.onDidChange(() => this.changed.fire());
@@ -128,6 +130,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       }
 
       await saved;
+      this.quotas.requestUpdate();
     } catch (error) {
       if (token.isCancellationRequested) {
         return;

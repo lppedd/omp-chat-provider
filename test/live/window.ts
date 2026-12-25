@@ -210,15 +210,41 @@ async function connectPage(port: number) {
       socket.send(JSON.stringify({ id: id, method: method, params: params }));
     });
 
+  const evaluate = async (expression: string): Promise<any> =>
+    (
+      await send("Runtime.evaluate", {
+        expression: expression,
+        returnByValue: true,
+        awaitPromise: true,
+      })
+    ).result.value;
+
+  /**
+   * Uses the mouse on the first visible element with exactly this text. Returns its
+   * position if there is one.
+   */
+  const mouse = async (text: string, types: string[]) => {
+    const point: { x: number; y: number } | undefined = await evaluate(`(() => {
+      const element = [...document.querySelectorAll('.monaco-workbench *')].find(node => node.childElementCount === 0 && node.textContent.trim() === ${JSON.stringify(text)} && node.getClientRects().length > 0)
+      const box = element?.getBoundingClientRect()
+      return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    })()`);
+
+    for (const type of point === undefined ? [] : types) {
+      const pressed = type !== "mouseMoved";
+      await send("Input.dispatchMouseEvent", {
+        type: type,
+        ...point,
+        button: pressed ? "left" : "none",
+        clickCount: pressed ? 1 : 0,
+      });
+    }
+
+    return point;
+  };
+
   return {
-    evaluate: async (expression: string): Promise<any> =>
-      (
-        await send("Runtime.evaluate", {
-          expression: expression,
-          returnByValue: true,
-          awaitPromise: true,
-        })
-      ).result.value,
+    evaluate: evaluate,
     type: async (text: string) => send("Input.insertText", { text: text }),
     press: async (key: string, code: number) => {
       for (const type of ["keyDown", "keyUp"]) {
@@ -230,37 +256,8 @@ async function connectPage(port: number) {
         });
       }
     },
-
-    /**
-     * Clicks the first visible element with exactly this text, and tells whether there
-     * was one.
-     */
-    click: async (text: string) => {
-      const { result } = await send("Runtime.evaluate", {
-        returnByValue: true,
-        expression: `(() => {
-          const element = [...document.querySelectorAll('.monaco-workbench *')].find(node => node.childElementCount === 0 && node.textContent.trim() === ${JSON.stringify(text)} && node.getClientRects().length > 0)
-          const box = element?.getBoundingClientRect()
-          return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-        })()`,
-      });
-
-      if (!result.value) {
-        return false;
-      }
-
-      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-        await send("Input.dispatchMouseEvent", {
-          type: type,
-          ...result.value,
-          button: type === "mouseMoved" ? "none" : "left",
-          clickCount: type === "mouseMoved" ? 0 : 1,
-        });
-      }
-
-      return true;
-    },
-
+    hover: async (text: string) => (await mouse(text, ["mouseMoved"])) !== undefined,
+    click: async (text: string) => (await mouse(text, ["mouseMoved", "mousePressed", "mouseReleased"])) !== undefined,
     screenshot: async (path: string) =>
       writeFile(path, Buffer.from((await send("Page.captureScreenshot")).data, "base64")),
   };

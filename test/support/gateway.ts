@@ -26,6 +26,12 @@ export interface MockGateway {
   url: string;
   version: string;
   models: unknown[];
+
+  /**
+   * The accounts in `/v1/usage`.
+   */
+  reports: unknown[];
+
   replies: Reply[];
   readonly requests: Array<{
     readonly path: string;
@@ -64,6 +70,7 @@ export async function startGateway(): Promise<MockGateway> {
     url: "",
     version: "19.8.14",
     models: [MODEL],
+    reports: [],
     replies: [],
     requests: [],
     closed: 0,
@@ -97,6 +104,10 @@ export async function startGateway(): Promise<MockGateway> {
 
     if (path === "/v1/pi/models") {
       return json(200, { models: gateway.models });
+    }
+
+    if (path === "/v1/usage") {
+      return json(200, { generatedAt: Date.now(), reports: gateway.reports });
     }
 
     const reply = gateway.replies.shift() ?? { status: 500, body: '{"error":"no reply scripted"}' };

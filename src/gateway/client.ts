@@ -1,14 +1,21 @@
-import type { GatewayModel, ModelCost, StreamEvent, StreamRequest } from "./protocol.ts";
+import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
 import { errorMessage, finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
 import { GatewayError, GatewayProtocolError, GatewayTokenError } from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
 import { MIN_GATEWAY_VERSION } from "./protocol.ts";
+import { parseUsage } from "./usage.ts";
 
 /**
  * How long the gateway may take to say its version and list its models: 15 seconds. It
  * has both at hand, so a gateway that takes longer hangs.
  */
 const DISCOVERY_TIMEOUT_MS = 15_000;
+
+/**
+ * How long the gateway may take to report the quotas: 1 minute. The gateway may have to
+ * ask every provider first.
+ */
+const USAGE_TIMEOUT_MS = 60_000;
 
 /**
  * What the gateway offers: its version and its chat models.
@@ -38,6 +45,7 @@ export interface Discovery {
  * - `GET /healthz` returns `{ ok, version }` and needs no token.
  * - `GET /v1/pi/models` returns OMP's model catalog.
  * - `POST /v1/pi/stream` sends a conversation to a model and streams the reply.
+ * - `GET /v1/usage` returns the quotas of all accounts.
  *
  * The gateway also has routes that imitate OpenAI and Anthropic. The `pi` routes are OMP's
  * own format. Only they carry every detail of the models and return reasoning without loss.
@@ -70,6 +78,15 @@ export class GatewayClient {
       version: version,
       ...parseModels(await readJson(response)),
     };
+  }
+
+  /**
+   * Reads how much of each account's limits is used. OMP asks the providers for this and
+   * remembers the answers for about 5 minutes, so calling it more often brings nothing new.
+   */
+  async usage(): Promise<QuotaReport> {
+    const response = await this.request("/v1/usage", { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+    return parseUsage(await readJson(response));
   }
 
   /**

@@ -7,6 +7,8 @@ import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
 import { ConnectionFlow } from "../../src/extension/connectionFlow.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
+import { Quotas } from "../../src/quota/quotas.ts";
+import { QuotaStatusBar } from "../../src/quota/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
 
 /**
@@ -30,10 +32,14 @@ export function createClient(url: string, token: string | undefined, storage = "
     .register(ModelRegistry)
     .register(ReplyStore)
     .register(UtilityModels)
+    .register(Quotas)
+    .register(QuotaStatusBar)
     .register(OmpChatProvider);
   const registry = container.resolve(ModelRegistry);
   const store = container.resolve(ReplyStore);
   const provider = container.resolve(OmpChatProvider);
+  const quotas = container.resolve(Quotas);
+  const statusBar = container.resolve(QuotaStatusBar);
   const never = {
     isCancellationRequested: false,
     onCancellationRequested: () => ({ dispose() {} }),
@@ -43,6 +49,9 @@ export function createClient(url: string, token: string | undefined, storage = "
     registry: registry,
     store: store,
     provider: provider,
+    quotas: quotas,
+    statusBar: statusBar,
+    dispose: () => container.dispose(),
     rejected: rejected,
     models: async (): Promise<OmpModel[]> =>
       provider.provideLanguageModelChatInformation({ silent: true }, never as never),

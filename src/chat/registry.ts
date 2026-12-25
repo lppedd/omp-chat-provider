@@ -42,6 +42,8 @@ export interface Connection {
  */
 export class ModelRegistry {
   private readonly changed = new EventEmitter<void>();
+  private readonly refreshed = new EventEmitter<void>();
+  private readonly wasReset = new EventEmitter<void>();
   private current: OmpModel[] = [];
 
   /**
@@ -66,6 +68,17 @@ export class ModelRegistry {
    * Fires when the list of models is no longer the same.
    */
   readonly onDidChange = this.changed.event;
+
+  /**
+   * Fires after every attempt to read the models, also after a failed one.
+   */
+  readonly onDidRefresh = this.refreshed.event;
+
+  /**
+   * Fires when the gateway or its token is no longer the same, so that everything known
+   * about it is out of date.
+   */
+  readonly onDidReset = this.wasReset.event;
 
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
@@ -114,12 +127,15 @@ export class ModelRegistry {
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
     this.update([]);
+    this.wasReset.fire();
   }
 
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.retry);
     this.changed.dispose();
+    this.refreshed.dispose();
+    this.wasReset.dispose();
   }
 
   /**
@@ -160,6 +176,7 @@ export class ModelRegistry {
       this.scheduleRetry();
     } finally {
       this.refreshedAt = url === this.connection.url ? Date.now() : 0;
+      this.refreshed.fire();
     }
   }
 

@@ -101,7 +101,23 @@ export const workspace = {
 };
 
 export const window = {
+  createStatusBarItem: () => ({
+    name: "",
+    text: "",
+    tooltip: undefined,
+    command: undefined,
+    show() {},
+    dispose() {},
+  }),
   showQuickPick: async (_items: unknown[], _options?: unknown): Promise<unknown> => undefined,
   showWarningMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
   showInformationMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
 };
+
+export class MarkdownString {
+  constructor(readonly value: string) {}
+}
+
+export const StatusBarAlignment = { Left: 1, Right: 2 };
+export const QuickPickItemKind = { Separator: -1, Default: 0 };
+export const commands = { executeCommand: async (_command: string): Promise<void> => {} };

@@ -72,6 +72,11 @@
         "category": "OMP Chat Provider"
       },
       {
+        "command": "ompChatProvider.showQuotas",
+        "title": "Show Quotas",
+        "category": "OMP Chat Provider"
+      },
+      {
         "command": "ompChatProvider.setUtilityModel",
         "title": "Set Utility Model (commit messages, titles, summaries)",
         "category": "OMP Chat Provider"

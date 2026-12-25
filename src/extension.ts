@@ -8,6 +8,8 @@ import { Commands } from "./extension/commands.ts";
 import { ConnectionFlow } from "./extension/connectionFlow.ts";
 import { ConnectionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
+import { Quotas } from "./quota/quotas.ts";
+import { QuotaStatusBar } from "./quota/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "./tokens.ts";
 
 /**
@@ -28,6 +30,8 @@ export function activate(context: ExtensionContext): void {
     .register(ReplyStore)
     .register(UtilityModels)
     .register(ConnectionFlow)
+    .register(Quotas)
+    .register(QuotaStatusBar)
     .register(OmpChatProvider)
     .register(Commands);
 

@@ -1,0 +1,159 @@
+import type { Disposable, QuickPickItem, StatusBarItem } from "vscode";
+import type { AccountQuota } from "../gateway/protocol.ts";
+import { Inject } from "@lppedd/di-wise-neo";
+import { commands, MarkdownString, QuickPickItemKind, StatusBarAlignment, window } from "vscode";
+import { errorMessage } from "../shared.ts";
+import { accountTitle, bar, limitTitle, moment, resetText, usedText } from "./format.ts";
+import { Quotas } from "./quotas.ts";
+
+/**
+ * What the item is called, both in the status bar and in the menu that hides its items.
+ */
+const NAME = "OMP Chat Provider";
+const NO_QUOTAS = "OMP reports no quotas for your accounts.";
+
+/**
+ * The "OMP Chat Provider" item in the status bar. Pointing at it shows the quotas of all
+ * accounts, and a click opens them as a list.
+ */
+export class QuotaStatusBar {
+  private readonly item: StatusBarItem;
+  private readonly subscriptions: Disposable[];
+
+  constructor(@Inject(Quotas) private readonly quotas: Quotas) {
+    this.item = window.createStatusBarItem("ompChatProvider.quotas", StatusBarAlignment.Right, 100);
+    this.item.name = NAME;
+    this.item.text = NAME;
+    this.item.command = "ompChatProvider.showQuotas";
+    this.subscriptions = [this.item, quotas.onDidChange(() => this.render())];
+    this.render();
+    this.item.show();
+  }
+
+  dispose(): void {
+    for (const subscription of this.subscriptions) {
+      subscription.dispose();
+    }
+  }
+
+  /**
+   * Reads the quotas again and shows them in a list. The limits are only there to be
+   * read. The last entry leads to the other commands.
+   */
+  async showList(): Promise<void> {
+    const items = this.quotas.refresh().then(() => listItems(this.quotas));
+    const picked = await window.showQuickPick(items, {
+      title: "OMP Quotas",
+      placeHolder: "Limits of the accounts behind your OMP gateway",
+      matchOnDescription: true,
+    });
+
+    if (picked?.command !== undefined) {
+      await commands.executeCommand(picked.command);
+    }
+  }
+
+  /**
+   * Rebuilds the tooltip. VS Code offers no way to do this when it opens, so it is always
+   * kept ready.
+   */
+  private render(): void {
+    this.item.tooltip = new MarkdownString(tooltip(this.quotas));
+  }
+}
+
+/**
+ * Writes the tooltip in Markdown. All accounts share one table, which keeps the columns
+ * aligned.
+ */
+function tooltip({ accounts, updatedAt, error }: Quotas): string {
+  const parts = [`**${NAME}**`];
+
+  if (error !== undefined) {
+    parts.push(escapeMarkdown(errorMessage(error)));
+  }
+
+  if (accounts.length > 0) {
+    const rows = accounts.flatMap((account) => [
+      `| **${escapeMarkdown(accountTitle(account))}** | | | |`,
+      ...account.limits.map((limit) => {
+        const cells = [limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit) ?? ""];
+        return `| ${cells.map(escapeMarkdown).join("&nbsp;&nbsp; | ")} |`;
+      }),
+      ...(account.limits.length === 0 ? ["| No limits reported | | | |"] : []),
+    ]);
+    parts.push(["| | | | |", "| :-- | :-- | --: | :-- |", ...rows].join("\n"));
+  } else if (error === undefined) {
+    parts.push(updatedAt === undefined ? "Reading the quotas…" : NO_QUOTAS);
+  }
+
+  if (updatedAt !== undefined) {
+    parts.push(`Updated ${moment(updatedAt)}. Click for details.`);
+  }
+
+  return parts.join("\n\n");
+}
+
+/**
+ * An entry of the list. If it has a command, picking it runs that command.
+ */
+type ListItem = QuickPickItem & { readonly command?: string };
+
+/**
+ * The entries of the list, grouped by account.
+ */
+function listItems({ accounts, error }: Quotas): ListItem[] {
+  return [
+    ...(error === undefined
+      ? []
+      : [
+          {
+            label: "$(warning) Quotas are not up to date",
+            detail: errorMessage(error),
+          },
+        ]),
+    ...(accounts.length === 0 && error === undefined ? [{ label: NO_QUOTAS }] : []),
+    ...accounts.flatMap((account) => [
+      {
+        label: accountTitle(account),
+        kind: QuickPickItemKind.Separator,
+      },
+      ...accountItems(account),
+    ]),
+    { label: "", kind: QuickPickItemKind.Separator },
+    {
+      label: "$(gear) Manage OMP Chat Provider…",
+      command: "ompChatProvider.manage",
+    },
+  ];
+}
+
+/**
+ * The entries of one account: its limits, then what OMP notes about them.
+ */
+function accountItems({ limits, notes }: AccountQuota): ListItem[] {
+  return [
+    ...limits.map((limit) => {
+      const details = [bar(limit.usedFraction), ...limit.notes].filter((part) => part !== "");
+      return {
+        label: limitTitle(limit),
+        description: [usedText(limit), resetText(limit)].filter((part) => part !== undefined).join(" · "),
+        ...(details.length === 0 ? {} : { detail: details.join("  ") }),
+      };
+    }),
+    ...(limits.length === 0 ? [{ label: "No limits reported" }] : []),
+    ...notes.map((note) => ({ label: `$(info) ${note}` })),
+  ];
+}
+
+/**
+ * Takes away the special meaning of Markdown characters. Account and limit names come
+ * from outside and must not add links or break the table.
+ */
+function escapeMarkdown(text: string): string {
+  return text
+    .replace(/[\\`*_{}[\]()#+\-.!|~]/g, "\\$&")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/\s+/g, " ");
+}

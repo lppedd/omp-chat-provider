@@ -1,7 +1,8 @@
 /**
- * Multi-step tool chats in a real VS Code, in the Local and Copilot harnesses, plus a
- * commit message from the utility model. The packaged extension talks to the real `omp`
- * gateway; only the model API behind it is scripted. Nobody signs in to GitHub.
+ * Multi-step tool chats in a real VS Code, in the Local and Copilot harnesses, plus the
+ * quotas in the status bar and a commit message from the utility model. The packaged
+ * extension talks to the real `omp` gateway; only the provider APIs behind it are
+ * scripted. Nobody signs in to GitHub.
  *
  * Needs OMP_BIN (the omp binary), VSCODE_BIN (VS Code's own executable, not the `code`
  * script) and a display, such as `xvfb-run`. Run `npm run package` first. Set SCREENSHOTS
@@ -83,6 +84,25 @@ try {
   });
   assert(models.every((model) => model.startsWith("omp/")) && models.includes(`omp/${MODEL}`));
   pass(`token prompt and ${models.length} models`);
+
+  const shows = (selector: string, ...texts: string[]) =>
+    window.page.evaluate(
+      `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].map(node => node.innerText).join(' '); return ${JSON.stringify(texts)}.every(text => all.includes(text)) })()`,
+    );
+
+  await until("the quotas in the tooltip", async () => {
+    await window.page.hover("OMP Chat Provider");
+    return shows(".monaco-hover", "kimi-code", "Weekly limit", "62% used", "97% used", "resets");
+  });
+
+  await screenshot("quota-tooltip");
+  await window.page.click("OMP Chat Provider");
+  await until("the list of quotas", () =>
+    shows(".quick-input-widget", "kimi-code", "Weekly limit", "62% used", "97% used", "Manage OMP"),
+  );
+  await screenshot("quota-list");
+  await window.page.press("Escape", 27);
+  pass("quotas in the status bar's tooltip and list");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },

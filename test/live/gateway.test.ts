@@ -56,8 +56,32 @@ describe("the extension with a real gateway", () => {
         expect(requests).toHaveLength(6);
         expect(requests.at(-1)!.messages.filter((message) => message.role === "assistant")).toHaveLength(5);
         expect(reasoningProblems(requests)).toEqual([]);
-        client.registry.dispose();
+        client.dispose();
       });
     }
   }
+
+  it("reads the quotas that OMP got from a provider", async () => {
+    const client = createClient(stack.url, stack.token);
+    await client.quotas.refresh();
+    expect(client.quotas.error).toBeUndefined();
+    expect(client.quotas.accounts).toMatchObject([
+      {
+        provider: "kimi-code",
+        limits: [
+          {
+            label: "Weekly limit",
+            usedFraction: 0.62,
+            resetsAt: expect.any(Number),
+          },
+          {
+            label: "5h limit",
+            usedFraction: 0.97,
+            resetsAt: expect.any(Number),
+          },
+        ],
+      },
+    ]);
+    client.dispose();
+  });
 });

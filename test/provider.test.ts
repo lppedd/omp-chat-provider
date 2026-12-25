@@ -31,7 +31,7 @@ describe("the chat provider", () => {
 
   afterEach(async () => {
     settings.clear();
-    client.registry.dispose();
+    client.dispose();
     await gateway.stop();
     await rm(storage, { recursive: true, force: true });
   });
@@ -229,7 +229,7 @@ describe("the chat provider", () => {
       history.push(await reply([THINKING, ...DONE], history), user("Again"));
       const restarted = createClient(gateway.url, TOKEN, storage);
       const messages = await replayed(history, "chat", restarted);
-      restarted.registry.dispose();
+      restarted.dispose();
       expect(messages.map((message: { content: unknown }) => message.content)).toEqual([content, [THINKING, ...DONE]]);
       expect(messages[0]).toMatchObject({
         api: MODEL.api,
@@ -290,7 +290,7 @@ describe("the chat provider", () => {
       expect(
         await replayed([user("Go"), assistant(...user("Hi").content), user("Again")], "chat", broken),
       ).toMatchObject([{ content: [{ type: "text", text: "Hi" }] }]);
-      broken.registry.dispose();
+      broken.dispose();
       expect(broken.logs.join()).toContain("Could not save the reasoning");
     });
   });
@@ -606,7 +606,7 @@ describe("the chat provider", () => {
       expect(other.registry.error).toMatchObject({ name: "GatewayTokenError" });
       await expect(other.chat(model, [user("x")])).rejects.toMatchObject({ code: "NoPermissions" });
       expect(other.rejected.count).toBe(1);
-      other.registry.dispose();
+      other.dispose();
     });
 
     it("does not blame the token when a provider answers 401", async () => {

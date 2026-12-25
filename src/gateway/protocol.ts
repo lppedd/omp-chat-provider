@@ -223,3 +223,78 @@ export type StreamEvent =
       readonly message: AssistantMessage;
     }
   | { readonly type: "ignored" };
+
+/**
+ * One limit of an account, such as a 5-hour window or a prepaid balance.
+ *
+ * Providers report limits in very different ways. Some give a percentage, some an amount
+ * with a maximum, and others only what is left of a balance. `parseLimit` in `usage.ts`
+ * turns these into one form.
+ */
+export interface QuotaLimit {
+  readonly label: string;
+
+  /**
+   * The kind of model the limit is for, if it isn't for all of them.
+   */
+  readonly tier: string | undefined;
+
+  /**
+   * The period the limit covers, such as "7 Day".
+   */
+  readonly window: string | undefined;
+
+  /**
+   * When the limit starts over, in milliseconds since 1970.
+   */
+  readonly resetsAt: number | undefined;
+
+  /**
+   * A verb that replaces "resets", for limits that refill bit by bit.
+   */
+  readonly resetLabel: string | undefined;
+
+  /**
+   * The unit of `used` and `remaining`, such as `percent`, `usd` or `credits`.
+   */
+  readonly unit: string;
+
+  readonly used: number | undefined;
+  readonly remaining: number | undefined;
+
+  /**
+   * How much is used, from 0 to 1, or more if the account may go over its limit. Missing
+   * for balances without a total.
+   */
+  readonly usedFraction: number | undefined;
+
+  readonly notes: string[];
+}
+
+/**
+ * The limits of one account that OMP is signed in to.
+ */
+export interface AccountQuota {
+  readonly provider: string;
+
+  /**
+   * Usually an email address, otherwise an organization or an id.
+   */
+  readonly account: string | undefined;
+
+  readonly plan: string | undefined;
+  readonly limits: QuotaLimit[];
+  readonly notes: string[];
+}
+
+/**
+ * The checked answer of `GET /v1/usage`.
+ */
+export interface QuotaReport {
+  readonly accounts: AccountQuota[];
+
+  /**
+   * How many accounts and limits were left out because their format is unknown.
+   */
+  readonly malformed: number;
+}

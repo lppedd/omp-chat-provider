@@ -1,7 +1,7 @@
 /**
- * Runs the real `omp` broker and gateway against a scripted stand-in for the Anthropic
- * API, so the extension can be tested end to end without an account. Everything lives in
- * a temporary home directory.
+ * Runs the real `omp` broker and gateway against scripted stand-ins for the Anthropic API
+ * and for Kimi's quotas, so the extension can be tested end to end without an account.
+ * Everything lives in a temporary home directory.
  *
  * Needs the path of an installed `omp` binary in OMP_BIN.
  */
@@ -102,6 +102,7 @@ export async function startStack() {
 
   const home = await mkdtemp(join(tmpdir(), "omp-live-"));
   const anthropic = await startAnthropic();
+  const kimi = await startKimi();
   const [brokerPort, gatewayPort] = [await freePort(), await freePort()];
 
   const env: NodeJS.ProcessEnv = {
@@ -109,6 +110,8 @@ export async function startStack() {
     HOME: home,
     ANTHROPIC_BASE_URL: anthropic.url,
     ANTHROPIC_API_KEY: "sk-ant-api03-scripted",
+    KIMI_CODE_BASE_URL: kimi.url,
+    KIMI_API_KEY: "sk-kimi-scripted",
     OMP_AUTH_BROKER_URL: `http://127.0.0.1:${brokerPort}`,
   };
 
@@ -143,8 +146,12 @@ export async function startStack() {
             }),
       ),
     );
-    anthropic.server.closeAllConnections();
-    anthropic.server.close();
+
+    for (const { server } of [anthropic, kimi]) {
+      server.closeAllConnections();
+      server.close();
+    }
+
     await rm(home, { recursive: true, force: true });
   };
 
@@ -280,6 +287,33 @@ async function startAnthropic(): Promise<ScriptedApi & { requests: AnthropicRequ
     requests: requests,
     url: await listen(server),
   };
+}
+
+/**
+ * Kimi is the simplest provider for quotas: OMP reads them with an API key, from an
+ * address that can be changed.
+ */
+async function startKimi(): Promise<ScriptedApi> {
+  const hours = (count: number) => new Date(Date.now() + count * 3_600_000).toISOString();
+  const server = createServer((request, response) => {
+    const known = request.url!.endsWith("/usages");
+    response.writeHead(known ? 200 : 404, { "content-type": "application/json" }).end(
+      JSON.stringify(
+        known
+          ? {
+              usage: { limit: 100, used: 62, resetTime: hours(72) },
+              limits: [
+                {
+                  detail: { limit: 100, used: 97, resetTime: hours(2) },
+                  window: { duration: 300, timeUnit: "TIME_UNIT_MINUTE" },
+                },
+              ],
+            }
+          : {},
+      ),
+    );
+  });
+  return { server: server, url: await listen(server) };
 }
 
 /**
