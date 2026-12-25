@@ -165,10 +165,10 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       if (writer.finished !== undefined) {
         log.reply(writer.finished.message);
-      }
 
-      if (conversation !== undefined && writer.finished !== undefined) {
-        await saveState(writer.finished, request.context.messages, conversation, this.store);
+        if (conversation !== undefined) {
+          await saveState(writer.finished, request.context.messages, conversation, this.store);
+        }
       }
 
       this.quotas.requestUpdate();
