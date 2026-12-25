@@ -7,6 +7,11 @@ import { shortNumber } from "../shared.ts";
 const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
 /**
+ * What the tooltip and the list show instead of quotas if there are none.
+ */
+export const NO_QUOTAS = "OMP reports no quotas for your accounts.";
+
+/**
  * 1 day.
  */
 const DAY_MS = 24 * 60 * 60_000;
@@ -62,7 +67,7 @@ export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()
  * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and "next
  * expires Jan 3, 08:45 PM". The last one is missing if no expiry is known, or if it is over.
  */
-export function savedResetsText(
+function savedResetsText(
   { count, usable, expiries }: SavedResets,
   now = Date.now(),
 ): {
@@ -76,6 +81,13 @@ export function savedResetsText(
     usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
     expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
   };
+}
+
+/**
+ * The texts for an account's saved resets, or nothing if it has none.
+ */
+export function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType<typeof savedResetsText>> {
+  return savedResets === undefined ? [] : [savedResetsText(savedResets)];
 }
 
 /**

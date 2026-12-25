@@ -75,7 +75,7 @@ describe("quotas and the status bar", () => {
       return items.find(({ label }) => label.includes(pick));
     });
 
-    await client.statusBar.showList();
+    await client.quotaList.show();
     return items;
   };
 

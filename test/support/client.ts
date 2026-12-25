@@ -8,6 +8,7 @@ import { ReplyStore } from "../../src/chat/replyStore.ts";
 import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
+import { QuotaList } from "../../src/quota/quotaList.ts";
 import { QuotaStatusBar } from "../../src/quota/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
 
@@ -34,12 +35,14 @@ export function createClient(url: string, token: string | undefined, storage = "
     .register(ReplyStore)
     .register(UtilityModels)
     .register(Quotas)
+    .register(QuotaList)
     .register(QuotaStatusBar)
     .register(OmpChatProvider);
   const registry = container.resolve(ModelRegistry);
   const store = container.resolve(ReplyStore);
   const provider = container.resolve(OmpChatProvider);
   const quotas = container.resolve(Quotas);
+  const quotaList = container.resolve(QuotaList);
   const statusBar = container.resolve(QuotaStatusBar);
   const never = {
     isCancellationRequested: false,
@@ -53,6 +56,7 @@ export function createClient(url: string, token: string | undefined, storage = "
     provider: provider,
     quotas: quotas,
     statusBar: statusBar,
+    quotaList: quotaList,
     dispose: () => container.dispose(),
     rejected: rejected,
     models: async (): Promise<OmpModel[]> =>

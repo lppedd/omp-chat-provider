@@ -2,7 +2,7 @@ import type { Disposable, LogOutputChannel, QuickPickItem } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
-import { QuotaStatusBar } from "../quota/statusBar.ts";
+import { QuotaList } from "../quota/quotaList.ts";
 import { errorMessage } from "../shared.ts";
 import { ILog } from "../tokens.ts";
 import { CommandId } from "./commandId.ts";
@@ -66,7 +66,7 @@ export class Commands {
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
-    @Inject(QuotaStatusBar) private readonly quotaStatusBar: QuotaStatusBar,
+    @Inject(QuotaList) private readonly quotaList: QuotaList,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {}
 
@@ -76,7 +76,7 @@ export class Commands {
       commands.registerCommand(CommandId.Configure, async () => this.gatewaySetup.configure()),
       commands.registerCommand(CommandId.SetToken, async () => this.gatewaySetup.setToken()),
       commands.registerCommand(CommandId.Refresh, async () => this.gatewaySetup.refresh()),
-      commands.registerCommand(CommandId.ShowQuotas, async () => this.quotaStatusBar.showList()),
+      commands.registerCommand(CommandId.ShowQuotas, async () => this.quotaList.show()),
       commands.registerCommand(CommandId.SetUtilityModel, async () => this.utilityModels.pick()),
       commands.registerCommand(CommandId.ClearToken, async () => this.gatewaySetup.clearToken()),
       commands.registerCommand(CommandId.ShowLogs, async () => this.log.show()),
