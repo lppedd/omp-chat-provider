@@ -19,7 +19,7 @@
   "type": "module",
   "main": "./dist/extension.cjs",
   "engines": {
-    "vscode": "^1.131.0",
+    "vscode": "^1.151.0",
     "node": ">=22.18"
   },
   "activationEvents": [
@@ -130,7 +130,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@stylistic/eslint-plugin": "^6.1.1",
     "@types/node": "^22.0.0",
-    "@types/vscode": "~1.125.0",
+    "@types/vscode": "~1.150.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
