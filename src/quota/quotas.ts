@@ -132,9 +132,10 @@ export class Quotas implements NoticeSource {
   /**
    * Asks for new numbers without hurry. If it is too early, they are read as soon as `dueAt`
    * is reached. That way, the numbers also catch up after the last of several quick replies.
+   * Without a connection, this does nothing, because they are read anyway once it is there.
    */
   requestUpdate(): void {
-    if (this.timer !== undefined || this.latest.isRunning) {
+    if (this.connection.state !== "connected" || this.timer !== undefined || this.latest.isRunning) {
       return;
     }
 
@@ -228,7 +229,7 @@ export class Quotas implements NoticeSource {
       }
     } catch (error) {
       if (!signal.aborted) {
-        await this.connection.checkAfter(error);
+        await this.connection.reportFailure(error);
       }
 
       // Without a connection, `GatewayConnection` reports the problem. The quotas are then

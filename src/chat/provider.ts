@@ -127,7 +127,15 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
 
+      let answered = false;
+
       for await (const event of client.stream(request, abort.signal)) {
+        // Only once, because each report can start an attempt to connect.
+        if (!answered) {
+          answered = true;
+          void this.connection.reportSuccess();
+        }
+
         writer.handle(event);
       }
 
@@ -143,7 +151,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
 
-      void this.connection.checkAfter(error);
+      void this.connection.reportFailure(error);
 
       if (error instanceof GatewayTokenError) {
         void this.gatewaySetup.offerFix(error);

@@ -306,6 +306,65 @@ describe("quotas and the status bar", () => {
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
     });
 
+    describe("after an outage", () => {
+      const reply = replyEvents([{ type: "text", text: "It works again" }]);
+      const attempts = () => gateway.requests.filter(({ path }) => path === "/healthz").length;
+
+      /**
+       * Makes the connection fail, although chats work, and returns a model.
+       */
+      const breakConnection = async () => {
+        const [model] = await client.models();
+        await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+        gateway.version = "away";
+        await client.connection.refresh(true);
+        expect(item().text).toBe("$(error) OMP Chat Provider");
+        // The quotas are due too, and also want the connection.
+        client.quotas["dueAt"] = 0;
+        return model!;
+      };
+
+      it("go away once a chat works again, with a single attempt to connect", async () => {
+        const { version } = gateway;
+        const model = await breakConnection();
+        gateway.version = version;
+        const before = attempts();
+
+        for (let turn = 0; turn < 2; turn++) {
+          gateway.replies = [{ events: reply }];
+          await client.chat(model, [user("Hi")]);
+          await vi.waitFor(() => expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider"));
+        }
+
+        await vi.waitFor(() => expect(reads()).toBe(2));
+        expect(attempts()).toBe(before + 1);
+      });
+
+      it("go away while the reply is still running", async () => {
+        const { version } = gateway;
+        const model = await breakConnection();
+        gateway.version = version;
+        gateway.replies = [{ events: reply.slice(0, 3), hang: true }];
+        let ended = false;
+        const chat = client.chat(model, [user("Hi")]).finally(() => (ended = true));
+        chat.catch(() => {});
+        await vi.waitFor(() => expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider"));
+        expect(ended).toBe(false);
+        await gateway.stop();
+        await expect(chat).rejects.toThrow("ended before the reply was complete");
+      });
+
+      it("stay if connecting fails again, which is tried once per reply", async () => {
+        const model = await breakConnection();
+        const before = attempts();
+        gateway.replies = [{ events: reply }];
+        await client.chat(model, [user("Hi")]);
+        await client.connection["latest"]["running"];
+        expect(attempts()).toBe(before + 1);
+        expect(item().text).toBe("$(error) OMP Chat Provider");
+      });
+    });
+
     it("don't check the connection after an error of a provider", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("current"));

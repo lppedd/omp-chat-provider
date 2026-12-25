@@ -134,12 +134,23 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Checks the connection again if a request to the gateway failed in a way that points to
-   * it. Everyone who sends requests should report errors here, or they would only be noticed
-   * the next time the models are read.
+   * Tells that a request to the gateway failed. If the reason may be the connection, it is
+   * checked again. Everyone who sends requests should report errors here, or they would only
+   * be noticed the next time the models are read.
    */
-  async checkAfter(error: unknown): Promise<void> {
+  async reportFailure(error: unknown): Promise<void> {
     if (isConnectionError(error)) {
+      await this.refresh(true);
+    }
+  }
+
+  /**
+   * Tells that the gateway has begun to answer a request. If the last attempt to connect had
+   * failed, the gateway is back, and it is connected now instead of at the next attempt, which
+   * can be minutes away.
+   */
+  async reportSuccess(): Promise<void> {
+    if (this.state === "failed") {
       await this.refresh(true);
     }
   }
