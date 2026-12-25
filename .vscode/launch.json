@@ -6,6 +6,9 @@
       "type": "extensionHost",
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      // Without this, Local chats never end while the debugger is attached: Copilot Chat stops
+      // while it builds the prompt. Copilot's own problem, seen in VS Code 1.151.1.
+      "autoAttachChildProcesses": true,
       "outFiles": ["${workspaceFolder}/dist/**/*.cjs"],
       "preLaunchTask": "npm: build"
     }
