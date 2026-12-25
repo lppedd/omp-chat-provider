@@ -15,7 +15,7 @@ import {
   GatewayError,
   GatewayProtocolError,
   GatewayTokenError,
-  networkReason,
+  GatewayUnreachableError,
 } from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
 import { sendRequest } from "./http.ts";
@@ -85,7 +85,8 @@ export class GatewayClient {
 
     if (compareVersions(version, MIN_GATEWAY_VERSION) < 0) {
       throw new GatewayProtocolError(
-        `The OMP gateway is version ${version}. Version ${MIN_GATEWAY_VERSION} or newer is required, so update OMP and restart the gateway.`,
+        `The OMP gateway is version ${version}.`,
+        `Version ${MIN_GATEWAY_VERSION} or newer is required, so update OMP and restart the gateway.`,
       );
     }
 
@@ -190,9 +191,7 @@ export class GatewayClient {
         throw error;
       }
 
-      throw new GatewayError(
-        `Cannot reach the OMP gateway at ${this.baseUrl}. Is \`omp auth-gateway serve\` running? (${networkReason(error)})`,
-      );
+      throw new GatewayUnreachableError(this.baseUrl, error);
     }
 
     const status = response.statusCode ?? 0;
@@ -257,11 +256,10 @@ async function responseError(
 
   const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
   const retryAfter = finiteNumber(Number(response.headers["retry-after"]));
-  return new GatewayError(
-    message ?? `The OMP gateway answered with HTTP ${status}.`,
-    status,
-    retryAfter === undefined ? undefined : retryAfter * 1000,
-  );
+  return new GatewayError(message ?? `The OMP gateway answered with HTTP ${status}.`, {
+    status: status,
+    retryAfterMs: retryAfter === undefined ? undefined : retryAfter * 1000,
+  });
 }
 
 /**

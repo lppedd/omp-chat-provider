@@ -211,6 +211,6 @@ function streamFailure(event: Record<string, unknown>): GatewayError {
   return new GatewayError(
     nonEmptyString(error["errorMessage"]) ??
       (event["reason"] === "aborted" ? "The request was aborted." : "The model request failed."),
-    finiteNumber(error["errorStatus"]),
+    { status: finiteNumber(error["errorStatus"]) },
   );
 }

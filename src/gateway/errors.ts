@@ -1,20 +1,41 @@
 import { errorMessage } from "../shared.ts";
 
+interface GatewayErrorOptions {
+  /**
+   * The reason, or what to do about it.
+   */
+  readonly detail?: string | undefined;
+
+  /**
+   * The HTTP status, if there was one. It can come from the gateway or from the provider
+   * behind it.
+   */
+  readonly status?: number | undefined;
+
+  /**
+   * How long the provider asks to wait.
+   */
+  readonly retryAfterMs?: number | undefined;
+}
+
 /**
- * Something went wrong between this extension and the model. The message is written for
- * the user.
- *
- * `status` is the HTTP status, if there was one. It can come from the gateway or from the
- * provider behind it. `retryAfterMs` is how long the provider asks to wait.
+ * Something went wrong between this extension and the model. The texts are written for the
+ * user: `title` says what is wrong, `detail` says more, and `message` has both.
  */
 export class GatewayError extends Error {
+  readonly detail: string | undefined;
+  readonly status: number | undefined;
+  readonly retryAfterMs: number | undefined;
+
   constructor(
-    message: string,
-    readonly status?: number,
-    readonly retryAfterMs?: number,
+    readonly title: string,
+    { detail, status, retryAfterMs }: GatewayErrorOptions = {},
   ) {
-    super(message);
+    super(detail === undefined ? title : `${title} ${detail}`);
     this.name = "GatewayError";
+    this.detail = detail;
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -24,12 +45,23 @@ export class GatewayError extends Error {
  */
 export class GatewayTokenError extends GatewayError {
   constructor(hasToken: boolean) {
-    super(
-      `The OMP gateway ${hasToken ? "rejected the token" : "needs a token"}. ` +
-        'Run "OMP Chat Provider: Set Gateway Token" and paste the output of `omp auth-gateway token`.',
-      401,
-    );
+    super(`The OMP gateway ${hasToken ? "rejected the token" : "needs a token"}.`, {
+      detail: 'Run "OMP Chat Provider: Set Gateway Token" and paste the output of `omp auth-gateway token`.',
+      status: 401,
+    });
     this.name = "GatewayTokenError";
+  }
+}
+
+/**
+ * There was no answer. `cause` is the error of the request.
+ */
+export class GatewayUnreachableError extends GatewayError {
+  constructor(url: string, cause: unknown) {
+    super(`Cannot reach the OMP gateway at ${url}.`, {
+      detail: `Is \`omp auth-gateway serve\` running? (${networkReason(cause)})`,
+    });
+    this.name = "GatewayUnreachableError";
   }
 }
 
@@ -39,9 +71,21 @@ export class GatewayTokenError extends GatewayError {
  */
 export class GatewayConnectionLostError extends GatewayError {
   constructor(cause?: unknown) {
-    const reason = cause === undefined ? "" : ` (${networkReason(cause)})`;
-    super(`The connection to the OMP gateway ended before the reply was complete.${reason}`);
+    super("The connection to the OMP gateway ended before the reply was complete.", {
+      detail: cause === undefined ? undefined : `(${networkReason(cause)})`,
+    });
     this.name = "GatewayConnectionLostError";
+  }
+}
+
+/**
+ * There was an answer, but not one this extension understands. Either the server isn't an
+ * OMP gateway, or its version doesn't match.
+ */
+export class GatewayProtocolError extends GatewayError {
+  constructor(title: string, detail?: string) {
+    super(title, { detail: detail });
+    this.name = "GatewayProtocolError";
   }
 }
 
@@ -62,15 +106,4 @@ export function networkReason(error: unknown): string {
   }
 
   return message || String((reason as NodeJS.ErrnoException).code);
-}
-
-/**
- * There was an answer, but not one this extension understands. Either the server isn't an
- * OMP gateway, or its version doesn't match.
- */
-export class GatewayProtocolError extends GatewayError {
-  constructor(message: string) {
-    super(message);
-    this.name = "GatewayProtocolError";
-  }
 }
