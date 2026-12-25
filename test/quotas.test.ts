@@ -289,6 +289,22 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("</table>\n<hr>\n<table>");
     });
 
+    it("mention skipped models and a newer gateway, but not without a connection", async () => {
+      gateway.version = "99.1.0";
+      gateway.models = [...gateway.models, { id: "odd" }];
+      await connect();
+      expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
+      expect(rows().slice(0, 4)).toEqual([
+        [expect.stringMatching(/codicon-warning.*1 model was skipped\.$/)],
+        ["The OMP gateway describes it in an unknown format."],
+        [expect.stringMatching(/codicon-info.*OMP gateway 99\.1\.0 is newer than the tested version\.$/)],
+        ["This extension was tested with version 19, so some features may not work."],
+      ]);
+      await gateway.stop();
+      await client.registry.refresh(true);
+      expect(client.registry.notices).toMatchObject([{ severity: "error" }]);
+    });
+
     it("are also in the log, with a matching level, every time", async () => {
       const last = () => [client.levels.at(-1), client.logs.at(-1)];
       const logged = (level: string) => {
@@ -296,7 +312,13 @@ describe("quotas and the status bar", () => {
         expect(last()).toEqual([level, expect.stringContaining(title)]);
       };
 
+      gateway.version = "99.1.0";
       await connect();
+      logged("info");
+      gateway.models = [...gateway.models, {}];
+      await client.registry.refresh(true);
+      logged("warn");
+
       gateway.reports = undefined as never;
       await client.quotas.refresh();
       await client.quotas.refresh();

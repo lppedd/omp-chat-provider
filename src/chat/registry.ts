@@ -55,6 +55,12 @@ export class ModelRegistry implements NoticeSource {
   private refreshedAt = 0;
 
   private lastError: unknown;
+
+  /**
+   * What is unusual about the gateway, as far as the last successful attempt has shown.
+   */
+  private remarks: readonly Notice[] = [];
+
   private retry: NodeJS.Timeout | undefined;
   private retryDelay = FIRST_RETRY_MS;
   private disposed = false;
@@ -94,11 +100,11 @@ export class ModelRegistry implements NoticeSource {
   }
 
   /**
-   * Tells the user why there is no connection. While the first attempt is still running,
-   * there is nothing to tell.
+   * Tells the user why there is no connection, or what is unusual about it. While the first
+   * attempt is still running, there is nothing to tell.
    */
   get notices(): readonly Notice[] {
-    return this.lastError === undefined ? [] : [connectionNotice(this.lastError)];
+    return this.lastError === undefined ? this.remarks : [connectionNotice(this.lastError)];
   }
 
   /**
@@ -137,6 +143,7 @@ export class ModelRegistry implements NoticeSource {
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
     this.lastError = undefined;
+    this.remarks = [];
     this.update([]);
     this.wasReset.fire();
     this.noticesChanged.fire();
@@ -170,13 +177,13 @@ export class ModelRegistry implements NoticeSource {
 
       this.lastError = undefined;
       this.retryDelay = FIRST_RETRY_MS;
-      const untested = Number.parseInt(version, 10) > TESTED_GATEWAY_MAJOR;
-      const message =
-        `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden` +
-        `${malformed > 0 ? `, ${malformed} skipped because their format is unknown` : ""}.` +
-        `${untested ? ` This extension was tested with version ${TESTED_GATEWAY_MAJOR}, so some features may not work.` : ""}`;
+      this.remarks = remarksAbout(version, malformed);
+      const message = [
+        `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden.`,
+        ...this.remarks.map(({ title, detail }) => `${title} ${detail}`),
+      ].join(" ");
 
-      if (untested || malformed > 0) {
+      if (this.remarks.some(({ severity }) => severity === "warning")) {
         this.log.warn(message);
       } else {
         this.log.info(message);
@@ -246,4 +253,29 @@ function connectionNotice(error: unknown): Notice {
     detail:
       error instanceof GatewayTokenError ? "Click to open the menu, then choose Set Gateway Token." : error.detail,
   });
+}
+
+/**
+ * Tells what may not work with this gateway, although it is connected.
+ */
+function remarksAbout(version: string, malformed: number): Notice[] {
+  const remarks: Notice[] = [];
+
+  if (malformed > 0) {
+    remarks.push({
+      severity: "warning",
+      title: malformed === 1 ? "1 model was skipped." : `${malformed} models were skipped.`,
+      detail: `The OMP gateway describes ${malformed === 1 ? "it" : "them"} in an unknown format.`,
+    });
+  }
+
+  if (Number.parseInt(version, 10) > TESTED_GATEWAY_MAJOR) {
+    remarks.push({
+      severity: "information",
+      title: `OMP gateway ${version} is newer than the tested version.`,
+      detail: `This extension was tested with version ${TESTED_GATEWAY_MAJOR}, so some features may not work.`,
+    });
+  }
+
+  return remarks;
 }
