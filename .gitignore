@@ -1,5 +1,6 @@
+.idea/
+.live/
 node_modules/
 dist/
-*.vsix
-.live/
 scripts/local/
+*.vsix
