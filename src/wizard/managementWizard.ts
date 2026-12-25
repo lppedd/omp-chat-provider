@@ -13,9 +13,9 @@ import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
-import { timeZone } from "../quota/format.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
+import { timeZone } from "../time.ts";
 import { BACK, Panel } from "./panel.ts";
 import { modelRows, quotaRows } from "./rows.ts";
 

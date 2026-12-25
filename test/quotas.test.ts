@@ -1,7 +1,7 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noticeTable, sortNotices } from "../src/extension/noticeTable.ts";
-import { moment, timeZone } from "../src/quota/format.ts";
+import { moment, timeZone } from "../src/time.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { createClient } from "./support/client.ts";

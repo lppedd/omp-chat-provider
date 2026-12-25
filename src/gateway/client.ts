@@ -16,6 +16,7 @@ import {
   GatewayProtocolError,
   GatewayTokenError,
   GatewayUnreachableError,
+  modelRequestError,
   QuotaAccessError,
 } from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
@@ -241,11 +242,7 @@ export class GatewayClient {
     }
 
     const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
-    const retryAfter = finiteNumber(Number(response.headers["retry-after"]));
-    return new GatewayError(message ?? `The OMP gateway answered with HTTP ${status}.`, {
-      status: status,
-      retryAfterMs: retryAfter === undefined ? undefined : retryAfter * 1000,
-    });
+    return modelRequestError(message ?? `The OMP gateway answered with HTTP ${status}.`, status);
   }
 }
 

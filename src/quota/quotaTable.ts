@@ -1,17 +1,8 @@
 import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Quotas } from "./quotas.ts";
 import { escapeHtml, htmlText } from "../html.ts";
-import {
-  accountTitle,
-  bar,
-  limitTitle,
-  moment,
-  NO_QUOTAS,
-  resetText,
-  savedResetsRows,
-  timeZone,
-  usedText,
-} from "./format.ts";
+import { moment, timeZone } from "../time.ts";
+import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
 
 /**
  * Writes the quotas as an HTML table, which a tooltip in Markdown may contain. All

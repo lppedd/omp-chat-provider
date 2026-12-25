@@ -52,7 +52,7 @@ export function isThinkingPart(part: unknown): part is ThinkingPart {
 }
 
 /**
- * `LanguageModelError` with the function for rate limits. Older versions of VS Code lack it.
+ * `LanguageModelError` with the function for rate limits. VS Code has it since version 1.143.
  */
 interface RateLimitErrors {
   readonly RateLimited?: (message: string, retryAfterMs: number | undefined) => Error;
@@ -60,7 +60,8 @@ interface RateLimitErrors {
 
 /**
  * Creates VS Code's own error for a rate limit, which can say how long to wait. Returns
- * `undefined` if this version of VS Code can't.
+ * `undefined` if this version of VS Code can't. That may also happen in a later version,
+ * because the function isn't an official API yet.
  */
 export function rateLimitError(message: string, retryAfterMs: number | undefined): Error | undefined {
   const errors = vscode.LanguageModelError as RateLimitErrors;

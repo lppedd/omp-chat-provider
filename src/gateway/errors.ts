@@ -1,4 +1,22 @@
 import { errorMessage } from "../shared.ts";
+import { moment, timeZone } from "../time.ts";
+
+/**
+ * What OMP appends to an error message if the provider said how long to wait, such as
+ * " retry-after-ms=30000". The pattern is as tolerant as OMP's own.
+ */
+const RETRY_AFTER = /(?:^|\s)retry-after-ms=(\d+(?:\.\d+)?)(?=\s|$)/i;
+
+/**
+ * The HTTP statuses of a provider that will answer later: a rate limit, an unavailable
+ * service, and Anthropic's own one for an overload.
+ */
+const BUSY_STATUSES: ReadonlyArray<number | undefined> = [429, 503, 529];
+
+/**
+ * The longest wait that is believed: 300 days. The text for the user has no year.
+ */
+const MAX_RETRY_AFTER_MS = 300 * 24 * 60 * 60_000;
 
 interface GatewayErrorOptions {
   /**
@@ -13,7 +31,7 @@ interface GatewayErrorOptions {
   readonly status?: number | undefined;
 
   /**
-   * How long the provider asks to wait.
+   * How long the provider asks to wait before the next request.
    */
   readonly retryAfterMs?: number | undefined;
 }
@@ -83,6 +101,31 @@ export class QuotaAccessError extends GatewayError {
     });
     this.name = "QuotaAccessError";
   }
+}
+
+/**
+ * Turns an error message of OMP into an error for the user. The message is mostly the
+ * provider's. If it says how long to wait, that becomes a sentence with the time.
+ *
+ * OMP looks for the wait in the headers of every failed answer. Some of them only say when a
+ * limit starts anew, which doesn't fix an invalid request or a crashed server. It is
+ * therefore only shown if the provider has a limit or too much to do.
+ */
+export function modelRequestError(message: string | undefined, status: number | undefined): GatewayError {
+  const milliseconds = Number(RETRY_AFTER.exec(message ?? "")?.[1]);
+  const text = message?.replace(RETRY_AFTER, "").trim() || "The model request failed.";
+
+  if (!BUSY_STATUSES.includes(status) || !(milliseconds <= MAX_RETRY_AFTER_MS)) {
+    return new GatewayError(text, { status: status });
+  }
+
+  // The text shows no seconds, so it names the next full minute, or it would be too early.
+  const time = Math.ceil((Date.now() + milliseconds) / 60_000) * 60_000;
+  return new GatewayError(/[.!?]$/.test(text) ? text : `${text}.`, {
+    detail: `You can try again after ${moment(time, time)} (${timeZone(time)}).`,
+    status: status,
+    retryAfterMs: milliseconds,
+  });
 }
 
 /**

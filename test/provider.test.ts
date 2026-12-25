@@ -3,7 +3,7 @@ import type { MockGateway } from "./support/gateway.ts";
 import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   LanguageModelDataPart,
   LanguageModelTextPart,
@@ -14,7 +14,7 @@ import { createClient } from "./support/client.ts";
 import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
 // The stable types have no thinking part yet.
-import { LanguageModelThinkingPart, settings } from "./support/vscode.ts";
+import { LanguageModelThinkingPart, LanguageModelError as MockLanguageModelError, settings } from "./support/vscode.ts";
 
 describe("the chat provider", () => {
   let gateway: MockGateway;
@@ -738,7 +738,61 @@ describe("the chat provider", () => {
         message: "Slow down",
         stack: "",
       });
-      await expect(client.chat(model, [user("x")])).rejects.toMatchObject({ code: "Blocked" });
+      await expect(client.chat(model, [user("x")])).rejects.toMatchObject({ code: "RateLimited" });
+    });
+
+    describe("with a wait time", () => {
+      const at = "You can try again after Dec 25, 20:02 (GMT+1).";
+
+      beforeEach(() => {
+        vi.useFakeTimers({
+          toFake: ["Date"],
+          now: Date.parse("2026-12-25T19:00:30Z"),
+        });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it.each([
+        ["Slow down retry-after-ms=61000", 429, `Slow down. ${at}`],
+        ["Slow down! Retry-After-Ms=61000.5", 503, `Slow down! ${at}`],
+        ["Slow retry-after-ms=61000 down", 529, `Slow down. ${at}`],
+        ["retry-after-ms=61000", 429, `The model request failed. ${at}`],
+        ["Slow down retry-after-ms=15552000000", 429, "Slow down. You can try again after Jun 23, 21:01 (GMT+2)."],
+        ["Slow down retry-after-ms=99999999999999999999", 429, "Slow down"],
+        ["Bad request retry-after-ms=61000", 400, "Bad request"],
+        ["Crashed retry-after-ms=61000", 500, "Crashed"],
+        ["Failed retry-after-ms=61000", undefined, "Failed"],
+        ["Slow down retry-after-ms=soon", 429, "Slow down retry-after-ms=soon"],
+      ])("turns %j with status %s into %j", async (message, status, expected) => {
+        gateway.replies = [{ events: [failure({ error: { errorMessage: message, errorStatus: status } })] }];
+        await expect(client.chat(model, [user("x")])).rejects.toMatchObject({ message: expected });
+      });
+
+      it("tells VS Code how long to wait, also after an HTTP error", async () => {
+        const reply = {
+          status: 429,
+          body: '{"error":{"message":"Slow down retry-after-ms=61000"}}',
+        };
+        gateway.replies = [reply, reply];
+        await expect(client.chat(model, [user("x")])).rejects.toMatchObject({
+          code: "RateLimited",
+          retryAfter: 61_000,
+          message: `Slow down. ${at}`,
+        });
+
+        const original = MockLanguageModelError.RateLimited;
+        MockLanguageModelError.RateLimited = undefined;
+        onTestFinished(() => {
+          MockLanguageModelError.RateLimited = original;
+        });
+        await expect(client.chat(model, [user("x")])).rejects.toMatchObject({
+          code: "Blocked",
+          message: `Slow down. ${at}`,
+        });
+      });
     });
 
     it("stops the gateway request on cancellation", async () => {

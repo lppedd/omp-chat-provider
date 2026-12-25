@@ -1,6 +1,7 @@
+import type { GatewayError } from "./errors.ts";
 import type { AssistantMessage, StreamEvent, WireBlock } from "./protocol.ts";
 import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
-import { GatewayConnectionLostError, GatewayError, GatewayProtocolError } from "./errors.ts";
+import { GatewayConnectionLostError, GatewayProtocolError, modelRequestError } from "./errors.ts";
 
 /**
  * Reads a stream of server-sent events and yields the data of each one.
@@ -208,9 +209,7 @@ function isBlock(value: unknown): value is WireBlock {
  */
 function streamFailure(event: Record<string, unknown>): GatewayError {
   const error = isRecord(event["error"]) ? event["error"] : event;
-  return new GatewayError(
-    nonEmptyString(error["errorMessage"]) ??
-      (event["reason"] === "aborted" ? "The request was aborted." : "The model request failed."),
-    { status: finiteNumber(error["errorStatus"]) },
-  );
+  const message =
+    nonEmptyString(error["errorMessage"]) ?? (event["reason"] === "aborted" ? "The request was aborted." : undefined);
+  return modelRequestError(message, finiteNumber(error["errorStatus"]));
 }

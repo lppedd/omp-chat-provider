@@ -63,6 +63,12 @@ export class LanguageModelError extends Error {
     return LanguageModelError.make("NotFound", message);
   }
 
+  /**
+   * VS Code has it, but its typings don't.
+   */
+  static RateLimited: ((message?: string, retryAfter?: number) => Error) | undefined = (message, retryAfter) =>
+    Object.assign(LanguageModelError.make("RateLimited", message), { retryAfter: retryAfter });
+
   static Blocked(message?: string) {
     return LanguageModelError.make("Blocked", message);
   }
