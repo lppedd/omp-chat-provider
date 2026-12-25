@@ -16,10 +16,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ANSWER, lastText, reasoningProblems, startStack, SUMMARY_REQUESTS, UTILITY_ANSWER } from "./stack.ts";
+import {
+  ANSWER,
+  lastText,
+  phaseProblems,
+  reasoningProblems,
+  startStack,
+  SUMMARY_REQUESTS,
+  UTILITY_ANSWER,
+} from "./stack.ts";
 import { startWindow, until } from "./window.ts";
 
 const MODEL = "anthropic/claude-opus-5-6";
+const OPENAI_MODEL = "stencil/openai/gpt-6.1-terra";
 const UTILITY_MODEL = "anthropic/claude-haiku-5-5";
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -182,6 +191,22 @@ try {
   assert(!JSON.stringify(localSummary.body).includes('"cache_control"'), "The summary was stored in the prompt cache.");
   pass("Local harness: the request for a summary stays out of the prompt cache");
 
+  const gpt = await openChat("Copilot GPT", "agent-host-copilotcli", {
+    modelSelector: {
+      vendor: "agent-host-copilotcli",
+      id: `omp/${OPENAI_MODEL}`,
+    },
+  });
+  await gpt.ask("Look around.");
+  await gpt.ask("Look around again.");
+  const gptRequests = await until("the requests to the OpenAI model", () => {
+    const chat = stack.openAiRequests.filter((body) => body.tools?.length);
+    return chat.length === 6 && chat;
+  });
+  assert.equal(gptRequests.at(-1)!.input.filter((item) => item.role === "assistant").length, 5);
+  assert.deepEqual(phaseProblems(gptRequests), []);
+  pass("Copilot harness: ids and phases of an OpenAI model's messages intact over two turns");
+
   const before = stack.requests.length;
   await until("the changed file", () => run("changes"));
   await run("github.copilot.git.generateCommitMessage");
@@ -190,9 +215,9 @@ try {
   pass("commit message from the utility model");
 
   /**
-   * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the
-   * answer and checks that every request returned the reasoning unchanged. `compact` has
-   * the chat summarized, and returns that request and the one before it.
+   * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the answer
+   * and checks that every request returned the reasoning unchanged, while `ask` only sends
+   * it. `compact` has the chat summarized, and returns that request and the one before it.
    */
   async function openChat(name: string, type: string, options: object) {
     await run(`workbench.action.chat.openNewChatSessionInPlace.${type}`, "sidebar");
@@ -209,15 +234,15 @@ try {
       ),
     );
     let turns = 0;
+    const ask = (query: string) =>
+      deadline(`${name}: ${query}`, run("workbench.action.chat.open", { query: query, blockOnResponse: true }));
     return {
+      ask: ask,
       turn: async (query: string) => {
         const first = stack.requests.length;
         const requests = () => stack.requests.slice(first).filter((body) => body.tools?.length);
         turns++;
-        await deadline(
-          `${name} turn ${turns}`,
-          run("workbench.action.chat.open", { query: query, blockOnResponse: true }),
-        );
+        await ask(query);
         await until(`three requests in ${name} turn ${turns}`, () => requests().length === 3);
         assert(requests().every((body) => body.model === MODEL.split("/")[1]));
         // Two user messages may share a turn when the harness adds context, so count the
@@ -232,10 +257,7 @@ try {
       compact: async (instruction: string) => {
         const previous = stack.requests.findLast((body) => body.model === MODEL.split("/")[1])!;
         const first = stack.requests.length;
-        await deadline(
-          `${name} summary`,
-          run("workbench.action.chat.open", { query: "/compact", blockOnResponse: true }),
-        );
+        await ask("/compact");
         const body = await until(`the request for a summary in ${name}`, () =>
           stack.requests.slice(first).find((candidate) => lastText(candidate).includes(instruction)),
         );

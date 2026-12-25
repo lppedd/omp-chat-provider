@@ -1,15 +1,15 @@
 /**
- * Keeps finished replies' reasoning state on disk, for when the host loses it.
+ * Keeps the state of finished replies on disk, for what the Copilot harness loses.
  *
- * The Copilot harness removes the reasoning of earlier turns whenever it reopens a
- * session, before the request reaches this extension. The state is therefore also filed
- * under the conversation's id and what the history still shows: the reply's text and tool
- * calls, or the tool call before it.
+ * It has no place for the signatures that OpenAI and Gemini attach to text. When it reopens
+ * a session, it also removes the reasoning of earlier turns, before the request reaches
+ * this extension. The state is therefore filed under the conversation's id and what the
+ * history always shows: the reply's text and tool calls, or the tool call before it.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
 import { errorMessage } from "../shared.ts";
@@ -20,12 +20,6 @@ import { decodeState, encodeState } from "./replay.ts";
  * How long the reasoning of an unused conversation is kept: 30 days.
  */
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-
-/**
- * Replaces a state when a second reply looks the same. It is then unclear which of the
- * two a history means, and wrong reasoning would be worse than none.
- */
-const AMBIGUOUS = "ambiguous";
 
 /**
  * What is left of a reply in a history without reasoning. A reply is recognized by this.
@@ -42,12 +36,13 @@ export interface VisibleReply {
 }
 
 /**
- * Files the reasoning of finished replies on disk, and finds it again when Copilot sends
- * a history without it.
+ * Files the state of finished replies on disk, and finds it again when Copilot sends the
+ * history.
  *
  * Each conversation has a folder and each reply a file. Their names are hashes: of the
- * conversation's id, and of what the history still shows of the reply. Disk errors are
- * logged but never thrown, because a chat works without this, only with less reasoning.
+ * conversation's id, and of what the history still shows of the reply. Replies that look
+ * the same share a file, with one state per line. Disk errors are logged but never
+ * thrown, because a chat works without this, only with less reasoning.
  */
 export class ReplyStore {
   private readonly root: string;
@@ -60,24 +55,12 @@ export class ReplyStore {
   }
 
   /**
-   * Saves the state of a reply. If the conversation already has a reply that looks the
-   * same, neither can be restored from then on.
+   * Saves the state of a reply, next to those of replies that look the same.
    */
   async save(conversation: string, reply: VisibleReply, state: ReplayState): Promise<void> {
-    const file = this.path(conversation, reply);
-
     try {
       await mkdir(this.directory(conversation), { recursive: true, mode: 0o700 });
-
-      try {
-        await writeFile(file, encodeState(state), { flag: "wx", mode: 0o600 });
-      } catch (error) {
-        if (!hasCode(error, "EEXIST")) {
-          throw error;
-        }
-
-        await writeFile(file, AMBIGUOUS);
-      }
+      await appendFile(this.path(conversation, reply), `${encodeState(state)}\n`, { mode: 0o600 });
     } catch (error) {
       this.log.warn(`Could not save the reasoning of a reply: ${errorMessage(error)}`);
     }
@@ -86,10 +69,22 @@ export class ReplyStore {
   /**
    * Finds the state of a reply, or returns `undefined` if there is none or it isn't clear
    * which one belongs to it. Marks the conversation as used, so that `prune` keeps it.
+   *
+   * While a chat is open, its thinking parts carry the `id` of their reply
+   * (`ReplayState.reply`), and only the state with that id is returned. Without an id,
+   * there must be no other reply that looks the same, because wrong reasoning would be
+   * worse than none.
    */
-  async find(conversation: string, reply: VisibleReply): Promise<ReplayState | undefined> {
+  async find(conversation: string, reply: VisibleReply, id: string | undefined): Promise<ReplayState | undefined> {
     try {
-      const state = decodeState(await readFile(this.path(conversation, reply), "utf8"));
+      const lines = (await readFile(this.path(conversation, reply), "utf8")).trimEnd().split("\n");
+      const states = lines.map(decodeState);
+      const state =
+        id !== undefined
+          ? states.find((candidate) => candidate?.reply === id)
+          : states.length === 1
+            ? states[0]
+            : undefined;
 
       if (state !== undefined) {
         const now = new Date();

@@ -60,29 +60,32 @@ describe("the chat provider", () => {
     arguments: { path: 'a "quoted"\n' },
   };
 
+  /**
+   * Replies with every kind of reasoning state, as OMP sends them.
+   */
+  const rounds: Record<string, Array<Record<string, unknown>>> = {
+    "signed and redacted thinking": [THINKING, REDACTED, { type: "text", text: "Reading." }, CALL],
+    "thinking between texts": [
+      THINKING,
+      { type: "text", text: "One. " },
+      {
+        ...THINKING,
+        thinking: "More",
+        thinkingSignature: "sig-2",
+      },
+      { type: "text", text: "Two." },
+      CALL,
+    ],
+    "unsigned thinking": [{ type: "thinking", thinking: "raw", summary: false }, CALL],
+    "signature on the tool call": [
+      { ...CALL, thoughtSignature: "gemini-sig" },
+      { ...CALL, id: "call_2" },
+    ],
+    "redacted thinking only": [REDACTED, CALL],
+  };
+
   describe("reasoning replay", () => {
     const history = { Local: localHistory, Copilot: copilotHistory };
-
-    const rounds: Record<string, Array<Record<string, unknown>>> = {
-      "signed and redacted thinking": [THINKING, REDACTED, { type: "text", text: "Reading." }, CALL],
-      "thinking between texts": [
-        THINKING,
-        { type: "text", text: "One. " },
-        {
-          ...THINKING,
-          thinking: "More",
-          thinkingSignature: "sig-2",
-        },
-        { type: "text", text: "Two." },
-        CALL,
-      ],
-      "unsigned thinking": [{ type: "thinking", thinking: "raw", summary: false }, CALL],
-      "signature on the tool call": [
-        { ...CALL, thoughtSignature: "gemini-sig" },
-        { ...CALL, id: "call_2" },
-      ],
-      "redacted thinking only": [REDACTED, CALL],
-    };
 
     for (const [harness, toHistory] of Object.entries(history)) {
       for (const [name, content] of Object.entries(rounds)) {
@@ -191,7 +194,7 @@ describe("the chat provider", () => {
     });
   });
 
-  describe("chats reopened by the Copilot harness", () => {
+  describe("saved replies of the Copilot harness", () => {
     const inChat = (id: string) => ({ tools: [TOOL], modelOptions: { _conversationId: id } });
     const DONE = [{ type: "text", text: "Done." }];
 
@@ -281,6 +284,94 @@ describe("the chat provider", () => {
       gateway.replies = [{ events: replyEvents(DONE) }];
       await client.chat(model, [user("Go")]);
       expect(await readdir(join(storage, "replies"))).toHaveLength(0);
+    });
+
+    /**
+     * Text with extra fields, which the Copilot harness has no place for. OpenAI's name the
+     * message and say whether it is the final answer, Gemini's are part of its reasoning.
+     */
+    const signedTexts: Record<string, Array<Record<string, unknown>>> = {
+      "OpenAI": [
+        THINKING,
+        {
+          type: "text",
+          text: "Looking. ",
+          textSignature: '{"v":1,"id":"msg_1","phase":"commentary"}',
+        },
+        CALL,
+      ],
+      "Gemini": [
+        { ...THINKING, thinkingSignature: undefined },
+        {
+          type: "text",
+          text: "Two parts. ",
+          textSignature: "gemini",
+        },
+        { type: "text", text: "Unsigned." },
+      ],
+      "OpenAI without thinking": [
+        {
+          type: "text",
+          text: "Hi",
+          textSignature: '{"v":1,"id":"msg_2","phase":"final_answer"}',
+        },
+      ],
+    };
+
+    for (const [name, content] of Object.entries(signedTexts)) {
+      it(`return the signatures of text in an open chat, as ${name} sends them`, async () => {
+        gateway.replies = [{ events: replyEvents(content) }];
+        const open = copilotHistory(await client.chat(model, [user("Go")], inChat("chat")));
+        const next = calls(open.content).length > 0 ? toolResult(CALL.id, "x") : user("Again");
+        const [first] = await replayed([user("Go"), open, next]);
+        expect(first.content).toEqual(JSON.parse(JSON.stringify(content)));
+        // The beginning must stay the same with every request, or the provider's prompt
+        // cache is lost.
+        const [later] = await replayed([user("Go"), open, next, assistant(...user("Next").content), user("More")]);
+        expect(later).toEqual(first);
+      });
+    }
+
+    it("change nothing in an open chat that already has everything", async () => {
+      for (const content of Object.values(rounds)) {
+        const events = replyEvents(content, {
+          requestControls: { messageIndex: 1 },
+          credentialId: 7,
+          responseId: "r",
+        });
+        gateway.replies = [{ events: events }];
+        const history = [user("Go"), copilotHistory(await client.chat(model, [user("Go")], inChat("chat")))];
+        expect(await replayed(history)).toEqual(await replayed(history, "a chat without saved replies"));
+      }
+    });
+
+    it("are told apart in an open chat even if they look the same", async () => {
+      const history = [user("Go")];
+
+      for (const signature of ["first", "second"]) {
+        gateway.replies = [
+          { events: replyEvents([THINKING, { type: "text", text: "Done.", textSignature: signature }]) },
+        ];
+        history.push(copilotHistory(await client.chat(model, history, inChat("chat"))), user("Again"));
+      }
+
+      const messages = await replayed(history);
+      expect(messages.map(({ content }: { content: unknown[] }) => content[1])).toEqual([
+        { type: "text", text: "Done.", textSignature: "first" },
+        { type: "text", text: "Done.", textSignature: "second" },
+      ]);
+    });
+
+    it("are not used for a message that VS Code made of several replies", async () => {
+      const merged = assistant();
+
+      for (const signature of ["sig-1", "sig-2"]) {
+        gateway.replies = [{ events: replyEvents([{ ...THINKING, thinkingSignature: signature }, ...DONE]) }];
+        merged.content.push(...copilotHistory(await client.chat(model, [user("Go")], inChat("chat"))).content);
+      }
+
+      const [message] = await replayed([user("Go"), merged, user("Again")]);
+      expect(message.content).toEqual([THINKING, ...DONE, { ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
     });
 
     it("work without reasoning when the disk cannot be used", async () => {

@@ -6,7 +6,7 @@
  * Needs the path of an installed `omp` binary in OMP_BIN.
  */
 import type { ChildProcess } from "node:child_process";
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -37,6 +37,26 @@ interface AnthropicBlock {
   readonly text?: string;
   readonly thinking?: string;
   readonly signature?: string;
+}
+
+/**
+ * A request to the scripted OpenAI model, as far as the tests look into it.
+ */
+export interface OpenAiRequest {
+  readonly model: string;
+  readonly input: OpenAiItem[];
+  readonly tools?: Array<{ readonly name: string }>;
+}
+
+/**
+ * A message has a `role` and `content`. Other items, such as tool calls, only have a `type`.
+ */
+interface OpenAiItem {
+  readonly type?: string;
+  readonly role?: string;
+  readonly id?: string;
+  readonly phase?: string;
+  readonly content?: Array<{ readonly text: string }>;
 }
 
 /**
@@ -101,7 +121,8 @@ const TOOL_CALLS: Array<[name: string, input: (step: number) => object]> = [
 
 /**
  * Starts everything and returns the gateway's address and token. `requests` collects what
- * reaches the scripted Anthropic API. Call `stop` at the end.
+ * reaches the scripted Anthropic API, and `openAiRequests` what reaches the scripted
+ * OpenAI model. Call `stop` at the end.
  */
 export async function startStack() {
   const omp = process.env.OMP_BIN;
@@ -181,6 +202,7 @@ export async function startStack() {
       url: url,
       token: token,
       requests: anthropic.requests,
+      openAiRequests: ompPass.requests,
       log: () => log,
       stop: stop,
     };
@@ -330,12 +352,27 @@ async function startKimi(): Promise<ScriptedApi> {
 }
 
 /**
- * OMP's own pass, which OMP calls "stencil", is the simplest provider with saved resets: here
- * too, an API key and an address are enough. It has two resets, of which one can be used now.
+ * OMP's own pass, which OMP calls "stencil". Here too, an API key and an address are enough,
+ * which makes it the simplest provider for two things: saved resets, of which it has two and
+ * one can be used now, and OpenAI's models, which it serves over OpenAI's Responses API.
  */
-async function startOmpPass(): Promise<ScriptedApi> {
+async function startOmpPass(): Promise<ScriptedApi & { requests: OpenAiRequest[] }> {
+  const requests: OpenAiRequest[] = [];
   const inHours = (count: number) => Math.floor(Date.now() / 1000) + count * 3600;
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
+    if (request.method === "POST" && request.url!.endsWith("/v1/responses")) {
+      let text = "";
+
+      for await (const chunk of request) {
+        text += chunk;
+      }
+
+      const body = JSON.parse(text) as OpenAiRequest;
+      requests.push(body);
+      respondAsOpenAi(response, body, requests.length);
+      return;
+    }
+
     const known = request.url!.endsWith("/v1/usage");
     response.writeHead(known ? 200 : 404, { "content-type": "application/json" }).end(
       JSON.stringify(
@@ -371,7 +408,143 @@ async function startOmpPass(): Promise<ScriptedApi> {
       ),
     );
   });
-  return { server: server, url: await listen(server) };
+  return {
+    server: server,
+    requests: requests,
+    url: await listen(server),
+  };
+}
+
+/**
+ * Answers like an OpenAI model: with encrypted reasoning and a note about its progress
+ * before each of two tool calls, then with the final answer. OpenAI gives every message
+ * an id and a phase, which should come back with the next request.
+ */
+function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: number): void {
+  const known = TOOL_CALLS.find(([name]) => body.tools?.some((tool) => tool.name === name));
+  // The Copilot harness may add user messages between tool rounds, so a turn starts after
+  // the last final answer.
+  const lastAnswer = body.input.findLastIndex(
+    (item) => item.role === "assistant" && item.content?.[0]?.text === ANSWER,
+  );
+  const step = body.input.slice(lastAnswer + 1).filter((item) => item.type === "function_call").length;
+  const final = known === undefined || step >= 2;
+  const text = known === undefined ? UTILITY_ANSWER : final ? ANSWER : `Step ${step + 1}.`;
+  const summary = [{ type: "summary_text", text: `${THOUGHT} ${number}` }];
+  const output = [
+    {
+      type: "reasoning",
+      id: `rs_${number}`,
+      summary: summary,
+      encrypted_content: signature(number),
+    },
+    {
+      type: "message",
+      id: `msg_scripted_${number}`,
+      role: "assistant",
+      status: "completed",
+      phase: final ? "final_answer" : "commentary",
+      content: [{ type: "output_text", text: text, annotations: [] }],
+    },
+    ...(final
+      ? []
+      : [
+          {
+            type: "function_call",
+            id: `fc_${number}`,
+            call_id: `call_${number}`,
+            name: known[0],
+            arguments: JSON.stringify(known[1](step)),
+            status: "completed",
+          },
+        ]),
+  ];
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  const send = (type: string, data: object) =>
+    response.write(`event: ${type}\ndata: ${JSON.stringify({ type: type, ...data })}\n\n`);
+  const reply = {
+    id: `resp_${number}`,
+    object: "response",
+    model: body.model,
+    status: "in_progress",
+    output: [],
+  };
+  send("response.created", { response: reply });
+
+  for (const [index, item] of output.entries()) {
+    const position = { output_index: index, item_id: item.id };
+    send("response.output_item.added", {
+      output_index: index,
+      item: {
+        ...item,
+        ...(item.type === "reasoning"
+          ? { summary: [] }
+          : item.type === "message"
+            ? { content: [] }
+            : { arguments: "" }),
+      },
+    });
+
+    if (item.type === "reasoning") {
+      send("response.reasoning_summary_part.added", {
+        ...position,
+        summary_index: 0,
+        part: { type: "summary_text", text: "" },
+      });
+      send("response.reasoning_summary_text.delta", { ...position, summary_index: 0, delta: summary[0]!.text });
+    } else if (item.type === "message") {
+      send("response.content_part.added", {
+        ...position,
+        content_index: 0,
+        part: { type: "output_text", text: "", annotations: [] },
+      });
+      send("response.output_text.delta", { ...position, content_index: 0, delta: text });
+    }
+
+    send("response.output_item.done", { output_index: index, item: item });
+  }
+
+  send("response.completed", {
+    response: {
+      ...reply,
+      status: "completed",
+      output: output,
+      usage: {
+        input_tokens: 1000,
+        input_tokens_details: { cached_tokens: 500 },
+        output_tokens: 42,
+        output_tokens_details: { reasoning_tokens: 10 },
+        total_tokens: 1042,
+      },
+    },
+  });
+  response.end();
+}
+
+/**
+ * Lists the scripted OpenAI model's messages that did not come back with their own id and
+ * phase.
+ */
+export function phaseProblems(requests: readonly OpenAiRequest[]): string[] {
+  const problems: string[] = [];
+
+  for (const [number, body] of requests.entries()) {
+    const replies = body.input.filter((item) => item.role === "assistant");
+
+    for (const { id = "", phase, content = [] } of replies) {
+      const text = content.map((part) => part.text).join("");
+
+      if (!/^msg_scripted_\d+$/.test(id) || phase !== (text === ANSWER ? "final_answer" : "commentary")) {
+        problems.push(`request ${number + 1}: ${JSON.stringify({ id: id, phase: phase, text: text })}`);
+      }
+    }
+
+    if (new Set(replies.map(({ id }) => id)).size !== replies.length) {
+      problems.push(`request ${number + 1}: two messages share an id`);
+    }
+  }
+
+  return problems;
 }
 
 /**

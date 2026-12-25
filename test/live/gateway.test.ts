@@ -2,10 +2,13 @@
  * The extension's provider against the real OMP gateway. Run with
  * `OMP_BIN=... npm run test:gateway`.
  */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
-import { ANSWER, reasoningProblems, startStack } from "./stack.ts";
+import { ANSWER, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
 
 describe("the extension with a real gateway", () => {
   let stack: Awaited<ReturnType<typeof startStack>>;
@@ -59,6 +62,35 @@ describe("the extension with a real gateway", () => {
         client.dispose();
       });
     }
+  }
+
+  for (const [harness, toHistory] of Object.entries({ Local: localHistory, Copilot: copilotHistory })) {
+    it(`returns the ids and phases of OpenAI's messages in the ${harness} harness`, async () => {
+      const storage = await mkdtemp(join(tmpdir(), "omp-replies-"));
+      const client = createClient(stack.url, stack.token, storage);
+      const model = (await client.models()).find((candidate) => candidate.id === "stencil/openai/gpt-6.1-terra")!;
+      const before = stack.openAiRequests.length;
+      const messages = [system("Be helpful"), user(`Weather, ${harness}`)];
+      const options = {
+        tools: TOOLS,
+        ...(harness === "Copilot" ? { modelOptions: { _conversationId: "chat" } } : {}),
+      };
+
+      for (let request = 0; request < 6; request++) {
+        const parts = await client.chat(model, messages, options);
+        messages.push(toHistory(parts), ...calls(parts).map((call) => toolResult(call.callId, "Sunny")));
+
+        if (calls(parts).length === 0) {
+          messages.push(user("And tomorrow?"));
+        }
+      }
+
+      const requests = stack.openAiRequests.slice(before);
+      expect(requests.at(-1)!.input.filter((item) => item.role === "assistant")).toHaveLength(5);
+      expect(phaseProblems(requests)).toEqual([]);
+      client.dispose();
+      await rm(storage, { recursive: true, force: true });
+    });
   }
 
   it("reads the quotas that OMP got from a provider", async () => {

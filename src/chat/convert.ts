@@ -56,8 +56,13 @@ const EMPTY_USAGE = {
 export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
 
 /**
- * Looks up the saved reasoning of all replies that arrive without any. This happens when
- * Copilot reopens a chat.
+ * Looks up the saved states of all replies, except those that arrive with a marker, which
+ * already is the whole state.
+ *
+ * Only the Copilot harness drops the markers. In an open chat, it still sends the
+ * reasoning, but not the signatures of text. In a chat that it has reopened, it sends
+ * neither. If a message carries the reasoning of several replies, no saved state
+ * describes it, so there is no lookup and `inPartOrder` uses what is there.
  */
 export async function restoreStates(
   messages: readonly LanguageModelChatRequestMessage[],
@@ -76,14 +81,20 @@ export async function restoreStates(
       .filter((part) => part instanceof LanguageModelToolCallPart)
       .map(({ callId, name }) => ({ id: callId, name: name }));
 
-    if (!message.content.some((part) => markerState(part) !== undefined || thinkingState(part) !== undefined)) {
+    const ids = new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
+
+    if (ids.size <= 1 && !message.content.some((part) => markerState(part) !== undefined)) {
       lookups.push(
         store
-          .find(conversation, {
-            text: textOf(message.content),
-            calls: calls,
-            previousCall: previousCall,
-          })
+          .find(
+            conversation,
+            {
+              text: textOf(message.content),
+              calls: calls,
+              previousCall: previousCall,
+            },
+            [...ids][0],
+          )
           .then((state) => [message, state]),
       );
     }
