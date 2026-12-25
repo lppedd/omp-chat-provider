@@ -63,8 +63,7 @@ export class GatewayClient {
    * Checks that a supported OMP gateway is running, and reads its chat models.
    */
   async discover(signal?: AbortSignal): Promise<Discovery> {
-    const timeout = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS);
-    const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+    const combined = withTimeout(signal, DISCOVERY_TIMEOUT_MS);
     const version = await this.version(combined);
 
     if (compareVersions(version, MIN_GATEWAY_VERSION) < 0) {
@@ -84,8 +83,8 @@ export class GatewayClient {
    * Reads how much of each account's limits is used. OMP asks the providers for this and
    * remembers the answers for about 5 minutes, so calling it more often brings nothing new.
    */
-  async usage(): Promise<QuotaReport> {
-    const response = await this.request("/v1/usage", { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+  async usage(signal?: AbortSignal): Promise<QuotaReport> {
+    const response = await this.request("/v1/usage", { signal: withTimeout(signal, USAGE_TIMEOUT_MS) });
     return parseUsage(await readJson(response));
   }
 
@@ -185,6 +184,14 @@ export class GatewayClient {
 
     return response;
   }
+}
+
+/**
+ * A signal that is aborted together with the given one, or once the time is up.
+ */
+function withTimeout(signal: AbortSignal | undefined, milliseconds: number): AbortSignal {
+  const timeout = AbortSignal.timeout(milliseconds);
+  return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
 }
 
 async function readJson(response: Response): Promise<unknown> {

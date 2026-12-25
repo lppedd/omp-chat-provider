@@ -32,6 +32,11 @@ export interface MockGateway {
    */
   reports: unknown[];
 
+  /**
+   * Holds back the answers to everything but chat requests until it resolves.
+   */
+  hold: Promise<void> | undefined;
+
   replies: Reply[];
   readonly requests: Array<{
     readonly path: string;
@@ -71,6 +76,7 @@ export async function startGateway(): Promise<MockGateway> {
     version: "19.8.14",
     models: [MODEL],
     reports: [],
+    hold: undefined,
     replies: [],
     requests: [],
     closed: 0,
@@ -93,6 +99,10 @@ export async function startGateway(): Promise<MockGateway> {
       authorization: request.headers.authorization,
       body: text === "" ? undefined : JSON.parse(text),
     });
+
+    if (request.method === "GET") {
+      await gateway.hold;
+    }
 
     if (path === "/healthz") {
       return json(200, { ok: true, version: gateway.version });

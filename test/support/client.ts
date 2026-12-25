@@ -23,11 +23,12 @@ export function createClient(url: string, token: string | undefined, storage = "
     warn: (line: string) => logs.push(line),
     error: (line: string) => logs.push(line),
   } as never;
+  const connection = { url: url, token: async () => token };
   const rejected = { count: 0 };
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
     .register(ILog, { useValue: log })
-    .register(IConnection, { useValue: { url: url, token: async () => token } })
+    .register(IConnection, { useValue: connection })
     .register(ConnectionFlow, { useValue: { offerFix: async () => void rejected.count++ } as never })
     .register(ModelRegistry)
     .register(ReplyStore)
@@ -46,6 +47,7 @@ export function createClient(url: string, token: string | undefined, storage = "
   };
   return {
     logs: logs,
+    connection: connection,
     registry: registry,
     store: store,
     provider: provider,

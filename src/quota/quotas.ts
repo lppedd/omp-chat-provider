@@ -23,7 +23,7 @@ const FRESH_MS = 5 * 60_000;
 export class Quotas {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
-  private current: readonly AccountQuota[] = [];
+  private known: readonly AccountQuota[] = [];
   private fetchedAt = 0;
   private lastError: unknown;
   private lastLogged = "";
@@ -31,10 +31,10 @@ export class Quotas {
   private timer: NodeJS.Timeout | undefined;
 
   /**
-   * Counts up when the gateway changes. An answer that was requested before that belongs
-   * to the old gateway and is ignored.
+   * Belongs to the request that is running, or to the next one. It is aborted and
+   * replaced when the gateway changes.
    */
-  private generation = 0;
+  private current = new AbortController();
 
   /**
    * Fires when the quotas, or the reason why they are missing, may have changed.
@@ -59,7 +59,7 @@ export class Quotas {
   }
 
   get accounts(): readonly AccountQuota[] {
-    return this.current;
+    return this.known;
   }
 
   /**
@@ -86,15 +86,7 @@ export class Quotas {
     clearTimeout(this.timer);
     this.timer = undefined;
 
-    if (this.pending === undefined) {
-      const pending = this.fetch(this.generation).finally(() => {
-        if (this.pending === pending) {
-          this.pending = undefined;
-        }
-      });
-      this.pending = pending;
-    }
-
+    this.pending ??= this.fetch(this.current.signal);
     await this.pending;
   }
 
@@ -120,7 +112,7 @@ export class Quotas {
   }
 
   dispose(): void {
-    this.generation++;
+    this.abandon();
     clearTimeout(this.timer);
 
     for (const subscription of this.subscriptions) {
@@ -131,24 +123,33 @@ export class Quotas {
   }
 
   /**
-   * Forgets everything about the gateway, including a request that is still running.
+   * Cancels the request that is running, if any. Whatever it still brings is ignored.
+   */
+  private abandon(): void {
+    this.current.abort();
+    this.current = new AbortController();
+    this.pending = undefined;
+  }
+
+  /**
+   * Forgets everything about the gateway.
    */
   private clear(): void {
-    this.generation++;
+    this.abandon();
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.pending = undefined;
-    this.current = [];
+    this.known = [];
     this.fetchedAt = 0;
     this.lastError = undefined;
     this.changed.fire();
   }
 
   /**
-   * Reads the quotas once and records the outcome. If the gateway was unreachable before,
-   * it is tried again first, so that a click also helps right after starting it.
+   * Reads the quotas once and records the outcome, unless `signal` was aborted in the
+   * meantime. If the gateway was unreachable before, it is tried again first, so that a
+   * click also helps right after starting it.
    */
-  private async fetch(generation: number): Promise<void> {
+  private async fetch(signal: AbortSignal): Promise<void> {
     try {
       if (this.registry.error !== undefined) {
         await this.registry.refresh(true);
@@ -160,13 +161,13 @@ export class Quotas {
 
       const url = this.connection.url;
       const client = new GatewayClient(url, await this.connection.token(url));
-      const { accounts, malformed } = await client.usage();
+      const { accounts, malformed } = await client.usage(signal);
 
-      if (generation !== this.generation) {
+      if (signal.aborted) {
         return;
       }
 
-      this.current = [...accounts].sort((a, b) => a.provider.localeCompare(b.provider));
+      this.known = [...accounts].sort((a, b) => a.provider.localeCompare(b.provider));
       this.fetchedAt = Date.now();
       this.lastError = undefined;
 
@@ -174,12 +175,16 @@ export class Quotas {
         this.logOnce(`Skipped ${malformed} quotas because their format is unknown.`);
       }
     } catch (error) {
-      if (generation !== this.generation) {
+      if (signal.aborted) {
         return;
       }
 
       this.lastError = error;
       this.logOnce(`Cannot read the quotas: ${errorMessage(error)}`);
+    } finally {
+      if (!signal.aborted) {
+        this.pending = undefined;
+      }
     }
 
     this.changed.fire();

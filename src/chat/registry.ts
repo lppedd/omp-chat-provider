@@ -48,7 +48,7 @@ export class ModelRegistry {
   private readonly changed = new EventEmitter<void>();
   private readonly refreshed = new EventEmitter<void>();
   private readonly wasReset = new EventEmitter<void>();
-  private current: OmpModel[] = [];
+  private known: OmpModel[] = [];
 
   /**
    * The current models as text, to notice whether a refresh changed anything.
@@ -61,6 +61,12 @@ export class ModelRegistry {
    * The refresh that is running. Everyone who asks in the meantime waits for this one.
    */
   private pending: Promise<void> | undefined;
+
+  /**
+   * Belongs to the refresh that is running, or to the next one. It is aborted and
+   * replaced when that refresh is no longer wanted.
+   */
+  private current = new AbortController();
 
   private lastError: unknown;
   private lastLogged = "";
@@ -90,7 +96,7 @@ export class ModelRegistry {
   ) {}
 
   get models(): readonly OmpModel[] {
-    return this.current;
+    return this.known;
   }
 
   /**
@@ -105,37 +111,41 @@ export class ModelRegistry {
    * seconds.
    *
    * It never throws. After a failure it returns the last known models, and `error` says
-   * what went wrong. `force` always asks the gateway, even if a refresh is already
-   * running, because that one may still use an old address or token.
+   * what went wrong. `force` always asks the gateway. It replaces a refresh that is
+   * already running, because that one may use an old address or token.
    */
   async refresh(force = false): Promise<readonly OmpModel[]> {
-    if (force && this.pending !== undefined) {
-      await this.pending;
+    if (force) {
+      this.abandon();
     }
 
     if (force || this.pending !== undefined || Date.now() - this.refreshedAt >= FRESH_MS) {
-      this.pending ??= this.discover().finally(() => {
-        this.pending = undefined;
-      });
+      this.pending ??= this.discover(this.current.signal);
 
-      await this.pending;
+      // Another caller may replace the refresh while this one waits for it.
+      while (this.pending !== undefined) {
+        await this.pending;
+      }
     }
 
-    return this.current;
+    return this.models;
   }
 
   /**
    * Forgets the models, for when another gateway is configured or the token is removed.
    */
   reset(): void {
+    this.abandon();
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
+    this.lastError = undefined;
     this.update([]);
     this.wasReset.fire();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.abandon();
     clearTimeout(this.retry);
     this.changed.dispose();
     this.refreshed.dispose();
@@ -143,20 +153,27 @@ export class ModelRegistry {
   }
 
   /**
-   * Reads the models once and records the outcome. If the address changes in the
-   * meantime, the answer belongs to the old gateway and is ignored.
+   * Cancels the refresh that is running, if any. Whatever it still brings is ignored.
    */
-  private async discover(): Promise<void> {
+  private abandon(): void {
+    this.current.abort();
+    this.current = new AbortController();
+    this.pending = undefined;
+  }
+
+  /**
+   * Reads the models once and records the outcome, unless `signal` was aborted in the
+   * meantime.
+   */
+  private async discover(signal: AbortSignal): Promise<void> {
     clearTimeout(this.retry);
     const url = this.connection.url;
 
     try {
-      const { version, models, otherKinds, malformed } = await new GatewayClient(
-        url,
-        await this.connection.token(url),
-      ).discover();
+      const client = new GatewayClient(url, await this.connection.token(url));
+      const { version, models, otherKinds, malformed } = await client.discover(signal);
 
-      if (url !== this.connection.url) {
+      if (signal.aborted) {
         return;
       }
 
@@ -171,7 +188,7 @@ export class ModelRegistry {
       );
       this.update(toOmpModels(models));
     } catch (error) {
-      if (url !== this.connection.url) {
+      if (signal.aborted) {
         return;
       }
 
@@ -179,8 +196,11 @@ export class ModelRegistry {
       this.logOnce(errorMessage(error), true);
       this.scheduleRetry();
     } finally {
-      this.refreshedAt = url === this.connection.url ? Date.now() : 0;
-      this.refreshed.fire();
+      if (!signal.aborted) {
+        this.pending = undefined;
+        this.refreshedAt = Date.now();
+        this.refreshed.fire();
+      }
     }
   }
 
@@ -208,7 +228,7 @@ export class ModelRegistry {
     }
 
     this.fingerprint = fingerprint;
-    this.current = models;
+    this.known = models;
     this.changed.fire();
   }
 
