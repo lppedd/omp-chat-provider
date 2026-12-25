@@ -4,7 +4,7 @@ import { Inject, InjectAll } from "@lppedd/di-wise-neo";
 import { MarkdownString, StatusBarAlignment, window } from "vscode";
 import { Quotas } from "../quota/quotas.ts";
 import { quotaTable } from "../quota/quotaTable.ts";
-import { INoticeSource } from "../tokens.ts";
+import { INoticeSource } from "../injectionTokens.ts";
 import { CommandId } from "./commandId.ts";
 import { noticeTable, sortNotices } from "./noticeTable.ts";
 

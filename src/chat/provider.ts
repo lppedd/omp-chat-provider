@@ -21,7 +21,7 @@ import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
-import { IConnection, ILog } from "../tokens.ts";
+import { IConnection, ILog } from "../injectionTokens.ts";
 import { lacksEarlierMessages, restoreStates } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";

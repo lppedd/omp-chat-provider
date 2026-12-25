@@ -4,7 +4,7 @@ import { commands, ProgressLocation, window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
-import { IExtensionContext } from "../tokens.ts";
+import { IExtensionContext } from "../injectionTokens.ts";
 import { CommandId } from "./commandId.ts";
 import { ConnectionSettings } from "./settings.ts";
 

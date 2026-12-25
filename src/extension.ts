@@ -10,7 +10,7 @@ import { ConnectionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog, INoticeSource } from "./tokens.ts";
+import { IConnection, IExtensionContext, ILog, INoticeSource } from "./injectionTokens.ts";
 import { Panel } from "./wizard/panel.ts";
 import { ManagementWizard } from "./wizard/managementWizard.ts";
 

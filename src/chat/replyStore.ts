@@ -14,7 +14,7 @@ import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/
 import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
 import { errorMessage } from "../shared.ts";
-import { IExtensionContext, ILog } from "../tokens.ts";
+import { IExtensionContext, ILog } from "../injectionTokens.ts";
 import { decodeState, encodeState } from "./replay.ts";
 
 /**

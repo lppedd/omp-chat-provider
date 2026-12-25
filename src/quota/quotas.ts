@@ -8,7 +8,7 @@ import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage } from "../shared.ts";
-import { IConnection, ILog } from "../tokens.ts";
+import { IConnection, ILog } from "../injectionTokens.ts";
 
 /**
  * How long quotas count as current: 5 minutes. OMP itself asks the providers no more

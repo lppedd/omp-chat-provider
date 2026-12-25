@@ -2,7 +2,7 @@ import type { Disposable, LogOutputChannel } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, window } from "vscode";
 import { errorMessage, plainText } from "../shared.ts";
-import { ILog } from "../tokens.ts";
+import { ILog } from "../injectionTokens.ts";
 import { ManagementWizard } from "../wizard/managementWizard.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewaySetup } from "./gatewaySetup.ts";

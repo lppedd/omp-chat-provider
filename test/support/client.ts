@@ -10,7 +10,7 @@ import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog, INoticeSource } from "../../src/tokens.ts";
+import { IConnection, IExtensionContext, ILog, INoticeSource } from "../../src/injectionTokens.ts";
 
 /**
  * Connects the extension's components to a gateway, without VS Code. Tests use it to list

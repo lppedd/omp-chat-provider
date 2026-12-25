@@ -9,7 +9,7 @@ import { GatewayError, GatewayTokenError, isConnectionError } from "../gateway/e
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
-import { IConnection, ILog } from "../tokens.ts";
+import { IConnection, ILog } from "../injectionTokens.ts";
 import { toOmpModels } from "./models.ts";
 
 /**

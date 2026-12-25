@@ -3,7 +3,7 @@ import type { Connection } from "../gateway/connection.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 import { isRecord } from "../shared.ts";
-import { IExtensionContext } from "../tokens.ts";
+import { IExtensionContext } from "../injectionTokens.ts";
 
 /**
  * The name of the token in VS Code's SecretStorage.
