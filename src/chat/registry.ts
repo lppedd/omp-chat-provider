@@ -4,6 +4,8 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
+import { LatestRun } from "../latestRun.ts";
+import { QuietLog } from "../quietLog.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 import { toOmpModels } from "./models.ts";
@@ -48,6 +50,8 @@ export class ModelRegistry {
   private readonly changed = new EventEmitter<void>();
   private readonly refreshed = new EventEmitter<void>();
   private readonly wasReset = new EventEmitter<void>();
+  private readonly latest = new LatestRun();
+  private readonly log: QuietLog;
   private known: OmpModel[] = [];
 
   /**
@@ -57,19 +61,7 @@ export class ModelRegistry {
 
   private refreshedAt = 0;
 
-  /**
-   * The refresh that is running. Everyone who asks in the meantime waits for this one.
-   */
-  private pending: Promise<void> | undefined;
-
-  /**
-   * Belongs to the refresh that is running, or to the next one. It is aborted and
-   * replaced when that refresh is no longer wanted.
-   */
-  private current = new AbortController();
-
   private lastError: unknown;
-  private lastLogged = "";
   private retry: NodeJS.Timeout | undefined;
   private retryDelay = FIRST_RETRY_MS;
   private disposed = false;
@@ -92,8 +84,10 @@ export class ModelRegistry {
 
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
-    @Inject(ILog) private readonly log: LogOutputChannel,
-  ) {}
+    @Inject(ILog) log: LogOutputChannel,
+  ) {
+    this.log = new QuietLog(log);
+  }
 
   get models(): readonly OmpModel[] {
     return this.known;
@@ -116,16 +110,11 @@ export class ModelRegistry {
    */
   async refresh(force = false): Promise<readonly OmpModel[]> {
     if (force) {
-      this.abandon();
+      this.latest.abandon();
     }
 
-    if (force || this.pending !== undefined || Date.now() - this.refreshedAt >= FRESH_MS) {
-      this.pending ??= this.discover(this.current.signal);
-
-      // Another caller may replace the refresh while this one waits for it.
-      while (this.pending !== undefined) {
-        await this.pending;
-      }
+    if (force || this.latest.isRunning || Date.now() - this.refreshedAt >= FRESH_MS) {
+      await this.latest.run((signal) => this.discover(signal));
     }
 
     return this.models;
@@ -135,7 +124,7 @@ export class ModelRegistry {
    * Forgets the models, for when another gateway is configured or the token is removed.
    */
   reset(): void {
-    this.abandon();
+    this.latest.abandon();
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
     this.lastError = undefined;
@@ -145,20 +134,11 @@ export class ModelRegistry {
 
   dispose(): void {
     this.disposed = true;
-    this.abandon();
+    this.latest.abandon();
     clearTimeout(this.retry);
     this.changed.dispose();
     this.refreshed.dispose();
     this.wasReset.dispose();
-  }
-
-  /**
-   * Cancels the refresh that is running, if any. Whatever it still brings is ignored.
-   */
-  private abandon(): void {
-    this.current.abort();
-    this.current = new AbortController();
-    this.pending = undefined;
   }
 
   /**
@@ -180,12 +160,17 @@ export class ModelRegistry {
       this.lastError = undefined;
       this.retryDelay = FIRST_RETRY_MS;
       const untested = Number.parseInt(version, 10) > TESTED_GATEWAY_MAJOR;
-      this.logOnce(
+      const message =
         `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden` +
-          `${malformed > 0 ? `, ${malformed} skipped because their format is unknown` : ""}.` +
-          `${untested ? ` This extension was tested with version ${TESTED_GATEWAY_MAJOR}, so some features may not work.` : ""}`,
-        untested || malformed > 0,
-      );
+        `${malformed > 0 ? `, ${malformed} skipped because their format is unknown` : ""}.` +
+        `${untested ? ` This extension was tested with version ${TESTED_GATEWAY_MAJOR}, so some features may not work.` : ""}`;
+
+      if (untested || malformed > 0) {
+        this.log.warn(message);
+      } else {
+        this.log.info(message);
+      }
+
       this.update(toOmpModels(models));
     } catch (error) {
       if (signal.aborted) {
@@ -193,15 +178,12 @@ export class ModelRegistry {
       }
 
       this.lastError = error;
-      this.logOnce(errorMessage(error), true);
+      this.log.warn(errorMessage(error));
       this.scheduleRetry();
-    } finally {
-      if (!signal.aborted) {
-        this.pending = undefined;
-        this.refreshedAt = Date.now();
-        this.refreshed.fire();
-      }
     }
+
+    this.refreshedAt = Date.now();
+    this.refreshed.fire();
   }
 
   /**
@@ -230,23 +212,5 @@ export class ModelRegistry {
     this.fingerprint = fingerprint;
     this.known = models;
     this.changed.fire();
-  }
-
-  /**
-   * Logs a message unless it is the same as the last one. Otherwise the retries would
-   * fill the log.
-   */
-  private logOnce(message: string, warning: boolean): void {
-    if (message === this.lastLogged) {
-      return;
-    }
-
-    this.lastLogged = message;
-
-    if (warning) {
-      this.log.warn(message);
-    } else {
-      this.log.info(message);
-    }
   }
 }

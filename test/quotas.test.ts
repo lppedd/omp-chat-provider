@@ -299,10 +299,10 @@ describe("quotas and the status bar", () => {
       }
 
       vi.advanceTimersByTime(4 * 60_000);
-      expect(client.quotas["pending"]).toBeUndefined();
+      expect(client.quotas["latest"]["running"]).toBeUndefined();
       vi.advanceTimersByTime(60_000);
       vi.useRealTimers();
-      await client.quotas["pending"];
+      await client.quotas["latest"]["running"];
       expect(reads()).toBe(2);
     });
 
@@ -318,7 +318,7 @@ describe("quotas and the status bar", () => {
       for (let turn = 0; turn < 3; turn++) {
         gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
         await client.chat(model!, [user("Hi")]);
-        await client.quotas["pending"];
+        await client.quotas["latest"]["running"];
       }
 
       expect(reads()).toBe(1);
@@ -326,7 +326,7 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
       client.quotas.requestUpdate();
       vi.advanceTimersByTime(60_000);
-      await client.quotas["pending"];
+      await client.quotas["latest"]["running"];
       expect(reads()).toBe(3);
     });
 

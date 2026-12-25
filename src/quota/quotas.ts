@@ -5,6 +5,8 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayClient } from "../gateway/client.ts";
+import { LatestRun } from "../latestRun.ts";
+import { QuietLog } from "../quietLog.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 
@@ -30,6 +32,8 @@ const RETRY_MS = 60_000;
 export class Quotas {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
+  private readonly latest = new LatestRun();
+  private readonly log: QuietLog;
   private known: readonly AccountQuota[] = [];
   private fetchedAt = 0;
 
@@ -39,15 +43,7 @@ export class Quotas {
   private dueAt = 0;
 
   private lastError: unknown;
-  private lastLogged = "";
-  private pending: Promise<void> | undefined;
   private timer: NodeJS.Timeout | undefined;
-
-  /**
-   * Belongs to the request that is running, or to the next one. It is aborted and
-   * replaced when the gateway changes.
-   */
-  private current = new AbortController();
 
   /**
    * Fires when the quotas, or the reason why they are missing, may have changed.
@@ -57,8 +53,9 @@ export class Quotas {
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
-    @Inject(ILog) private readonly log: LogOutputChannel,
+    @Inject(ILog) log: LogOutputChannel,
   ) {
+    this.log = new QuietLog(log);
     this.subscriptions = [
       registry.onDidReset(() => this.clear()),
       registry.onDidRefresh(() => {
@@ -98,9 +95,7 @@ export class Quotas {
   async refresh(): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
-
-    this.pending ??= this.fetch(this.current.signal);
-    await this.pending;
+    await this.latest.run((signal) => this.fetch(signal));
   }
 
   /**
@@ -108,7 +103,7 @@ export class Quotas {
    * is reached. That way, the numbers also catch up after the last of several quick replies.
    */
   requestUpdate(): void {
-    if (this.timer !== undefined || this.pending !== undefined) {
+    if (this.timer !== undefined || this.latest.isRunning) {
       return;
     }
 
@@ -124,7 +119,7 @@ export class Quotas {
   }
 
   dispose(): void {
-    this.abandon();
+    this.latest.abandon();
     clearTimeout(this.timer);
 
     for (const subscription of this.subscriptions) {
@@ -135,19 +130,10 @@ export class Quotas {
   }
 
   /**
-   * Cancels the request that is running, if any. Whatever it still brings is ignored.
-   */
-  private abandon(): void {
-    this.current.abort();
-    this.current = new AbortController();
-    this.pending = undefined;
-  }
-
-  /**
    * Forgets everything about the gateway.
    */
   private clear(): void {
-    this.abandon();
+    this.latest.abandon();
     clearTimeout(this.timer);
     this.timer = undefined;
     this.known = [];
@@ -186,7 +172,7 @@ export class Quotas {
       this.lastError = undefined;
 
       if (malformed > 0) {
-        this.logOnce(`Skipped ${malformed} quotas because their format is unknown.`);
+        this.log.warn(`Skipped ${malformed} quotas because their format is unknown.`);
       }
     } catch (error) {
       if (signal.aborted) {
@@ -195,23 +181,9 @@ export class Quotas {
 
       this.lastError = error;
       this.dueAt = Date.now() + RETRY_MS;
-      this.logOnce(`Cannot read the quotas: ${errorMessage(error)}`);
-    } finally {
-      if (!signal.aborted) {
-        this.pending = undefined;
-      }
+      this.log.warn(`Cannot read the quotas: ${errorMessage(error)}`);
     }
 
     this.changed.fire();
-  }
-
-  /**
-   * Logs a warning unless it is the same as the last one.
-   */
-  private logOnce(message: string): void {
-    if (message !== this.lastLogged) {
-      this.lastLogged = message;
-      this.log.warn(message);
-    }
   }
 }
