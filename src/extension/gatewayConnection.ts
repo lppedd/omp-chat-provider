@@ -19,7 +19,7 @@ const FRESH_MS = 15_000;
 
 /**
  * How long to wait after the first failure: 10 seconds. The wait doubles with every
- * further failure.
+ * automatic attempt.
  */
 const FIRST_RETRY_MS = 10_000;
 
@@ -231,16 +231,20 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Tries again later, and waits twice as long after each failure.
+   * Tries again later. Only these attempts make the next wait longer. Others, such as those
+   * after a failed chat, can come many at a time and say nothing about how long the gateway
+   * has been away.
    */
   private scheduleRetry(): void {
     if (this.disposed) {
       return;
     }
 
-    this.retry = setTimeout(() => void this.refresh(true), this.retryDelay);
+    this.retry = setTimeout(() => {
+      this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
+      void this.refresh(true);
+    }, this.retryDelay);
     this.retry.unref?.();
-    this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
   }
 }
 

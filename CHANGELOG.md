@@ -7,6 +7,7 @@
 - When you change the address of the gateway, the extension no longer tries it without the token first. That could briefly show the error
   that the gateway needs a token.
 - If another server answers at the address of the gateway, the error says so.
+- Chat messages that fail while the gateway is off no longer make the extension wait longer before it tries to connect again.
 
 ## 0.5.0
 

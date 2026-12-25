@@ -4,7 +4,7 @@ import type { Message, Part } from "./support/harness.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LanguageModelDataPart } from "vscode";
 import { describeError } from "../src/log.ts";
 import { createClient } from "./support/client.ts";
@@ -189,7 +189,7 @@ describe("the log", () => {
       await refresh();
       expect(last()).toEqual(failure("Attempt 1 failed, next in 10 s"));
       await refresh();
-      expect(last()).toEqual(failure("Attempt 2 failed, next in 20 s"));
+      expect(last()).toEqual(failure("Attempt 2 failed, next in 10 s"));
 
       client.log.logLevel = 3;
       client.endpoint.token = TOKEN;
@@ -198,6 +198,23 @@ describe("the log", () => {
       client.endpoint.token = undefined;
       await refresh();
       expect(last()).toEqual(failure("Attempt 1 failed, next in 10 s"));
+    });
+
+    it("wait longer only after automatic ones, not after failed chats", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
+      client.endpoint.token = undefined;
+
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await expect(client.chat(model, [user("Go")])).rejects.toThrow("needs a token");
+        // Waits for the attempt that the failed chat has started.
+        await client.connection.refresh();
+        expect(client.logs.at(-1)).toContain(`Attempt ${attempt} failed, next in 10 s`);
+      }
+
+      vi.advanceTimersByTime(10_000);
+      await client.connection.refresh();
+      expect(client.logs.at(-1)).toContain("Attempt 4 failed, next in 20 s");
     });
   });
 
