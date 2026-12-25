@@ -1,0 +1,209 @@
+import type { LogOutputChannel } from "vscode";
+import type { OmpModel } from "./models.ts";
+import { EventEmitter } from "vscode";
+import { GatewayClient } from "../gateway/client.ts";
+import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
+import { errorMessage } from "../shared.ts";
+import { toOmpModels } from "./models.ts";
+
+/**
+ * How long the list of models counts as current: 15 seconds.
+ */
+const FRESH_MS = 15_000;
+
+/**
+ * How long to wait after the first failure: 10 seconds. The wait doubles with every
+ * further failure.
+ */
+const FIRST_RETRY_MS = 10_000;
+
+/**
+ * The longest wait between two attempts: 5 minutes.
+ */
+const MAX_RETRY_MS = 5 * 60_000;
+
+/**
+ * Where the gateway is and how to sign in to it. Both can change while VS Code runs, so
+ * they are read anew for every request.
+ */
+export interface Connection {
+  readonly url: string;
+  readonly token: () => Promise<string | undefined>;
+}
+
+/**
+ * Keeps the list of chat models that the gateway offers.
+ *
+ * VS Code asks for the models often and at any time, so the list is cached for 15
+ * seconds. If the gateway can't be reached, the last known models stay, and it is tried
+ * again after 10 seconds, then at growing intervals of up to 5 minutes.
+ */
+export class ModelRegistry {
+  private readonly changed = new EventEmitter<void>();
+  private current: OmpModel[] = [];
+
+  /**
+   * The current models as text, to notice whether a refresh changed anything.
+   */
+  private fingerprint = "";
+
+  private refreshedAt = 0;
+
+  /**
+   * The refresh that is running. Everyone who asks in the meantime waits for this one.
+   */
+  private pending: Promise<void> | undefined;
+
+  private lastError: unknown;
+  private lastLogged = "";
+  private retry: NodeJS.Timeout | undefined;
+  private retryDelay = FIRST_RETRY_MS;
+  private disposed = false;
+
+  /**
+   * Fires when the list of models is no longer the same.
+   */
+  readonly onDidChange = this.changed.event;
+
+  constructor(
+    private readonly connection: Connection,
+    private readonly log: LogOutputChannel,
+  ) {}
+
+  get models(): readonly OmpModel[] {
+    return this.current;
+  }
+
+  /**
+   * Why the last refresh failed, or `undefined` if it worked.
+   */
+  get error(): unknown {
+    return this.lastError;
+  }
+
+  /**
+   * Returns the models, and reads them from the gateway first if they are older than 15
+   * seconds.
+   *
+   * It never throws. After a failure it returns the last known models, and `error` says
+   * what went wrong. `force` always asks the gateway, even if a refresh is already
+   * running, because that one may still use an old address or token.
+   */
+  async refresh(force = false): Promise<readonly OmpModel[]> {
+    if (force && this.pending !== undefined) {
+      await this.pending;
+    }
+
+    if (force || this.pending !== undefined || Date.now() - this.refreshedAt >= FRESH_MS) {
+      this.pending ??= this.discover().finally(() => {
+        this.pending = undefined;
+      });
+
+      await this.pending;
+    }
+
+    return this.current;
+  }
+
+  /**
+   * Forgets the models, for when another gateway is configured or the token is removed.
+   */
+  reset(): void {
+    this.refreshedAt = 0;
+    this.retryDelay = FIRST_RETRY_MS;
+    this.update([]);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.retry);
+    this.changed.dispose();
+  }
+
+  /**
+   * Reads the models once and records the outcome. If the address changes in the
+   * meantime, the answer belongs to the old gateway and is ignored.
+   */
+  private async discover(): Promise<void> {
+    clearTimeout(this.retry);
+    const url = this.connection.url;
+
+    try {
+      const { version, models, otherKinds, malformed } = await new GatewayClient(
+        url,
+        await this.connection.token(),
+      ).discover();
+
+      if (url !== this.connection.url) {
+        return;
+      }
+
+      this.lastError = undefined;
+      this.retryDelay = FIRST_RETRY_MS;
+      const untested = Number.parseInt(version, 10) > TESTED_GATEWAY_MAJOR;
+      this.logOnce(
+        `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden` +
+          `${malformed > 0 ? `, ${malformed} skipped because their format is unknown` : ""}.` +
+          `${untested ? ` This extension was tested with version ${TESTED_GATEWAY_MAJOR}, so some features may not work.` : ""}`,
+        untested || malformed > 0,
+      );
+      this.update(toOmpModels(models));
+    } catch (error) {
+      if (url !== this.connection.url) {
+        return;
+      }
+
+      this.lastError = error;
+      this.logOnce(errorMessage(error), true);
+      this.scheduleRetry();
+    } finally {
+      this.refreshedAt = url === this.connection.url ? Date.now() : 0;
+    }
+  }
+
+  /**
+   * Tries again later, and waits twice as long after each failure.
+   */
+  private scheduleRetry(): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.retry = setTimeout(() => void this.refresh(true), this.retryDelay);
+    this.retry.unref?.();
+    this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
+  }
+
+  /**
+   * Stores the models and tells VS Code about them, but only if they changed.
+   */
+  private update(models: OmpModel[]): void {
+    const fingerprint = JSON.stringify(models);
+
+    if (this.disposed || fingerprint === this.fingerprint) {
+      return;
+    }
+
+    this.fingerprint = fingerprint;
+    this.current = models;
+    this.changed.fire();
+  }
+
+  /**
+   * Logs a message unless it is the same as the last one. Otherwise the retries would
+   * fill the log.
+   */
+  private logOnce(message: string, warning: boolean): void {
+    if (message === this.lastLogged) {
+      return;
+    }
+
+    this.lastLogged = message;
+
+    if (warning) {
+      this.log.warn(message);
+    } else {
+      this.log.info(message);
+    }
+  }
+}

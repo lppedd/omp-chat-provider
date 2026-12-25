@@ -40,11 +40,47 @@
   "contributes": {
     "commands": [
       {
+        "command": "ompChatProvider.manage",
+        "title": "Manage Provider",
+        "category": "OMP Chat Provider"
+      },
+      {
+        "command": "ompChatProvider.configure",
+        "title": "Configure Gateway Connection",
+        "category": "OMP Chat Provider"
+      },
+      {
+        "command": "ompChatProvider.setToken",
+        "title": "Set Gateway Token",
+        "category": "OMP Chat Provider"
+      },
+      {
+        "command": "ompChatProvider.clearToken",
+        "title": "Clear Stored Gateway Token",
+        "category": "OMP Chat Provider"
+      },
+      {
+        "command": "ompChatProvider.refresh",
+        "title": "Refresh Models",
+        "category": "OMP Chat Provider"
+      },
+      {
         "command": "ompChatProvider.showLogs",
         "title": "Show Logs",
         "category": "OMP Chat Provider"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "OMP Chat Provider",
+      "properties": {
+        "ompChatProvider.gatewayUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4000",
+          "scope": "application",
+          "description": "Base URL of the OMP auth gateway you run with `omp auth-gateway serve`. The token is stored separately, in VS Code's SecretStorage."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -53,7 +89,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run build",
+    "test": "vitest run --exclude 'test/live/**'",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
   },
   "devDependencies": {
