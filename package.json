@@ -103,7 +103,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run --exclude 'test/live/**'",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
-    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "test:gateway": "vitest run test/live"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
