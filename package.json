@@ -6,6 +6,10 @@
   "version": "0.5.0",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lppedd/omp-chat-provider.git"
+  },
   "icon": "media/icon.png",
   "categories": [
     "AI",
@@ -116,7 +120,7 @@
     "test": "vitest run --exclude 'test/live/**'",
     "check": "npm run format:check && npm run lint:check && npm run typecheck && npm test && npm run build",
     "vscode:prepublish": "npm run build",
-    "package": "vsce package --no-dependencies --allow-missing-repository",
+    "package": "vsce package --no-dependencies",
     "test:gateway": "vitest run test/live",
     "test:vscode": "npm run package && node test/live/vscode.ts",
     "icons": "node scripts/icons.mjs",

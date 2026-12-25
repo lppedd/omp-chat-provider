@@ -1,0 +1,156 @@
+<h1 align="center">
+  <img src="media/icon.png" width="44" align="absmiddle" alt="">
+  OMP Chat Provider
+</h1>
+
+<p align="center">
+  Use the models of <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a> (OMP) in VS Code's chat, through an OMP gateway that you run
+  yourself.<br>
+  Works in both the Local and the Copilot harness.
+</p>
+
+<p align="center">
+  <img src="docs/images/modelPicker.png" width="528" alt="The chat panel with the model picker open, showing models from DeepSeek, Google and OpenAI">
+</p>
+
+> [!NOTE]
+> This is an independent project. It is not made or supported by the authors of OMP.
+
+## No GitHub account needed
+
+You can chat with your OMP models without signing in to GitHub, and without a GitHub Copilot subscription.
+
+## Features
+
+### Chat and edit with your OMP models
+
+Ask questions, or let an agent read and change your code. You can follow the model's thinking, its answers and the tools it uses live.
+
+![A chat in which GPT-6.2 Sol has fixed a function and added a test, with the model picker open, next to the changed code](docs/images/chat.png)
+
+### Pick the right model for the job
+
+For each model, you can see how much context it takes, how long its answers can be, whether it understands images, and what it costs. Many
+models also let you choose how much effort they put into thinking, and some offer a larger context.
+
+<img src="docs/images/modelDetails.png" width="333" alt="The details of GPT-6.2 Sol: limits, abilities and price, with a choice of thinking effort and context size">
+
+### Check your quotas and connection in the status bar
+
+Hover over **OMP Chat Provider** in the status bar to see how much of each account's limits you have used, and when they reset. If something
+needs your attention, you find it there too.
+
+<p>
+  <img src="docs/images/quotas.png" width="49%" alt="The quotas of two accounts, shown above the status bar">
+  <img src="docs/images/notices.png" width="49%" alt="An error that the OMP gateway can't be reached, shown above the status bar">
+</p>
+
+Click the status bar item to open the extension's menu, where **Show Quotas** gets you the latest numbers.
+
+- **A quota is missing?** OMP can't read the quotas of every provider, and it leaves out accounts whose login has expired. Run `omp usage` in
+  a terminal to see what OMP knows. Quotas also need the gateway's main token, not one from `omp auth-gateway serve --clients`.
+- **The numbers look old?** They are updated after a chat reply, but at most every 5 minutes.
+- **You have saved resets?** Run `omp usage reset` in a terminal to use one.
+- **The status bar shows an error?** The gateway can't be used. Hover over the status bar item to see why, or run **OMP Chat Provider: Show Logs**
+  for the details.
+
+### Let a small model do the small jobs
+
+Run **OMP Chat Provider: Set Utility Model** to choose the OMP model that writes your commit messages, chat titles and summaries. This
+changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user settings.
+
+![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
+
+## Set up
+
+You need VS Code 1.151 or newer and OMP 19.1.1 or newer.
+
+### 1. Install the extension
+
+Download the `.vsix` from the [releases](https://github.com/lppedd/omp-chat-provider/releases). In VS Code, open the **Extensions** view and
+choose **…** > **Install from VSIX…**
+
+### 2. Start the OMP gateway
+
+Skip this step if your gateway is already running. Otherwise you need three terminals: one for OMP's auth broker, which holds your logins,
+one for the gateway, and one to get the gateway's token. Keep the first two open while you chat.
+
+If you aren't signed in to a provider yet, run `omp auth-broker login` first.
+
+#### Windows
+
+In PowerShell, start the broker:
+
+```powershell
+omp auth-broker serve
+```
+
+In a second PowerShell window, start the gateway:
+
+```powershell
+$env:OMP_AUTH_BROKER_URL = "http://127.0.0.1:8765"
+omp auth-gateway serve
+```
+
+In a third one, get the token:
+
+```powershell
+omp auth-gateway token
+```
+
+#### Linux and macOS
+
+Start the broker:
+
+```sh
+omp auth-broker serve
+```
+
+In a second terminal, start the gateway:
+
+```sh
+export OMP_AUTH_BROKER_URL=http://127.0.0.1:8765
+omp auth-gateway serve
+```
+
+In a third one, get the token:
+
+```sh
+omp auth-gateway token
+```
+
+### 3. Connect
+
+1. Copy the token from the third terminal, which you can then close.
+2. In VS Code, open the Command Palette and run **OMP Chat Provider: Configure Gateway Connection**. Confirm the address, which is
+   `http://127.0.0.1:4000` by default, and paste the token.
+3. Pick an OMP model in the chat's model picker.
+
+### In a remote window
+
+With SSH, WSL or a container, install the extension there too, because VS Code's Local chat only finds models that are offered on the remote
+machine. `127.0.0.1` is then the remote machine as well: run the gateway there, forward its port, or enter another address.
+
+## Privacy
+
+- The extension only talks to your gateway, which passes your chats on to the provider of the model you picked.
+- Your token is kept in VS Code's secret storage and only sent to the address you entered it for. If you change the address, enter the token
+  again.
+- The extension keeps a copy of the model's thinking on your computer, so that the model still has it when you continue a chat in the
+  Copilot harness after a restart. Thinking of Local chats is saved too, although they don't need the copy. If you haven't used a chat for
+  30 days, this copy is deleted. The chat itself stays in VS Code. You can also delete all copies yourself, in the extension's storage
+  folder `globalStorage/lppedd.omp-chat-provider/replies`.
+
+## Known limits
+
+- The extension doesn't start the gateway for you.
+- After you reopen a chat in the Copilot harness, the model sometimes can't see what it was thinking before an earlier answer. It still sees
+  your messages and its answers.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and leads to the documentation for developers.
+
+## Licence
+
+[MIT](LICENSE.md). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for code from other projects.
