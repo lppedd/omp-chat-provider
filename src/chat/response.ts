@@ -23,11 +23,18 @@ const CUT_CALL_NOTE =
 const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
 
 /**
- * A complete reply, as it was shown: with a note if it was cut off, and without the tool
- * calls that are not run then. `state` is what the marker carries.
+ * A complete reply.
  */
 export interface FinishedReply {
+  /**
+   * The reply as it was shown: with a note if it was cut off, and without the tool calls
+   * that are not run then.
+   */
   readonly message: AssistantMessage;
+
+  /**
+   * What the marker carries.
+   */
   readonly state: ReplayState;
 }
 

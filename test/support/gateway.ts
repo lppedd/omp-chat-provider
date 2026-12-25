@@ -8,8 +8,7 @@ export const TOKEN = "test-token";
 
 /**
  * An answer of the mock gateway to a chat request: either `status` and `body`, or a
- * stream of `events` followed by `raw` text. `hang` leaves the stream open, `drop` breaks
- * the connection.
+ * stream of `events` followed by `raw` text.
  */
 export interface Reply {
   readonly status?: number;
@@ -17,7 +16,15 @@ export interface Reply {
   readonly body?: string;
   readonly events?: unknown[];
   readonly raw?: string;
+
+  /**
+   * Leaves the stream open.
+   */
   readonly hang?: boolean;
+
+  /**
+   * Breaks the connection.
+   */
   readonly drop?: boolean;
 }
 

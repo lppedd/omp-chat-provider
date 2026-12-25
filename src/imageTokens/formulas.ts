@@ -46,6 +46,9 @@ export type ImageRule =
     }
   | DeepSeekRule;
 
+/**
+ * The rule `deepseek-patch`, see `ImageRule`.
+ */
 interface DeepSeekRule {
   readonly regime: "deepseek-patch";
   readonly patchSize: number;
@@ -54,7 +57,14 @@ interface DeepSeekRule {
   readonly minPixels: number;
 }
 
+/**
+ * The side of the squares into which OpenAI cuts an image, in pixels.
+ */
 const OPENAI_PATCH = 32;
+
+/**
+ * The side of the squares into which Anthropic cuts an image, in pixels.
+ */
 const ANTHROPIC_PATCH = 28;
 
 /**

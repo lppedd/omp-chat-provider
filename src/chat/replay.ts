@@ -69,11 +69,21 @@ const TURN_FIELDS = [
 export type ReplayTurn = Pick<AssistantMessage, "api" | "provider" | "model"> & Record<string, unknown>;
 
 /**
- * One block of a reply, at position `index`, without the text or tool input that VS
- * Code's history already contains.
+ * One block of a reply, without the text or tool input that VS Code's history already
+ * contains.
  */
 export interface ReplayEntry {
+  /**
+   * The position of the block in the reply. In a thinking part, it tells whether two
+   * entries are the same block, see `inPartOrder`. In a marker, only the order of the
+   * entries counts.
+   */
   readonly index: number;
+
+  /**
+   * The block as `toEntry` has reduced it. A block of text has a `length` instead of its
+   * `text`, and a tool call has neither `name` nor `arguments`.
+   */
   readonly block: WireBlock;
 }
 
@@ -92,7 +102,16 @@ export interface ReplayState {
    */
   readonly chat?: string;
 
+  /**
+   * Where the reply came from. OMP only passes the reasoning on if this fits the next
+   * request.
+   */
   readonly turn: ReplayTurn;
+
+  /**
+   * In a marker and on disk, all blocks of the reply in their order, except images. In a
+   * thinking part, only the block that is attached to it.
+   */
   readonly entries: ReplayEntry[];
 }
 

@@ -11,17 +11,28 @@ import type {
 import * as vscode from "vscode";
 
 /**
- * A piece of the model's thinking. `metadata` can hold data that comes back with the
- * history in the Copilot harness.
+ * A piece of the model's thinking.
  */
 export type ThinkingPart = LanguageModelResponsePart & {
   readonly value: string | string[];
   readonly id?: string;
+
+  /**
+   * Can hold data that comes back with the history in the Copilot harness.
+   */
   readonly metadata?: Record<string, unknown>;
 };
 
+/**
+ * The constructor of `ThinkingPart`, as VS Code has it at runtime.
+ */
 type ThinkingPartConstructor = new (value: string, id?: string, metadata?: Record<string, unknown>) => ThinkingPart;
 
+/**
+ * VS Code's class for thinking. It is not in the published typings, so it is looked up by
+ * its name. `undefined` if this version of VS Code doesn't have it. Models then still work,
+ * but their thinking isn't shown.
+ */
 const LanguageModelThinkingPart = (vscode as unknown as Record<string, unknown>)["LanguageModelThinkingPart"] as
   ThinkingPartConstructor | undefined;
 
@@ -72,35 +83,71 @@ export const SYSTEM_ROLE = 3 as LanguageModelChatMessageRole;
 
 /**
  * Extra fields that VS Code's chats pass with a request.
- *
- * - `modelConfiguration` holds what the user chose in the model picker, such as the
- *   thinking effort.
- * - `requestInitiator` is the id of the extension that asks.
  */
 export interface HostRequestOptions {
+  /**
+   * What the user chose in the model picker, such as the thinking effort.
+   */
   readonly modelConfiguration?: { readonly reasoningEffort?: unknown };
+
+  /**
+   * The id of the extension that asks.
+   */
   readonly requestInitiator?: string;
 }
 
 /**
- * A choice that the model picker offers for a model, such as the thinking effort.
+ * A choice that the model picker offers for a model, such as the thinking effort. What the
+ * user picks arrives in `modelConfiguration`, under the name of the property.
  */
 interface ConfigurationProperty {
   readonly type: "string" | "number";
+
+  /**
+   * The possible values.
+   */
   readonly enum: ReadonlyArray<string | number>;
+
+  /**
+   * The names of the values for the user, with the same length and order as `enum`.
+   */
   readonly enumItemLabels: readonly string[];
+
+  /**
+   * The value until the user picks one. It must be one of `enum`.
+   */
   readonly default: string | number;
+
   readonly description: string;
+
+  /**
+   * Where the choice appears: `navigation` puts it directly into the model picker,
+   * `tokens` is for the size of the context.
+   */
   readonly group: "navigation" | "tokens";
 }
 
 /**
- * Extra fields that VS Code reads from a model: its whole context window, whether the
- * picker shows it, its price and its choices.
+ * Extra fields that VS Code reads from a model.
  */
 export interface HostModelInformation extends LanguageModelChatInformation {
+  /**
+   * The whole context window, for input and output together.
+   */
   readonly maxContextWindowTokens?: number;
+
+  /**
+   * `false` hides the model from the model picker.
+   */
   readonly isUserSelectable?: boolean;
+
+  /**
+   * The price in words.
+   */
   readonly pricing?: string;
+
+  /**
+   * The choices for the model. VS Code gives some names a meaning, see `toOmpModel`.
+   */
   readonly configurationSchema?: { readonly properties: Record<string, ConfigurationProperty> };
 }

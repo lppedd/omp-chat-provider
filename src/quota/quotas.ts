@@ -35,6 +35,11 @@ export class Quotas {
   private readonly latest = new LatestRun();
   private readonly log: QuietLog;
   private known: readonly AccountQuota[] = [];
+
+  /**
+   * When the quotas were last read successfully, in milliseconds since 1970, or 0 if
+   * never.
+   */
   private fetchedAt = 0;
 
   /**

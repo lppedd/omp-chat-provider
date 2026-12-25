@@ -3,6 +3,9 @@
  * they are read anew for every request.
  */
 export interface Connection {
+  /**
+   * The address without a slash or `/v1` at the end, so that a path can follow.
+   */
   readonly url: string;
 
   /**

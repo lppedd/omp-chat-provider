@@ -10,9 +10,12 @@ import { ConnectionSettings } from "./settings.ts";
 import { UtilityModels } from "./utilityModels.ts";
 
 /**
- * An entry of the menu. `command` runs when it is picked.
+ * An entry of the menu.
  */
 interface MenuEntry extends QuickPickItem {
+  /**
+   * The id of the command that runs when the entry is picked.
+   */
   readonly command: string;
 }
 

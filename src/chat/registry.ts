@@ -47,6 +47,10 @@ export class ModelRegistry {
    */
   private fingerprint = "";
 
+  /**
+   * When the last attempt ended, in milliseconds since 1970. Failed ones count too, so
+   * that a gateway that is away isn't asked every time VS Code wants the models.
+   */
   private refreshedAt = 0;
 
   private lastError: unknown;

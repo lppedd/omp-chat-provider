@@ -12,10 +12,14 @@ import { withoutUndefined } from "../shared.ts";
 const SILENCE_TIMEOUT_MS = 300_000;
 
 /**
- * What to send. Without a `body`, it is a GET request, otherwise a POST request.
+ * What to send.
  */
 export interface HttpRequest {
   readonly headers?: Record<string, string>;
+
+  /**
+   * Without it, this is a GET request, otherwise a POST request.
+   */
   readonly body?: string;
 
   /**

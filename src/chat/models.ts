@@ -8,7 +8,18 @@ import { shortNumber, withoutUndefined } from "../shared.ts";
  */
 export const NO_THINKING = "none";
 
+/**
+ * The context window, in tokens, of models for which OMP doesn't know it. This is a cautious
+ * guess: if it is too small, VS Code only shortens the chat too early, but if it is too
+ * large, requests fail.
+ */
 const DEFAULT_CONTEXT_WINDOW = 128_000;
+
+/**
+ * The output limit, in tokens, of models for which OMP doesn't know it. It only decides
+ * how much of the context window is kept free for the reply, and is not sent to the
+ * model.
+ */
 const DEFAULT_OUTPUT_TOKENS = 16_000;
 
 /**
@@ -27,10 +38,32 @@ export interface OmpModel extends HostModelInformation {
    */
   readonly gatewayId: string;
 
+  /**
+   * The wire format of the provider, see `GatewayModel`. It helps to guess how the model
+   * counts images.
+   */
   readonly api: string;
+
+  /**
+   * OMP's name for the provider, see `GatewayModel`. The model picker shows it next to
+   * the model's name.
+   */
   readonly provider: string;
+
+  /**
+   * The thinking efforts to choose from, including `NO_THINKING` if the model can do
+   * without. Empty if there is no choice. A utility copy has only its own.
+   */
   readonly efforts: readonly string[];
+
+  /**
+   * One of `efforts`, used until the user picks another. Missing if there is no choice.
+   */
   readonly defaultEffort?: string;
+
+  /**
+   * Whether requests must not contain an output limit, see `GatewayModel`.
+   */
   readonly omitMaxOutputTokens: boolean;
 }
 
@@ -63,6 +96,11 @@ function nameKey(model: GatewayModel): string {
  * VS Code wants separate limits for input and output, while OMP gives one context window
  * that both share. The space for the reply is therefore subtracted from the window. A choice
  * of context size or thinking effort is only added if the model leaves something to choose.
+ *
+ * The names of the two choices are not ours. VS Code and Copilot Chat know `contextSize` and
+ * `reasoningEffort` from their own models. In the Local harness, Copilot Chat itself keeps
+ * the conversation within `contextSize`, which counts only the input, so nothing here reads
+ * it. `reasoningEffort` arrives with each request, see `buildRequest`.
  */
 function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
   const gatewayId = `${model.provider}/${model.id}`;

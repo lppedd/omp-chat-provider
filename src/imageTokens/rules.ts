@@ -19,18 +19,28 @@
  */
 import type { ImageRule } from "./formulas.ts";
 
+/**
+ * Claude models before 4.7.
+ */
 const CLAUDE_STANDARD: ImageRule = {
   regime: "anthropic-patch",
   maxEdge: 1568,
   maxTokens: 1568,
 };
 
+/**
+ * Claude 4.7 and newer, and Claude models without a version that is known here. Also the
+ * fallback for unknown APIs, because it is the most expensive one.
+ */
 const CLAUDE_HIGH_RESOLUTION: ImageRule = {
   regime: "anthropic-patch",
   maxEdge: 2576,
   maxTokens: 4784,
 };
 
+/**
+ * GPT-5.2 and 5.3.
+ */
 const GPT_5_2: ImageRule = {
   regime: "openai-patch",
   multiplier: 1.2,
@@ -38,6 +48,9 @@ const GPT_5_2: ImageRule = {
   patchBudget: 6144,
 };
 
+/**
+ * GPT-5.4.
+ */
 const GPT_5_4: ImageRule = {
   regime: "openai-patch",
   multiplier: 1.2,
@@ -45,6 +58,9 @@ const GPT_5_4: ImageRule = {
   patchBudget: 2500,
 };
 
+/**
+ * GPT-5.5. Also the fallback for models behind one of OpenAI's APIs.
+ */
 const GPT_5_5: ImageRule = {
   regime: "openai-patch",
   multiplier: 1.2,
@@ -52,8 +68,16 @@ const GPT_5_5: ImageRule = {
   patchBudget: 10_000,
 };
 
+/**
+ * GPT-5.6 and newer. They have no limit on the number of squares. The `maxEdge` of 65,535
+ * pixels is how OMP writes that the size has practically no limit either.
+ */
 const GPT_5_6: ImageRule = { regime: "openai-patch", multiplier: 1.2, maxEdge: 65_535 };
 
+/**
+ * Grok 4.6 to 4.20. The size has practically no limit, as in `GPT_5_6`, but the number of
+ * squares does.
+ */
 const GROK_4_6: ImageRule = {
   regime: "openai-patch",
   multiplier: 1.017,
@@ -61,8 +85,14 @@ const GROK_4_6: ImageRule = {
   patchBudget: 2401,
 };
 
+/**
+ * Gemini 3 and newer. Also the fallback for models behind one of Google's APIs.
+ */
 const GEMINI_3: ImageRule = { regime: "fixed", tokens: 1120 };
 
+/**
+ * DeepSeek V4.1 Flash.
+ */
 const DEEPSEEK_4_1_FLASH: ImageRule = {
   regime: "deepseek-patch",
   patchSize: 14,

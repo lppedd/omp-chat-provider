@@ -129,9 +129,15 @@ function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType<typeof
 }
 
 /**
- * An entry of the list. If it has a command, picking it runs that command.
+ * An entry of the list.
  */
-type ListItem = QuickPickItem & { readonly command?: string };
+type ListItem = QuickPickItem & {
+  /**
+   * The id of the command that runs when the entry is picked. Without one, nothing
+   * happens.
+   */
+  readonly command?: string;
+};
 
 /**
  * The entries of the list, grouped by account.

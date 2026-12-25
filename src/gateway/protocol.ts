@@ -23,7 +23,12 @@ export const TESTED_GATEWAY_MAJOR = 19;
  * `client.ts` picks the ones below and gives missing flags a value.
  */
 export interface GatewayModel {
+  /**
+   * The model's id at its provider, such as `claude-opus-5-6`. Only together with
+   * `provider` is it unique.
+   */
   readonly id: string;
+
   readonly name: string;
 
   /**
@@ -38,6 +43,9 @@ export interface GatewayModel {
    */
   readonly provider: string;
 
+  /**
+   * Whether the model can think. `efforts` says if the user can choose how much.
+   */
   readonly reasoning: boolean;
 
   /**
@@ -46,6 +54,9 @@ export interface GatewayModel {
    */
   readonly efforts: string[];
 
+  /**
+   * The effort that OMP itself starts with when this model is selected.
+   */
   readonly defaultEffort?: string;
 
   /**
@@ -54,6 +65,11 @@ export interface GatewayModel {
   readonly requiresEffort: boolean;
 
   readonly imageInput: boolean;
+
+  /**
+   * How many tokens fit into a request together with its reply. Missing if OMP doesn't
+   * know it.
+   */
   readonly contextWindow?: number;
 
   /**
@@ -61,6 +77,9 @@ export interface GatewayModel {
    */
   readonly maxContextWindow?: number;
 
+  /**
+   * The most tokens a reply can have. Missing if OMP doesn't know it.
+   */
   readonly maxTokens?: number;
 
   /**
@@ -69,7 +88,15 @@ export interface GatewayModel {
    */
   readonly omitMaxOutputTokens: boolean;
 
+  /**
+   * Whether the model can call tools. OMP only says so if it can't, so this is `true` by
+   * default.
+   */
   readonly supportsTools: boolean;
+
+  /**
+   * Missing if OMP sends no prices. If all of them are zero, `pricingStatus` says why.
+   */
   readonly cost?: ModelCost;
 
   /**
@@ -78,7 +105,14 @@ export interface GatewayModel {
    */
   readonly pricingStatus?: string;
 
+  /**
+   * One line about the model, written by its provider. Only a few providers send one.
+   */
   readonly description?: string;
+
+  /**
+   * Whether the provider calls the model a beta or preview.
+   */
   readonly isBeta: boolean;
 }
 
@@ -88,7 +122,16 @@ export interface GatewayModel {
 export interface ModelCost {
   readonly input: number;
   readonly output: number;
+
+  /**
+   * The price of input that comes from the provider's prompt cache. 0 can also mean that
+   * OMP doesn't know it.
+   */
   readonly cacheRead: number;
+
+  /**
+   * The price of storing input in that cache. 0 can also mean that OMP doesn't know it.
+   */
   readonly cacheWrite: number;
 }
 
@@ -102,14 +145,22 @@ export interface ModelCost {
 export type WireBlock = { readonly type: string } & Record<string, unknown>;
 
 /**
- * An image in a user message or tool result. `data` is base64.
+ * An image in a user message or tool result.
  */
 export interface WireImage {
   readonly type: "image";
+
+  /**
+   * The image in base64.
+   */
   readonly data: string;
+
   readonly mimeType: string;
 }
 
+/**
+ * A text in a user message or tool result.
+ */
 export interface WireText {
   readonly type: "text";
   readonly text: string;
@@ -159,43 +210,79 @@ export type WireMessage =
   | AssistantMessage;
 
 /**
- * A tool the model may call. `parameters` is a JSON schema of its input.
+ * A tool the model may call.
  */
 export interface WireTool {
   readonly name: string;
   readonly description: string;
+
+  /**
+   * A JSON schema of the tool's input.
+   */
   readonly parameters: object;
 }
 
 /**
  * The body of `POST /v1/pi/stream`.
- *
- * - `modelId` is `provider/id`. A bare id could match several providers.
- * - `context` is everything the model sees: system prompt, messages and tools. The
- *   gateway stores no conversations, so every request carries the whole history.
- * - `options.sessionId` names the conversation. OMP uses it for the provider's prompt
- *   cache and to stay on the same account.
- * - `options.reasoning` is one of the model's thinking levels. `disableReasoning` turns
- *   thinking off. If both are missing, OMP decides.
- * - `options.cacheRetention` set to `"none"` keeps the request out of the provider's
- *   prompt cache. If it is missing, OMP stores the prompt for as long as it thinks best.
- *   The gateway ignores it if the token belongs to a client with limited rights.
  */
 export interface StreamRequest {
+  /**
+   * The model as `provider/id`. A bare id could match several providers.
+   */
   readonly modelId: string;
+
+  /**
+   * Everything the model sees: system prompt, messages and tools. The gateway stores no
+   * conversations, so every request carries the whole history.
+   */
   readonly context: {
+    /**
+     * The system messages at the start of the chat, one text for each. OMP takes a list
+     * and passes it on in the provider's format.
+     */
     readonly systemPrompt?: string[];
+
     readonly messages: WireMessage[];
     readonly tools?: WireTool[];
   };
+
   readonly options: {
+    /**
+     * Names the conversation. OMP uses it for the provider's prompt cache and to stay on
+     * the same account.
+     */
     readonly sessionId?: string;
+
+    /**
+     * One of the model's thinking levels. If this and `disableReasoning` are missing, OMP
+     * decides.
+     */
     readonly reasoning?: string;
+
+    /**
+     * Turns thinking off.
+     */
     readonly disableReasoning?: boolean;
+
+    /**
+     * Limits the length of the reply. If it is missing, OMP chooses a limit that fits the
+     * model.
+     */
     readonly maxTokens?: number;
+
+    /**
+     * Whether the model may call a tool (`auto`) or has to (`required`).
+     */
     readonly toolChoice?: "auto" | "required";
+
+    /**
+     * `"none"` keeps the request out of the provider's prompt cache. If it is missing,
+     * OMP stores the prompt for as long as it thinks best. The gateway ignores it if the
+     * token belongs to a client with limited rights.
+     */
     readonly cacheRetention?: "none";
   };
+
   readonly stream: true;
 }
 
@@ -236,6 +323,9 @@ export type StreamEvent =
  * turns these into one form.
  */
 export interface QuotaLimit {
+  /**
+   * The name that OMP gives the limit, such as "Claude 5 Hour".
+   */
   readonly label: string;
 
   /**
@@ -263,7 +353,15 @@ export interface QuotaLimit {
    */
   readonly unit: string;
 
+  /**
+   * How much is used, in `unit`. Many providers only report a share, which is in
+   * `usedFraction`.
+   */
   readonly used: number | undefined;
+
+  /**
+   * How much is left, in `unit`. For a prepaid balance, this is often all there is.
+   */
   readonly remaining: number | undefined;
 
   /**
@@ -272,6 +370,9 @@ export interface QuotaLimit {
    */
   readonly usedFraction: number | undefined;
 
+  /**
+   * What OMP remarks about this limit, in words for the user.
+   */
   readonly notes: string[];
 }
 
@@ -311,9 +412,21 @@ export interface AccountQuota {
    */
   readonly account: string | undefined;
 
+  /**
+   * The subscription, such as "Max 20x", if the provider names it.
+   */
   readonly plan: string | undefined;
+
   readonly limits: QuotaLimit[];
+
+  /**
+   * Missing if the account has none, which is also the case for most providers.
+   */
   readonly savedResets: SavedResets | undefined;
+
+  /**
+   * What OMP remarks about all limits of the account, in words for the user.
+   */
   readonly notes: string[];
 }
 
