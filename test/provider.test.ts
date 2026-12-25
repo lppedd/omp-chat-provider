@@ -242,15 +242,19 @@ describe("the chat provider", () => {
       });
     });
 
-    it("get none when it could belong to another reply", async () => {
-      const [first, second] = [
-        await reply([THINKING, ...DONE]),
-        await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE]),
-      ];
-      expect(await replayed([user("Go"), first, user("Go"), second, user("Again")])).toMatchObject([
-        { content: DONE },
-        { content: DONE },
+    it("tell apart equal answers by their order, unless a request was repeated", async () => {
+      const first = await reply([THINKING, ...DONE]);
+      const second = await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
+      const history = [user("Go"), first, user("Go"), second, user("Again")];
+      expect(await replayed(history)).toMatchObject([
+        { content: [THINKING, ...DONE] },
+        { content: [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE] },
       ]);
+      await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE]);
+      expect(await replayed(history)).toMatchObject([{ content: DONE }, { content: DONE }]);
+    });
+
+    it("are not taken from another chat", async () => {
       const other = await reply([THINKING, { type: "text", text: "Bye" }]);
       expect(await replayed([user("Go"), other, user("Again")], "another chat")).toMatchObject([
         { content: [{ type: "text", text: "Bye" }] },
@@ -369,6 +373,22 @@ describe("the chat provider", () => {
         { type: "text", text: "Done.", textSignature: "first" },
         { type: "text", text: "Done.", textSignature: "second" },
       ]);
+    });
+
+    it("return the signatures of equal answers without reasoning, and never change them later", async () => {
+      const history = [user("Go")];
+      const contents = [
+        [{ type: "text", text: "Done.", textSignature: "first" }],
+        [THINKING, { type: "text", text: "Done.", textSignature: "second" }],
+        [{ type: "text", text: "Done.", textSignature: "third" }],
+      ];
+
+      for (const [index, content] of contents.entries()) {
+        gateway.replies = [{ events: replyEvents(content) }];
+        history.push(copilotHistory(await client.chat(model, history, inChat("chat"))), user("Again"));
+        const messages = await replayed(history);
+        expect(messages.map((message: { content: unknown }) => message.content)).toEqual(contents.slice(0, index + 1));
+      }
     });
 
     it("are not used for a message that VS Code made of several replies", async () => {

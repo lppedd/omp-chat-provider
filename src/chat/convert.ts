@@ -93,12 +93,10 @@ export async function restoreStates(
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
       const states = group.some(needsState) ? await store.find(conversation, key) : [];
-      return group.map((message) => [message, savedState(message, group, states)] as const);
+      return matchStates(group, states);
     }),
   );
-  return new Map(
-    restored.flat().filter((entry): entry is [LanguageModelChatRequestMessage, ReplayState] => entry[1] !== undefined),
-  );
+  return new Map(restored.flat());
 }
 
 /**
@@ -116,30 +114,36 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
 }
 
 /**
- * Picks the state of a message from the saved ones of all replies that look like it.
+ * Finds out which saved state belongs to which message, for messages that look the same.
  *
  * While a chat is open, a message carries the id of its reply with its reasoning, so the
- * right state is certain. Without an id, it must be the only message of its kind and have
- * the only state. Wrong reasoning would be worse than none. Comparing both matters: a
- * reply that looks the same may never have been saved, because another provider wrote it
- * or the disk was full.
+ * right state is certain. The messages without an id get the remaining states in order,
+ * because states are saved in the order of the chat.
+ *
+ * If there are more or fewer states than messages, those without an id get none. This
+ * happens when a reply was not saved, because another provider wrote it or the disk was
+ * full, or when a request was repeated. Wrong reasoning would be worse than none.
  */
-function savedState(
-  message: LanguageModelChatRequestMessage,
-  alike: readonly LanguageModelChatRequestMessage[],
+function matchStates(
+  messages: readonly LanguageModelChatRequestMessage[],
   states: ReadonlyArray<ReplayState | undefined>,
-): ReplayState | undefined {
-  if (!needsState(message)) {
-    return undefined;
+): Array<[LanguageModelChatRequestMessage, ReplayState]> {
+  const carried = new Set(messages.flatMap((message) => [...replyIds(message)]));
+  const unnamed = messages.filter((message) => replyIds(message).size === 0);
+  const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
+  const matches: Array<[LanguageModelChatRequestMessage, ReplayState]> = [];
+
+  for (const message of messages.filter(needsState)) {
+    const [id] = replyIds(message);
+    const inOrder = unnamed.length === remaining.length ? remaining[unnamed.indexOf(message)] : undefined;
+    const state = id === undefined ? inOrder : states.find((candidate) => candidate?.reply === id);
+
+    if (state !== undefined) {
+      matches.push([message, state]);
+    }
   }
 
-  const [id] = replyIds(message);
-
-  if (id !== undefined) {
-    return states.find((state) => state?.reply === id);
-  }
-
-  return alike.length === 1 && states.length === 1 ? states[0] : undefined;
+  return matches;
 }
 
 /**
