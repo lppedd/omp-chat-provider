@@ -20,7 +20,7 @@ const ICON = "$(omp-chat-provider)";
 
 /**
  * The "OMP Chat Provider" item in the status bar. Pointing at it shows the quotas of all
- * accounts, and a click opens them as a list.
+ * accounts, and a click opens the extension's menu.
  */
 export class StatusBar {
   private readonly item: StatusBarItem;
@@ -30,7 +30,7 @@ export class StatusBar {
     this.item = window.createStatusBarItem("ompChatProvider.quotas", StatusBarAlignment.Right, 100);
     this.item.name = NAME;
     this.item.text = `${ICON} ${NAME}`;
-    this.item.command = CommandId.ShowQuotas;
+    this.item.command = CommandId.Manage;
     this.subscriptions = [this.item, quotas.onDidChange(() => this.render())];
     this.render();
     this.item.show();
@@ -70,7 +70,7 @@ function tooltip({ accounts, updatedAt, error }: Quotas): string {
   }
 
   if (updatedAt !== undefined) {
-    parts.push(`Updated ${moment(updatedAt)}. Click for details.`);
+    parts.push(`Updated ${moment(updatedAt)}.`);
   }
 
   return parts.join("\n\n");

@@ -97,7 +97,9 @@ export class Commands {
     const picked = await window.showQuickPick(MENU, {
       title: "OMP Chat Provider",
       placeHolder:
-        error === undefined ? `${models.length} chat models from ${this.settings.url}` : plainText(errorMessage(error)),
+        error === undefined
+          ? `${models.length} chat models from ${this.settings.url}`
+          : plainText(`Error: ${errorMessage(error)}`),
     });
 
     if (picked !== undefined) {

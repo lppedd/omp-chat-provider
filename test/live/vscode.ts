@@ -127,6 +127,8 @@ try {
 
   await screenshot("quota-tooltip");
   await window.page.click("OMP Chat Provider");
+  await until("the menu", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
+  await window.page.click("Show Quotas");
   await until("the list of quotas", () =>
     shows(
       ".quick-input-widget",
@@ -136,7 +138,7 @@ try {
   );
   await screenshot("quota-list");
   await window.page.press("Escape", 27);
-  pass("quotas and saved resets in the status bar's tooltip and list");
+  pass("quotas and saved resets in the status bar's tooltip and the list from its menu");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },

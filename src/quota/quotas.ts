@@ -150,8 +150,8 @@ export class Quotas {
 
   /**
    * Reads the quotas once and records the outcome, unless `signal` was aborted in the
-   * meantime. If the gateway was unreachable before, it is tried again first, so that a
-   * click also helps right after starting it.
+   * meantime. If the gateway was unreachable before, it is tried again first, so that
+   * opening the list also helps right after starting it.
    */
   private async fetch(signal: AbortSignal): Promise<void> {
     try {

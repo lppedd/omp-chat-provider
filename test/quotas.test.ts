@@ -93,7 +93,7 @@ describe("quotas and the status bar", () => {
       await connect();
       expect(client.statusBar["item"]).toMatchObject({
         text: "$(omp-chat-provider) OMP Chat Provider",
-        command: "ompChatProvider.showQuotas",
+        command: "ompChatProvider.manage",
       });
       expect(rows()).toEqual([
         ["anthropic · me_too@example.com · Max 20x"],
@@ -131,7 +131,7 @@ describe("quotas and the status bar", () => {
       expect(rows().at(-1)).toEqual(["No limits reported"]);
     });
 
-    it("lists the same on a click, with fresh numbers and a way to the other commands", async () => {
+    it("lists the same on request, with fresh numbers and a way to the other commands", async () => {
       await connect();
       gateway.reports = [
         {
