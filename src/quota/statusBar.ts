@@ -2,6 +2,7 @@ import type { Disposable, QuickPickItem, StatusBarItem } from "vscode";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, MarkdownString, QuickPickItemKind, StatusBarAlignment, window } from "vscode";
+import { CommandId } from "../extension/commandId.ts";
 import { errorMessage } from "../shared.ts";
 import { accountTitle, bar, limitTitle, moment, resetText, savedResetsText, usedText } from "./format.ts";
 import { Quotas } from "./quotas.ts";
@@ -29,7 +30,7 @@ export class QuotaStatusBar {
     this.item = window.createStatusBarItem("ompChatProvider.quotas", StatusBarAlignment.Right, 100);
     this.item.name = NAME;
     this.item.text = `${ICON} ${NAME}`;
-    this.item.command = "ompChatProvider.showQuotas";
+    this.item.command = CommandId.ShowQuotas;
     this.subscriptions = [this.item, quotas.onDidChange(() => this.render())];
     this.render();
     this.item.show();
@@ -133,10 +134,9 @@ function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType<typeof
  */
 type ListItem = QuickPickItem & {
   /**
-   * The id of the command that runs when the entry is picked. Without one, nothing
-   * happens.
+   * The command that runs when the entry is picked. Without one, nothing happens.
    */
-  readonly command?: string;
+  readonly command?: CommandId;
 };
 
 /**
@@ -163,7 +163,7 @@ function listItems({ accounts, error }: Quotas): ListItem[] {
     { label: "", kind: QuickPickItemKind.Separator },
     {
       label: "$(gear) Manage OMP Chat Provider…",
-      command: "ompChatProvider.manage",
+      command: CommandId.Manage,
     },
   ];
 }

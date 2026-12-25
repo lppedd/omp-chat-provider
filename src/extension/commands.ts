@@ -5,6 +5,7 @@ import { ModelRegistry } from "../chat/registry.ts";
 import { QuotaStatusBar } from "../quota/statusBar.ts";
 import { errorMessage } from "../shared.ts";
 import { ILog } from "../tokens.ts";
+import { CommandId } from "./commandId.ts";
 import { GatewaySetup } from "./gatewaySetup.ts";
 import { ConnectionSettings } from "./settings.ts";
 import { UtilityModels } from "./utilityModels.ts";
@@ -14,9 +15,9 @@ import { UtilityModels } from "./utilityModels.ts";
  */
 interface MenuEntry extends QuickPickItem {
   /**
-   * The id of the command that runs when the entry is picked.
+   * The command that runs when the entry is picked.
    */
-  readonly command: string;
+  readonly command: CommandId;
 }
 
 /**
@@ -25,31 +26,31 @@ interface MenuEntry extends QuickPickItem {
 const MENU: readonly MenuEntry[] = [
   {
     label: "$(plug) Configure Gateway Connection",
-    command: "ompChatProvider.configure",
+    command: CommandId.Configure,
   },
   {
     label: "$(key) Set Gateway Token",
-    command: "ompChatProvider.setToken",
+    command: CommandId.SetToken,
   },
   {
     label: "$(refresh) Refresh Models",
-    command: "ompChatProvider.refresh",
+    command: CommandId.Refresh,
   },
   {
     label: "$(graph) Show Quotas",
-    command: "ompChatProvider.showQuotas",
+    command: CommandId.ShowQuotas,
   },
   {
     label: "$(sparkle) Set Utility Model",
-    command: "ompChatProvider.setUtilityModel",
+    command: CommandId.SetUtilityModel,
   },
   {
     label: "$(trash) Clear Stored Gateway Token",
-    command: "ompChatProvider.clearToken",
+    command: CommandId.ClearToken,
   },
   {
     label: "$(output) Show Logs",
-    command: "ompChatProvider.showLogs",
+    command: CommandId.ShowLogs,
   },
 ];
 
@@ -71,14 +72,14 @@ export class Commands {
 
   register(): void {
     this.registrations.push(
-      commands.registerCommand("ompChatProvider.manage", async () => this.manage()),
-      commands.registerCommand("ompChatProvider.configure", async () => this.gatewaySetup.configure()),
-      commands.registerCommand("ompChatProvider.setToken", async () => this.gatewaySetup.setToken()),
-      commands.registerCommand("ompChatProvider.refresh", async () => this.gatewaySetup.refresh()),
-      commands.registerCommand("ompChatProvider.showQuotas", async () => this.quotaStatusBar.showList()),
-      commands.registerCommand("ompChatProvider.setUtilityModel", async () => this.utilityModels.pick()),
-      commands.registerCommand("ompChatProvider.clearToken", async () => this.gatewaySetup.clearToken()),
-      commands.registerCommand("ompChatProvider.showLogs", async () => this.log.show()),
+      commands.registerCommand(CommandId.Manage, async () => this.manage()),
+      commands.registerCommand(CommandId.Configure, async () => this.gatewaySetup.configure()),
+      commands.registerCommand(CommandId.SetToken, async () => this.gatewaySetup.setToken()),
+      commands.registerCommand(CommandId.Refresh, async () => this.gatewaySetup.refresh()),
+      commands.registerCommand(CommandId.ShowQuotas, async () => this.quotaStatusBar.showList()),
+      commands.registerCommand(CommandId.SetUtilityModel, async () => this.utilityModels.pick()),
+      commands.registerCommand(CommandId.ClearToken, async () => this.gatewaySetup.clearToken()),
+      commands.registerCommand(CommandId.ShowLogs, async () => this.log.show()),
     );
   }
 
