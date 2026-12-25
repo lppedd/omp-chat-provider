@@ -2,7 +2,17 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Quotas } from "./quotas.ts";
 import { escapeHtml, htmlText } from "../html.ts";
 import { errorMessage } from "../shared.ts";
-import { accountTitle, bar, limitTitle, moment, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
+import {
+  accountTitle,
+  bar,
+  limitTitle,
+  moment,
+  NO_QUOTAS,
+  resetText,
+  savedResetsRows,
+  timeZone,
+  usedText,
+} from "./format.ts";
 
 /**
  * Writes the quotas as an HTML table, which a tooltip in Markdown may contain. All
@@ -25,7 +35,8 @@ export function quotaTable({ accounts, updatedAt, error }: Quotas): string {
   }
 
   if (updatedAt !== undefined) {
-    rows.push(wideRow(`Updated ${moment(updatedAt)}`));
+    const zone = accounts.length === 0 ? timeZone() : `all times ${timeZone()}`;
+    rows.push(wideRow(`Updated ${moment(updatedAt)} (${zone})`));
   }
 
   return ["<table>", ...rows, "</table>"].join("\n");

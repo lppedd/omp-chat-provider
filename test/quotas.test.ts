@@ -1,7 +1,7 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, window } from "vscode";
-import { moment } from "../src/quota/format.ts";
+import { moment, timeZone } from "../src/quota/format.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { user } from "./support/harness.ts";
@@ -112,7 +112,7 @@ describe("quotas and the status bar", () => {
           expect.stringMatching(/^resets\u00A0[^ ]+$/),
         ],
         ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
-        [expect.stringMatching(/^Updated /)],
+        [expect.stringMatching(/^Updated \d\d:\d\d \(all times GMT\+[12]\)$/)],
       ]);
     });
 
@@ -220,7 +220,7 @@ describe("quotas and the status bar", () => {
       expect(rows()).toEqual([
         ["OMP reports no quotas for your accounts"],
         ["Run <code>omp usage</code> in a terminal to see what OMP knows about them."],
-        [expect.stringMatching(/^Updated /)],
+        [expect.stringMatching(/^Updated \d\d:\d\d \(GMT\+[12]\)$/)],
       ]);
       expect((await list())[0]).toMatchObject({
         label: "OMP reports no quotas for your accounts",
@@ -245,21 +245,24 @@ describe("quotas and the status bar", () => {
   });
 
   describe("moment", () => {
-    it.each([
-      [1, "short"],
-      [5, "short"],
-      [7, undefined],
-      [40, undefined],
-    ] as const)("names the weekday or the date %i days before and after", (days, weekday) => {
-      const now = new Date(2026, 5, 17, 12).getTime();
-      const date = weekday === undefined ? ({ month: "short", day: "numeric" } as const) : { weekday: weekday };
+    const now = Date.parse("2026-12-24T12:53:00Z");
 
-      for (const time of [now - days * 24 * HOUR, now + days * 24 * HOUR]) {
-        const expected = new Intl.DateTimeFormat(undefined, { ...date, hour: "2-digit", minute: "2-digit" }).format(
-          time,
-        );
-        expect(moment(time, now)).toBe(expected);
-      }
+    // The time zone of `vitest.config.mts` is Berlin's.
+    it.each([
+      ["2026-12-24T14:05:00Z", "15:05"],
+      ["2026-12-23T23:00:00Z", "00:00"],
+      ["2026-12-27T10:53:00Z", "Sun 11:53"],
+      ["2026-12-19T10:53:00Z", "Sat 11:53"],
+      ["2027-01-01T20:53:00Z", "Jan 1, 21:53"],
+      ["2026-12-10T20:53:00Z", "Dec 10, 21:53"],
+      ["2027-03-30T07:00:00Z", "Mar 30, 09:00 GMT+2"],
+    ])("writes %s as %s", (time, text) => {
+      expect(moment(Date.parse(time), now)).toBe(text);
+    });
+
+    it("knows the time zone in winter and in summer", () => {
+      expect(timeZone(now)).toBe("GMT+1");
+      expect(timeZone(Date.parse("2026-07-01T00:00:00Z"))).toBe("GMT+2");
     });
   });
 

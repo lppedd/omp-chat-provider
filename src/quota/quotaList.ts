@@ -4,7 +4,7 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { commands, QuickPickItemKind, window } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
 import { errorMessage, plainText } from "../shared.ts";
-import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
+import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, timeZone, usedText } from "./format.ts";
 import { Quotas } from "./quotas.ts";
 
 /**
@@ -22,7 +22,7 @@ export class QuotaList {
     const items = this.quotas.refresh().then(() => listItems(this.quotas));
     const picked = await window.showQuickPick(items, {
       title: "OMP Quotas",
-      placeHolder: "Limits of the accounts behind your OMP gateway",
+      placeHolder: `Limits of the accounts behind your OMP gateway (all times ${timeZone()})`,
       matchOnDescription: true,
     });
 

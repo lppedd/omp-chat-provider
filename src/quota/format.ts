@@ -7,6 +7,27 @@ import { shortNumber } from "../shared.ts";
 const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
 /**
+ * Writes the day of the week, such as "Thu".
+ */
+const weekday = new Intl.DateTimeFormat("en", { weekday: "short" });
+
+/**
+ * Writes the date without the year, such as "Dec 25".
+ */
+const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+
+/**
+ * Writes the time on a 24-hour clock, such as "09:05". `h23` makes midnight 00:00, not 24:00.
+ */
+const clock = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/**
+ * Writes the time zone as an offset, such as "GMT+1". It adds the date, so only that part of
+ * the result is used.
+ */
+const zoneName = new Intl.DateTimeFormat("en", { timeZoneName: "shortOffset" });
+
+/**
  * What the tooltip and the list show instead of quotas if there are none.
  */
 export const NO_QUOTAS = {
@@ -58,7 +79,7 @@ export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): s
 }
 
 /**
- * When a limit resets, such as "resets Sat 08:45 PM". It names a moment instead of a
+ * When a limit resets, such as "resets Sat 20:45". It names a moment instead of a
  * countdown, because the text stays on screen while time passes. Returns `undefined` if
  * the moment is unknown or over.
  */
@@ -68,7 +89,7 @@ export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()
 
 /**
  * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and "next
- * expires Jan 3, 08:45 PM". The last one is missing if no expiry is known, or if it is over.
+ * expires Jan 3, 20:45". The last one is missing if no expiry is known, or if it is over.
  */
 function savedResetsText(
   { count, usable, expiries }: SavedResets,
@@ -97,14 +118,25 @@ export function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType
  * A point in time, as short as possible: only the time for today, with the weekday if it is
  * less than 6 days away, otherwise with the date. After 6 days, the weekday could mean two
  * different dates. Times can be in the past, such as when the quotas were read.
+ *
+ * The time zone is only added if it differs from the current one, such as "Mar 30, 09:00
+ * GMT+2" in winter. Whoever shows a time therefore also has to show `timeZone()` once.
  */
 export function moment(time: number, now = Date.now()): string {
   const sameDay = new Date(time).toDateString() === new Date(now).toDateString();
-  const clock = { hour: "2-digit", minute: "2-digit" } as const;
-  return new Intl.DateTimeFormat(undefined, {
-    ...(sameDay ? {} : Math.abs(time - now) < 6 * DAY_MS ? { weekday: "short" } : { month: "short", day: "numeric" }),
-    ...clock,
-  }).format(time);
+  const day = sameDay ? "" : Math.abs(time - now) < 6 * DAY_MS ? `${weekday.format(time)} ` : `${date.format(time)}, `;
+  const zone = timeZone(time);
+  return `${day}${clock.format(time)}${zone === timeZone(now) ? "" : ` ${zone}`}`;
+}
+
+/**
+ * The time zone at a point in time, such as "GMT+1". It changes with daylight saving time.
+ * It is the zone of the computer that the extension runs on, which in a remote window is
+ * the remote one.
+ */
+export function timeZone(time = Date.now()): string {
+  const parts = zoneName.formatToParts(time);
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? "";
 }
 
 /**
