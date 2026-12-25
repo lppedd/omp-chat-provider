@@ -7,11 +7,6 @@ import { shortNumber } from "../shared.ts";
 const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
 /**
- * Writes the day of the week, such as "Thu".
- */
-const weekday = new Intl.DateTimeFormat("en", { weekday: "short" });
-
-/**
  * Writes the date without the year, such as "Dec 25".
  */
 const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
@@ -34,11 +29,6 @@ export const NO_QUOTAS = {
   title: "OMP reports no quotas for your accounts",
   hint: "Run `omp usage` in a terminal to see what OMP knows about them.",
 };
-
-/**
- * 1 day.
- */
-const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * The heading of an account, such as "anthropic · me@example.com · Max 20x".
@@ -79,7 +69,7 @@ export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): s
 }
 
 /**
- * When a limit resets, such as "resets Sat 20:45". It names a moment instead of a
+ * When a limit resets, such as "resets Dec 25, 20:45". It names a moment instead of a
  * countdown, because the text stays on screen while time passes. Returns `undefined` if
  * the moment is unknown or over.
  */
@@ -115,18 +105,15 @@ export function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType
 }
 
 /**
- * A point in time, as short as possible: only the time for today, with the weekday if it is
- * less than 6 days away, otherwise with the date. After 6 days, the weekday could mean two
- * different dates. Times can be in the past, such as when the quotas were read.
+ * A point in time, such as "Dec 25, 20:45". The date is always there, even for today, because
+ * the text can stay on screen until the next day.
  *
  * The time zone is only added if it differs from the current one, such as "Mar 30, 09:00
  * GMT+2" in winter. Whoever shows a time therefore also has to show `timeZone()` once.
  */
 export function moment(time: number, now = Date.now()): string {
-  const sameDay = new Date(time).toDateString() === new Date(now).toDateString();
-  const day = sameDay ? "" : Math.abs(time - now) < 6 * DAY_MS ? `${weekday.format(time)} ` : `${date.format(time)}, `;
   const zone = timeZone(time);
-  return `${day}${clock.format(time)}${zone === timeZone(now) ? "" : ` ${zone}`}`;
+  return `${date.format(time)}, ${clock.format(time)}${zone === timeZone(now) ? "" : ` ${zone}`}`;
 }
 
 /**

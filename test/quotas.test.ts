@@ -102,7 +102,7 @@ describe("quotas and the status bar", () => {
           "Claude 5 Hour\u00A0\u00A0",
           "██████░░░░\u00A0\u00A0",
           "62%\u00A0used\u00A0\u00A0",
-          expect.stringMatching(/^resets\u00A0[^ ]+$/),
+          expect.stringMatching(/^resets\u00A0[A-Z][a-z]{2}\u00A0\d+,\u00A0\d\d:\d\d$/),
         ],
         ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
         ["openai-codex · plus"],
@@ -110,10 +110,10 @@ describe("quotas and the status bar", () => {
           "Claude 5 Hour\u00A0\u00A0",
           "██████░░░░\u00A0\u00A0",
           "62%\u00A0used\u00A0\u00A0",
-          expect.stringMatching(/^resets\u00A0[^ ]+$/),
+          expect.stringMatching(/^resets\u00A0[A-Z][a-z]{2}\u00A0\d+,\u00A0\d\d:\d\d$/),
         ],
         ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
-        [expect.stringMatching(/^Updated \d\d:\d\d \(all times GMT\+[12]\)$/)],
+        [expect.stringMatching(/^Updated [A-Z][a-z]{2} \d+, \d\d:\d\d \(all times GMT\+[12]\)$/)],
       ]);
     });
 
@@ -229,7 +229,7 @@ describe("quotas and the status bar", () => {
       expect(rows()).toEqual([
         ["OMP reports no quotas for your accounts"],
         ["Run <code>omp usage</code> in a terminal to see what OMP knows about them."],
-        [expect.stringMatching(/^Updated \d\d:\d\d \(GMT\+[12]\)$/)],
+        [expect.stringMatching(/^Updated [A-Z][a-z]{2} \d+, \d\d:\d\d \(GMT\+[12]\)$/)],
       ]);
       expect((await list())[0]).toMatchObject({
         label: "OMP reports no quotas for your accounts",
@@ -389,12 +389,9 @@ describe("quotas and the status bar", () => {
 
     // The time zone of `vitest.config.mts` is Berlin's.
     it.each([
-      ["2026-12-24T14:05:00Z", "15:05"],
-      ["2026-12-23T23:00:00Z", "00:00"],
-      ["2026-12-27T10:53:00Z", "Sun 11:53"],
-      ["2026-12-19T10:53:00Z", "Sat 11:53"],
+      ["2026-12-24T14:05:00Z", "Dec 24, 15:05"],
+      ["2026-12-23T23:00:00Z", "Dec 24, 00:00"],
       ["2027-01-01T20:53:00Z", "Jan 1, 21:53"],
-      ["2026-12-10T20:53:00Z", "Dec 10, 21:53"],
       ["2027-03-30T07:00:00Z", "Mar 30, 09:00 GMT+2"],
     ])("writes %s as %s", (time, text) => {
       expect(moment(Date.parse(time), now)).toBe(text);
