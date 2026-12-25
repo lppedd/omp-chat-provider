@@ -1,0 +1,50 @@
+name: Gateway tests
+
+# The tests with a real OMP gateway. The CI and Release workflows call this one.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The OMP that the tests use. To change it, follow docs/updateOmp.md. The checksum is that of
+      # `omp-linux-x64`.
+      OMP_VERSION: 19.8.14
+      OMP_SHA256: 91383cac9bee60ff5c4c8434a4121766828c4b1e2639c5ef4e0a85637c6a725a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: omp
+        with:
+          path: ${{ runner.temp }}/omp
+          key: omp-linux-x64-${{ env.OMP_VERSION }}
+      - name: Download OMP
+        if: steps.omp.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/omp" \
+            "https://github.com/can1357/oh-my-pi/releases/download/v$OMP_VERSION/omp-linux-x64"
+          chmod +x "$RUNNER_TEMP/omp"
+      - name: Check OMP
+        run: echo "$OMP_SHA256  $RUNNER_TEMP/omp" | sha256sum --check
+      - name: Run the tests
+        run: OMP_BIN="$RUNNER_TEMP/omp" npm run test:gateway
+      # Only main saves OMP, and pull requests read it from there. Otherwise, each of them could
+      # store a copy of its own.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.omp.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/omp
+          key: omp-linux-x64-${{ env.OMP_VERSION }}

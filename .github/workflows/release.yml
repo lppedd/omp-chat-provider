@@ -10,7 +10,13 @@ permissions:
   contents: read
 
 jobs:
+  gateway:
+    name: Gateway tests
+    uses: ./.github/workflows/gateway.yml
+
   package:
+    name: Package
+    needs: gateway
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

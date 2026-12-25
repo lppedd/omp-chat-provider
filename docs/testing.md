@@ -41,11 +41,12 @@ project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 ## Checks on GitHub
 
 - `.github/workflows/ci.yml` runs for every pull request and every push to `main`: formatting and lint, and at the same time types,
-  `npm test` and the package. If the latter pass, `npm run test:gateway` follows, with the OMP version named there. All of it runs on Linux.
+  `npm test` and the package. If the latter pass, the gateway tests follow. All of it runs on Linux.
+- `.github/workflows/gateway.yml` runs `npm run test:gateway` with the OMP version named there. The other two workflows call it.
 - `npm run test:vscode` and `npm run compare:omp` don't run there. Run them by hand, as [CONTRIBUTING.md](../CONTRIBUTING.md) and
   [updateOmp.md](updateOmp.md) say.
-- `.github/workflows/release.yml` makes the `.vsix` when a GitHub release is published, or when it is started by hand for a tag. The tag must
-  match the version in `package.json`.
+- `.github/workflows/release.yml` makes the `.vsix` when a GitHub release is published, or when it is started by hand for a tag. The gateway
+  tests must pass first, and the tag must match the version in `package.json`.
 
 ## What the tests cover
 
