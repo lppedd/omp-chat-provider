@@ -2,7 +2,7 @@ import type { ImageSize } from "./formulas.ts";
 import { Buffer } from "node:buffer";
 
 /**
- * The formats of images that OMP recognizes too.
+ * The formats of images that OMP accepts in messages.
  */
 type ImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 

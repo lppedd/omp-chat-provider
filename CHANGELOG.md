@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- An image that OMP doesn't accept, such as a BMP, no longer makes the request fail. The model is told that it was left out, and SVG
+  images are sent as text. PNG, JPEG, GIF and WebP work as before.
+
 ## 0.5.0
 
 - **You now need VS Code 1.151 or newer.**

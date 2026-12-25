@@ -103,7 +103,8 @@ describe("token estimate", () => {
   });
 
   it("counts an image of unknown size as a large one", () => {
-    expect(estimate(new LanguageModelDataPart(Buffer.from("?"), "image/avif")) - estimate()).toBe(3 + 4761);
+    const damaged = png.subarray(0, 12);
+    expect(estimate(new LanguageModelDataPart(damaged, "image/png")) - estimate()).toBe(3 + 4761);
   });
 
   it("counts thinking parts, but not the thinking in our marker", () => {

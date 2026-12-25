@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LanguageModelDataPart } from "vscode";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
 import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
@@ -127,6 +128,17 @@ describe("the extension with a real gateway", () => {
     const parts = await client.chat(model, [user(CUT_OFF_REQUEST)], { tools: TOOLS });
     expect(calls(parts)).toEqual([]);
     expect(text(parts)).toContain("in the middle of a tool call");
+    client.dispose();
+  });
+
+  it("answers although an attached image has a format that OMP refuses", async () => {
+    const client = createClient(stack.url, stack.token);
+    const model = (await client.models()).find((candidate) => candidate.id === "anthropic/claude-opus-5-6")!;
+    const bmp = new LanguageModelDataPart(Buffer.from("BM"), "image/bmp");
+    const svg = new LanguageModelDataPart(Buffer.from("<svg/>"), "image/svg+xml");
+    const parts = await client.chat(model, [user("Look", bmp, svg)]);
+    expect(text(parts)).not.toBe("");
+    expect(JSON.stringify(stack.requests.at(-1)!.messages)).toContain("<svg/>");
     client.dispose();
   });
 

@@ -155,16 +155,17 @@ export function convertContent(parts: readonly unknown[]): Array<WireText | Wire
 }
 
 /**
- * Converts an attachment. Images and text are passed on. For anything else, the model
- * gets a note that something was left out.
+ * Converts an attachment. Images that OMP accepts and text, such as SVG, are passed on. For
+ * anything else, the model gets a note that something was left out.
  */
 function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
   if (HOST_MIME_TYPES.has(part.mimeType) || part.data.length === 0) {
     return [];
   }
 
-  // Providers check the bytes and reject an image whose declared type is wrong.
-  const image = imageType(part.data) ?? (part.mimeType.startsWith("image/") ? part.mimeType : undefined);
+  // OMP refuses the whole request if it has an image of another format, such as BMP. And
+  // providers check the bytes, so an image whose declared type is wrong would be rejected.
+  const image = imageType(part.data);
 
   if (image !== undefined) {
     return [
@@ -182,7 +183,7 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
       type: "text",
       text: textual
         ? new TextDecoder().decode(part.data)
-        : `[${part.mimeType} attachment omitted: OMP accepts only text and images here]`,
+        : `[${part.mimeType} attachment omitted: OMP accepts only text and PNG, JPEG, GIF or WebP images here]`,
     },
   ];
 }

@@ -68,7 +68,8 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 ### `npm run test:gateway`
 
 Tool chats with returned thinking for a newer and an older Claude model, OpenAI's message ids and phases, the names of Local chats,
-parallel tool calls, a tool call that is cut off at the output limit, and quotas. The history of both harnesses is imitated.
+parallel tool calls, a tool call that is cut off at the output limit, images in a format that OMP refuses, and quotas. The
+history of both harnesses is imitated.
 
 ### Only against the mock gateway
 

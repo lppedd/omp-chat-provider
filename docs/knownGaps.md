@@ -158,8 +158,8 @@ don't appear in VS Code.
 
 ## PDFs don't reach the model
 
-**What is missing.** Images and text files reach the model. For any other attachment, such as a PDF, the model only gets a note that something was left
-out.
+**What is missing.** Text files and images in the formats PNG, JPEG, GIF and WebP reach the model. For any other attachment, such as a PDF or a BMP
+image, the model only gets a note that something was left out.
 
 **Why.** OMP's own message format has text, images, audio and references to videos, but no documents (source, `UserContentBlock` in OMP's `types.ts`).
 

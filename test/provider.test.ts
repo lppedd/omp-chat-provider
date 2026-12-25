@@ -481,6 +481,23 @@ describe("the chat provider", () => {
       expect(gateway.requests.at(-1)!.authorization).toBe(`Bearer ${TOKEN}`);
     });
 
+    it("sends SVG as text, and only a note for images that OMP refuses", async () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+      const image = (data: string, type: string) => new LanguageModelDataPart(Buffer.from(data), type);
+      const body = await ask([user(image(svg, "image/svg+xml"), image("BM", "image/bmp"), image("?", "image/png"))]);
+      expect(body.context.messages[0].content).toEqual([
+        { type: "text", text: svg },
+        {
+          type: "text",
+          text: expect.stringContaining("[image/bmp attachment omitted"),
+        },
+        {
+          type: "text",
+          text: expect.stringContaining("[image/png attachment omitted"),
+        },
+      ]);
+    });
+
     it("applies the chosen thinking effort, and turns thinking off", async () => {
       expect((await ask([user("x")], { modelConfiguration: { reasoningEffort: "max" } })).options).toMatchObject({
         reasoning: "max",
