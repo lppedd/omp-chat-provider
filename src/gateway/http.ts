@@ -45,9 +45,7 @@ export async function sendRequest(url: string, { headers, body, signal }: HttpRe
   return new Promise((resolve, reject) => {
     const request = send(url, {
       method: body === undefined ? "GET" : "POST",
-      // Without this, Node keeps the connection for later requests. The gateway may close
-      // it just when the next one is sent, which then fails.
-      headers: { ...headers, Connection: "close" },
+      ...(headers === undefined ? {} : { headers: headers }),
     });
 
     const fail = (error: Error): void => {

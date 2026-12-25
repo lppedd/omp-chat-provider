@@ -51,6 +51,18 @@ describe("HTTP requests", () => {
     expect(await text(await sendRequest(url, { signal: signal }))).toBe('data: "€"\n');
   });
 
+  it("doesn't reuse a connection that the server closes", async () => {
+    // OMP closes the connection if the request asks for it, but its answer doesn't say so.
+    // Node then keeps it for the next request, which fails if the close arrives too late.
+    const asked: Array<string | undefined> = [];
+    const url = await serve((request, response) => {
+      asked.push(request.headers.connection);
+      response.end();
+    });
+    await text(await sendRequest(url, { signal: signal }));
+    expect(asked).toEqual(["keep-alive"]);
+  });
+
   it("follows no redirect, so the token stays with the gateway", async () => {
     const paths: Array<string | undefined> = [];
     const url = await serve((request, response) => {
