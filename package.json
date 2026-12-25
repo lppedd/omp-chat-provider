@@ -3,7 +3,7 @@
   "name": "omp-chat-provider",
   "displayName": "OMP Chat Provider",
   "description": "Use oh-my-pi (OMP) models in VS Code chat through your own OMP auth gateway.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "categories": [
