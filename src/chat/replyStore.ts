@@ -7,6 +7,7 @@
  * history always shows: the reply's text and tool calls, or the tool call before it.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
+import type { WireBlock } from "../gateway/protocol.ts";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
@@ -123,6 +124,34 @@ export class ReplyStore {
   private directory(conversation: string): string {
     return join(this.root, digest(conversation));
   }
+}
+
+/**
+ * What the history shows of each of these replies once their reasoning is gone. They must be
+ * all replies of the chat so far, in order, because some are only recognized by the tool
+ * call before them.
+ *
+ * Both `save` and `find` depend on this, once with the reply that OMP sent and once with
+ * what VS Code made of it. If the two differ, the reasoning is not found.
+ */
+export function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleReply[] {
+  let previousCall: string | undefined;
+
+  return replies.map((blocks) => {
+    const calls = blocks
+      .filter((block) => block.type === "toolCall")
+      .map((block) => ({ id: String(block["id"]), name: String(block["name"]) }));
+    const reply = {
+      text: blocks
+        .filter((block) => block.type === "text")
+        .map((block) => String(block["text"]))
+        .join(""),
+      calls: calls,
+      previousCall: previousCall,
+    };
+    previousCall = calls.at(-1)?.id ?? previousCall;
+    return reply;
+  });
 }
 
 /**

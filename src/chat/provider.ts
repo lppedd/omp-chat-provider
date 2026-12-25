@@ -8,11 +8,9 @@ import type {
   Progress,
   ProvideLanguageModelChatResponseOptions,
 } from "vscode";
-import type { AssistantMessage, WireBlock, WireMessage } from "../gateway/protocol.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import type { Connection } from "./registry.ts";
-import type { VisibleReply } from "./replyStore.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter, LanguageModelError } from "vscode";
 import { ConnectionFlow } from "../extension/connectionFlow.ts";
@@ -26,7 +24,7 @@ import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
-import { ReplyStore } from "./replyStore.ts";
+import { ReplyStore, visibleReplies } from "./replyStore.ts";
 import { buildRequest, conversationId, localChatName } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { estimateTokens } from "./tokens.ts";
@@ -122,7 +120,9 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         request.options.maxTokens !== undefined,
         (message, state) => {
           if (conversation !== undefined) {
-            saved = this.store.save(conversation, visibleReply(message, request.context.messages), state);
+            const earlier = request.context.messages.filter((item) => item.role === "assistant");
+            const visible = visibleReplies([...earlier, message].map(({ content }) => content)).at(-1)!;
+            saved = this.store.save(conversation, visible, state);
           }
         },
       );
@@ -158,27 +158,6 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   async provideTokenCount(model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
     return estimateTokens(value, model);
   }
-}
-
-/**
- * What VS Code's history will show of a reply once its reasoning is gone. `ReplyStore`
- * files the reasoning under it.
- */
-function visibleReply(reply: AssistantMessage, history: readonly WireMessage[]): VisibleReply {
-  const callsOf = (content: readonly WireBlock[]) =>
-    content
-      .filter((block) => block.type === "toolCall")
-      .map((block) => ({ id: String(block["id"]), name: String(block["name"]) }));
-
-  return {
-    text: reply.content
-      .filter((block) => block.type === "text")
-      .map((block) => String(block["text"]))
-      .join(""),
-    calls: callsOf(reply.content),
-    previousCall: history.flatMap((message) => (message.role === "assistant" ? callsOf(message.content) : [])).at(-1)
-      ?.id,
-  };
 }
 
 /**

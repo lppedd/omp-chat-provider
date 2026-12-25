@@ -13,7 +13,7 @@ import {
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { isMarker, markerState, thinkingState } from "./replay.ts";
-import { replyKey } from "./replyStore.ts";
+import { replyKey, visibleReplies } from "./replyStore.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -70,24 +70,13 @@ export async function restoreStates(
   conversation: string,
   store: ReplyStore,
 ): Promise<RestoredStates> {
+  const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
+  const visible = visibleReplies(replies.map(({ content }) => content.flatMap(visibleBlock)));
   const alike = new Map<string, LanguageModelChatRequestMessage[]>();
-  let previousCall: string | undefined;
 
-  for (const message of messages) {
-    if (message.role !== LanguageModelChatMessageRole.Assistant) {
-      continue;
-    }
-
-    const calls = message.content
-      .filter((part) => part instanceof LanguageModelToolCallPart)
-      .map(({ callId, name }) => ({ id: callId, name: name }));
-    const key = replyKey({
-      text: textOf(message.content),
-      calls: calls,
-      previousCall: previousCall,
-    });
+  for (const [index, message] of replies.entries()) {
+    const key = replyKey(visible[index]!);
     alike.set(key, [...(alike.get(key) ?? []), message]);
-    previousCall = calls.at(-1)?.id ?? previousCall;
   }
 
   const restored = await Promise.all(
@@ -340,6 +329,17 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Wire
     usage: EMPTY_USAGE,
     stopReason: content.some((block) => block.type === "toolCall") ? "toolUse" : "stop",
   };
+}
+
+/**
+ * The block for a text or tool call, and nothing for other parts.
+ */
+function visibleBlock(part: unknown): WireBlock[] {
+  if (part instanceof LanguageModelTextPart && part.value.length > 0) {
+    return [{ type: "text", text: part.value }];
+  }
+
+  return part instanceof LanguageModelToolCallPart ? [toolCall(part)] : [];
 }
 
 /**
