@@ -470,6 +470,21 @@ describe("the chat provider", () => {
       });
       expect(strict).toMatchObject({ efforts: ["low", "medium"], defaultEffort: "low" });
     });
+
+    it("publishes the configured utility model with its fixed effort", async () => {
+      client.utilityIds.add("anthropic/claude-test:utility-none");
+      const alias = (await client.models()).find(({ id }) => id.endsWith(":utility-none"))!;
+      expect(alias).toMatchObject({
+        isUserSelectable: false,
+        gatewayId: "anthropic/claude-test",
+      });
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "feat: x" }]) }];
+      await client.chat(alias, [user("Write a commit message")]);
+      expect(sent()[0]).toMatchObject({
+        modelId: "anthropic/claude-test",
+        options: { disableReasoning: true },
+      });
+    });
   });
 
   describe("connection", () => {

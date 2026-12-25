@@ -72,6 +72,11 @@
         "category": "OMP Chat Provider"
       },
       {
+        "command": "ompChatProvider.setUtilityModel",
+        "title": "Set Utility Model (commit messages, titles, summaries)",
+        "category": "OMP Chat Provider"
+      },
+      {
         "command": "ompChatProvider.showLogs",
         "title": "Show Logs",
         "category": "OMP Chat Provider"

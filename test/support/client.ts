@@ -18,9 +18,11 @@ export function createClient(url: string, token: string | undefined) {
   const connection = { url: url, token: async () => token };
   const registry = new ModelRegistry(connection, log);
   const rejected = { count: 0 };
+  const utilityIds = new Set<string>();
   const provider = new OmpChatProvider(connection, registry, log, {
     connect: async () => {},
     onTokenRejected: () => rejected.count++,
+    configuredUtilityIds: () => utilityIds,
   });
   const never = {
     isCancellationRequested: false,
@@ -31,6 +33,7 @@ export function createClient(url: string, token: string | undefined) {
     registry: registry,
     provider: provider,
     rejected: rejected,
+    utilityIds: utilityIds,
     models: async (): Promise<OmpModel[]> =>
       provider.provideLanguageModelChatInformation({ silent: true }, never as never),
     async chat(

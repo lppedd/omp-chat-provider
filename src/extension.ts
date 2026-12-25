@@ -3,6 +3,7 @@ import { commands, lm, window, workspace } from "vscode";
 import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ConnectionSettings } from "./extension/settings.ts";
+import { affectsUtilityModel, configuredUtilityIds, setUtilityModel } from "./extension/utilityModel.ts";
 import { GatewayTokenError } from "./gateway/errors.ts";
 import { errorMessage } from "./shared.ts";
 
@@ -33,6 +34,10 @@ const MENU: readonly MenuEntry[] = [
   {
     label: "$(refresh) Refresh Models",
     command: "ompChatProvider.refresh",
+  },
+  {
+    label: "$(sparkle) Set Utility Model",
+    command: "ompChatProvider.setUtilityModel",
   },
   {
     label: "$(trash) Clear Stored Gateway Token",
@@ -114,6 +119,7 @@ export function activate(context: ExtensionContext): void {
   const provider = new OmpChatProvider(connection, registry, log, {
     connect: configure,
     onTokenRejected: () => void offerFix(new GatewayTokenError()),
+    configuredUtilityIds: configuredUtilityIds,
   });
 
   const clearToken = async (): Promise<void> => {
@@ -145,12 +151,17 @@ export function activate(context: ExtensionContext): void {
     commands.registerCommand("ompChatProvider.configure", configure),
     commands.registerCommand("ompChatProvider.setToken", setToken),
     commands.registerCommand("ompChatProvider.refresh", refresh),
+    commands.registerCommand("ompChatProvider.setUtilityModel", async () => setUtilityModel(await registry.refresh())),
     commands.registerCommand("ompChatProvider.clearToken", clearToken),
     commands.registerCommand("ompChatProvider.showLogs", async () => log.show()),
     workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("ompChatProvider.gatewayUrl")) {
         registry.reset();
         void registry.refresh(true);
+      }
+
+      if (affectsUtilityModel((section) => event.affectsConfiguration(section))) {
+        provider.republish();
       }
     }),
   );

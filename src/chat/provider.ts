@@ -17,6 +17,7 @@ import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage } from "../shared.ts";
 import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
+import { withUtilityAliases } from "./models.ts";
 import { buildRequest } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { estimateTokens } from "./tokens.ts";
@@ -34,6 +35,11 @@ export interface ProviderHooks {
    * Runs when the gateway refuses the token during a chat.
    */
   readonly onTokenRejected: () => void;
+
+  /**
+   * The ids of the hidden model copies that VS Code's settings name.
+   */
+  readonly configuredUtilityIds: () => ReadonlySet<string>;
 }
 
 /**
@@ -41,7 +47,8 @@ export interface ProviderHooks {
  * everything else here.
  *
  * VS Code calls it in two situations: to list the models, and to answer a request with
- * one of them. The same methods serve the Local and the Copilot harness.
+ * one of them. The same methods serve the Local harness, the Copilot harness and small
+ * jobs such as commit messages.
  */
 export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   private readonly changed = new EventEmitter<void>();
@@ -56,13 +63,22 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     registry.onDidChange(() => this.changed.fire());
   }
 
+  /**
+   * Makes VS Code ask for the models again, for example after the setting for the utility
+   * model has changed.
+   */
+  republish(): void {
+    this.changed.fire();
+  }
+
   dispose(): void {
     this.changed.dispose();
   }
 
   /**
-   * Lists the models. If VS Code asks because the user is adding the provider (not
-   * `silent`) and there are no models yet, the connection is set up first.
+   * Lists the models, including the hidden copies for utility jobs. If VS Code asks
+   * because the user is adding the provider (not `silent`) and there are no models yet,
+   * the connection is set up first.
    */
   async provideLanguageModelChatInformation(
     options: PrepareLanguageModelChatModelOptions,
@@ -73,7 +89,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     }
 
     const models = await this.registry.refresh();
-    return token.isCancellationRequested ? [] : [...models];
+    return token.isCancellationRequested ? [] : withUtilityAliases(models, this.hooks.configuredUtilityIds());
   }
 
   /**
