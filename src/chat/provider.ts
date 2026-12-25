@@ -1,5 +1,6 @@
 import type {
   CancellationToken,
+  Disposable,
   LanguageModelChatProvider,
   LanguageModelChatRequestMessage,
   LanguageModelResponsePart,
@@ -40,6 +41,7 @@ import { estimateTokens } from "./tokens.ts";
  */
 export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   private readonly changed = new EventEmitter<void>();
+  private readonly subscriptions: readonly Disposable[];
   readonly onDidChangeLanguageModelChatInformation = this.changed.event;
 
   constructor(
@@ -51,18 +53,17 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     @Inject(Quotas) private readonly quotas: Quotas,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
-    registry.onDidChange(() => this.changed.fire());
-  }
-
-  /**
-   * Makes VS Code ask for the models again, for example after the setting for the utility
-   * model has changed.
-   */
-  republish(): void {
-    this.changed.fire();
+    this.subscriptions = [
+      registry.onDidChange(() => this.changed.fire()),
+      utilityModels.onDidChange(() => this.changed.fire()),
+    ];
   }
 
   dispose(): void {
+    for (const subscription of this.subscriptions) {
+      subscription.dispose();
+    }
+
     this.changed.dispose();
   }
 

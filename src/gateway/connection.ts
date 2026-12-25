@@ -4,6 +4,11 @@
  */
 export interface Connection {
   /**
+   * Calls the listener when the address or the token has changed.
+   */
+  readonly onDidChange: (listener: () => void) => { dispose(): void };
+
+  /**
    * The address without a slash or `/v1` at the end, so that a path can follow.
    */
   readonly url: string;

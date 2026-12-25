@@ -2,6 +2,7 @@ import type { ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { OmpModel } from "../../src/chat/models.ts";
 import type { Message, Part } from "./harness.ts";
 import { createContainer } from "@lppedd/di-wise-neo";
+import { EventEmitter } from "vscode";
 import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
@@ -24,7 +25,12 @@ export function createClient(url: string, token: string | undefined, storage = "
     warn: (line: string) => (levels.push("warn"), logs.push(line)),
     error: (line: string) => (levels.push("error"), logs.push(line)),
   } as never;
-  const connection = { url: url, token: async () => token };
+  const connectionChanged = new EventEmitter<void>();
+  const connection = {
+    url: url,
+    token: async () => token,
+    onDidChange: connectionChanged.event,
+  };
   const rejected = { count: 0 };
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
@@ -53,6 +59,7 @@ export function createClient(url: string, token: string | undefined, storage = "
     logs: logs,
     levels: levels,
     connection: connection,
+    reconnect: () => connectionChanged.fire(),
     registry: registry,
     store: store,
     provider: provider,

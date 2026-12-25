@@ -94,6 +94,26 @@ try {
   assert(models.every((model) => model.startsWith("omp/")) && models.includes(`omp/${MODEL}`));
   pass(`token prompt and ${models.length} models`);
 
+  const settingsFile = join(window.profile, "data", "User", "settings.json");
+  const settings = JSON.parse(await readFile(settingsFile, "utf8"));
+  const hasModel = async (id: string) => ((await run("models")) as string[]).includes(id);
+  const lowEffort = `omp/${UTILITY_MODEL}:utility-low`;
+  await writeFile(
+    settingsFile,
+    JSON.stringify({
+      ...settings,
+      "ompChatProvider.gatewayUrl": "http://127.0.0.1:1",
+    }),
+  );
+  await until("no models without a gateway", async () => !(await hasModel(`omp/${MODEL}`)));
+  await writeFile(settingsFile, JSON.stringify(settings));
+  await until("the models again", () => hasModel(`omp/${MODEL}`));
+  await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilityModel": lowEffort }));
+  await until("the utility model with its effort", () => hasModel(lowEffort));
+  await writeFile(settingsFile, JSON.stringify(settings));
+  await until("only the usual models", async () => !(await hasModel(lowEffort)));
+  pass("changes of the address and the utility model in settings.json");
+
   const imageTokens = await run("imageTokens");
   // The image itself, plus 7 for the message around it.
   assert.equal(imageTokens[`omp/${MODEL}`], 2691 + 7);

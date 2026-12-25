@@ -94,11 +94,17 @@ export class EventEmitter<T> {
  */
 export const settings = new Map<string, unknown>();
 
+const settingChanged = new EventEmitter<{ affectsConfiguration: (section: string) => boolean }>();
+
 export const workspace = {
   getConfiguration: (section: string) => ({
     get: (key: string, fallback: unknown) => settings.get(`${section}.${key}`) ?? fallback,
-    update: async (key: string, value: unknown) => void settings.set(`${section}.${key}`, value),
+    update: async (key: string, value: unknown) => {
+      settings.set(`${section}.${key}`, value);
+      settingChanged.fire({ affectsConfiguration: (other) => other === `${section}.${key}` });
+    },
   }),
+  onDidChangeConfiguration: settingChanged.event,
 };
 
 /**

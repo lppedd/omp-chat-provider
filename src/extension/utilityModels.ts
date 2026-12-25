@@ -1,5 +1,6 @@
+import type { Disposable } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
-import { ConfigurationTarget, window, workspace } from "vscode";
+import { ConfigurationTarget, EventEmitter, window, workspace } from "vscode";
 import { utilityModelId } from "../chat/models.ts";
 
 /**
@@ -19,11 +20,20 @@ const SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
  * summaries.
  */
 export class UtilityModels {
+  private readonly changed = new EventEmitter<void>();
+  private readonly subscription: Disposable;
+
   /**
-   * Whether a change of the settings concerns the utility models.
+   * Fires when the settings name other utility models.
    */
-  isAffected(affects: (section: string) => boolean): boolean {
-    return SETTINGS.some((setting) => affects(`chat.${setting}`));
+  readonly onDidChange = this.changed.event;
+
+  constructor() {
+    this.subscription = workspace.onDidChangeConfiguration((event) => {
+      if (SETTINGS.some((setting) => event.affectsConfiguration(`chat.${setting}`))) {
+        this.changed.fire();
+      }
+    });
   }
 
   /**
@@ -53,5 +63,10 @@ export class UtilityModels {
     void window.showInformationMessage(
       `VS Code now uses ${model.name} for commit messages, chat titles and summaries.`,
     );
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.changed.dispose();
   }
 }

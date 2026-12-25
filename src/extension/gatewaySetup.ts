@@ -53,7 +53,7 @@ export class GatewaySetup {
   }
 
   /**
-   * Removes the token. `activate` notices it and reconnects without one, in all windows.
+   * Removes the token. The registry notices it and reconnects without one, in all windows.
    */
   async clearToken(): Promise<void> {
     const wasStored = await this.settings.clearToken();

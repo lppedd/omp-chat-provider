@@ -1,4 +1,4 @@
-import type { LogOutputChannel } from "vscode";
+import type { Disposable, LogOutputChannel } from "vscode";
 import type { Connection } from "../gateway/connection.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
 import type { OmpModel } from "./models.ts";
@@ -41,6 +41,7 @@ export class ModelRegistry implements NoticeSource {
   private readonly wasReset = new EventEmitter<void>();
   private readonly noticesChanged = new EventEmitter<void>();
   private readonly latest = new LatestRun();
+  private readonly subscription: Disposable;
   private known: OmpModel[] = [];
 
   /**
@@ -86,7 +87,12 @@ export class ModelRegistry implements NoticeSource {
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
     @Inject(ILog) private readonly log: LogOutputChannel,
-  ) {}
+  ) {
+    this.subscription = connection.onDidChange(() => {
+      this.reset();
+      void this.refresh(true);
+    });
+  }
 
   get models(): readonly OmpModel[] {
     return this.known;
@@ -146,10 +152,21 @@ export class ModelRegistry implements NoticeSource {
     }
   }
 
+  dispose(): void {
+    this.disposed = true;
+    this.subscription.dispose();
+    this.latest.abandon();
+    clearTimeout(this.retry);
+    this.changed.dispose();
+    this.refreshed.dispose();
+    this.wasReset.dispose();
+    this.noticesChanged.dispose();
+  }
+
   /**
-   * Forgets the models, for when another gateway is configured or the token is removed.
+   * Forgets the models, because they came from another gateway or with another token.
    */
-  reset(): void {
+  private reset(): void {
     this.latest.abandon();
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
@@ -158,16 +175,6 @@ export class ModelRegistry implements NoticeSource {
     this.update([]);
     this.wasReset.fire();
     this.noticesChanged.fire();
-  }
-
-  dispose(): void {
-    this.disposed = true;
-    this.latest.abandon();
-    clearTimeout(this.retry);
-    this.changed.dispose();
-    this.refreshed.dispose();
-    this.wasReset.dispose();
-    this.noticesChanged.dispose();
   }
 
   /**

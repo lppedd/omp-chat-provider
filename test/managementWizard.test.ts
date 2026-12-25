@@ -162,6 +162,7 @@ describe("the commands", () => {
     await client.models();
     const connection = new ConnectionSettings({
       secrets: {
+        onDidChange: () => ({ dispose() {} }),
         get: async () => undefined,
         store: async () => {
           await closing();
@@ -236,7 +237,7 @@ describe("the commands", () => {
     };
 
     expect(await status()).toMatch(/^1 chat models from http/);
-    client.registry.reset();
+    client.reconnect();
     expect(await status()).toMatch(/^Connecting to http/);
     await gateway.stop();
     await client.registry.refresh(true);

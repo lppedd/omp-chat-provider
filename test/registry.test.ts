@@ -3,6 +3,7 @@ import type { MockGateway } from "./support/gateway.ts";
 import { createServer } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands } from "vscode";
+import { GatewayTokenError } from "../src/gateway/errors.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 
@@ -67,8 +68,8 @@ describe("the model registry", () => {
       const first = client.registry.refresh();
       await reached();
       client.connection.url = other.url;
-      client.registry.reset();
-      const second = client.registry.refresh(true);
+      client.reconnect();
+      const second = client.registry.refresh();
 
       // Everyone gets the new models, also who asked before the change.
       for (const models of await Promise.all([first, second])) {
@@ -82,15 +83,16 @@ describe("the model registry", () => {
       await other.stop();
     });
 
-    it("brings no models back after a reset", async () => {
+    it("brings no models back once the token is gone", async () => {
       const running = client.registry.refresh();
       await reached();
-      client.registry.reset();
+      client.connection.token = async () => undefined;
+      client.reconnect();
       release();
       expect(await running).toEqual([]);
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(client.registry.models).toEqual([]);
-      expect(client.registry.error).toBeUndefined();
+      expect(client.registry.error).toBeInstanceOf(GatewayTokenError);
     });
   });
 });

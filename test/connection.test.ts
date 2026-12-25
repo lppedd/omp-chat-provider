@@ -6,26 +6,58 @@ import { GatewayTokenError } from "../src/gateway/errors.ts";
 import { ConnectionSettings } from "../src/extension/settings.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
+import { createClient } from "./support/client.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
-import { commands, settings, window } from "./support/vscode.ts";
+import { commands, EventEmitter, settings, window, workspace } from "./support/vscode.ts";
 
 const OLD = "http://127.0.0.1:4000";
 const NEW = "http://example.com:4000";
 
 describe("the connection to the gateway", () => {
   let stored: Map<string, string>;
+  let secretChanged: EventEmitter<{ key: string }>;
   let connection: ConnectionSettings;
 
   beforeEach(() => {
     settings.clear();
     stored = new Map();
+    secretChanged = new EventEmitter();
     connection = new ConnectionSettings({
       secrets: {
+        onDidChange: secretChanged.event,
         get: async (key: string) => stored.get(key),
         store: async (key: string, value: string) => void stored.set(key, value),
         delete: async (key: string) => void stored.delete(key),
       },
     } as never);
+  });
+
+  describe("a change of the settings", () => {
+    it("is reported if it concerns the connection, also when another window made it", async () => {
+      const changed = vi.fn();
+      connection.onDidChange(changed);
+      await connection.setUrl(NEW);
+      secretChanged.fire({ key: "omp.gatewayToken" });
+      expect(changed).toHaveBeenCalledTimes(2);
+      secretChanged.fire({ key: "other" });
+      await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
+      expect(changed).toHaveBeenCalledTimes(2);
+      connection.dispose();
+      await connection.setUrl(OLD);
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it("makes VS Code ask for the models again if it concerns the utility models", async () => {
+      const client = createClient(OLD, undefined);
+      const changed = vi.fn();
+      client.provider.onDidChangeLanguageModelChatInformation(changed);
+      await workspace.getConfiguration("chat").update("utilitySmallModel", "omp/x");
+      expect(changed).toHaveBeenCalledOnce();
+      await connection.setUrl(NEW);
+      client.dispose();
+      await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
+      expect(changed).toHaveBeenCalledOnce();
+    });
   });
 
   describe("the token", () => {

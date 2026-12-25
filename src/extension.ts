@@ -1,12 +1,12 @@
 import type { ExtensionContext } from "vscode";
 import { createContainer } from "@lppedd/di-wise-neo";
-import { lm, window, workspace } from "vscode";
+import { lm, window } from "vscode";
 import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ReplyStore } from "./chat/replyStore.ts";
 import { Commands } from "./extension/commands.ts";
 import { GatewaySetup } from "./extension/gatewaySetup.ts";
-import { ConnectionSettings, TOKEN_KEY } from "./extension/settings.ts";
+import { ConnectionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
@@ -41,36 +41,12 @@ export function activate(context: ExtensionContext): void {
     .register(ManagementWizard)
     .register(Commands);
 
-  const registry = container.resolve(ModelRegistry);
-  const provider = container.resolve(OmpChatProvider);
-  const utilityModels = container.resolve(UtilityModels);
-
-  const reconnect = (): void => {
-    registry.reset();
-    void registry.refresh(true);
-  };
-
   container.resolve(Commands).register();
   // Nothing else needs the item, and it shows itself when it is created.
   container.resolve(StatusBar);
   context.subscriptions.push(
     { dispose: () => void container.dispose() },
-    lm.registerLanguageModelChatProvider("omp", provider),
-    workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("ompChatProvider.gatewayUrl")) {
-        reconnect();
-      }
-
-      if (utilityModels.isAffected((section) => event.affectsConfiguration(section))) {
-        provider.republish();
-      }
-    }),
-    // Also fires in the other windows, which share the token.
-    context.secrets.onDidChange(({ key }) => {
-      if (key === TOKEN_KEY) {
-        reconnect();
-      }
-    }),
+    lm.registerLanguageModelChatProvider("omp", container.resolve(OmpChatProvider)),
     log,
   );
 

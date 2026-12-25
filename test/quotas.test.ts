@@ -164,8 +164,7 @@ describe("quotas and the status bar", () => {
       const before = reads();
       const loading = list();
       await vi.waitFor(() => expect(reads()).toBe(before + 1));
-      client.registry.reset();
-      void client.registry.refresh(true);
+      client.reconnect();
       release();
       expect((await loading)[0]).toMatchObject({ label: "anthropic · me_too@example.com · Max 20x" });
       expect(reads()).toBe(before + 2);
@@ -256,7 +255,7 @@ describe("quotas and the status bar", () => {
       await connect();
       client.connection.url = gateway.url.replace("127.0.0.1", "localhost");
       client.connection.token = async () => undefined;
-      client.registry.reset();
+      client.reconnect();
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(rows()).toEqual([["Reading the quotas…"]]);
       await client.registry.refresh();
@@ -494,7 +493,7 @@ describe("quotas and the status bar", () => {
       const other = await startGateway();
       const late = client.quotas.refresh();
       client.connection.url = other.url;
-      client.registry.reset();
+      client.reconnect();
       expect(client.quotas.accounts).toEqual([]);
       expect(client.quotas.updatedAt).toBeUndefined();
       await late;

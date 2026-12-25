@@ -1,14 +1,14 @@
-import type { ExtensionContext, SecretStorage } from "vscode";
+import type { Disposable, ExtensionContext, SecretStorage } from "vscode";
 import type { Connection } from "../gateway/connection.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { ConfigurationTarget, InputBoxValidationSeverity, workspace } from "vscode";
+import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 import { isRecord } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
 
 /**
  * The name of the token in VS Code's SecretStorage.
  */
-export const TOKEN_KEY = "omp.gatewayToken";
+const TOKEN_KEY = "omp.gatewayToken";
 
 /**
  * Where `omp auth-gateway serve` listens unless it is told otherwise. It is also the
@@ -25,10 +25,26 @@ const DEFAULT_URL = "http://127.0.0.1:4000";
  * address, the old token is therefore not sent to the new one.
  */
 export class ConnectionSettings implements Connection {
+  private readonly changed = new EventEmitter<void>();
   private readonly secrets: SecretStorage;
+  private readonly subscriptions: readonly Disposable[];
+  readonly onDidChange = this.changed.event;
 
   constructor(@Inject(IExtensionContext) context: ExtensionContext) {
     this.secrets = context.secrets;
+    this.subscriptions = [
+      workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration("ompChatProvider.gatewayUrl")) {
+          this.changed.fire();
+        }
+      }),
+      // Also fires in the other windows, which share the token.
+      this.secrets.onDidChange(({ key }) => {
+        if (key === TOKEN_KEY) {
+          this.changed.fire();
+        }
+      }),
+    ];
   }
 
   get url(): string {
@@ -69,6 +85,14 @@ export class ConnectionSettings implements Connection {
     } else {
       await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: this.url, token: token.trim() }));
     }
+  }
+
+  dispose(): void {
+    for (const subscription of this.subscriptions) {
+      subscription.dispose();
+    }
+
+    this.changed.dispose();
   }
 }
 
