@@ -157,8 +157,16 @@ export class ResponseWriter {
    */
   private finish(reply: AssistantMessage): void {
     const cutOff = reply["stopReason"] === "length";
-    const message = cutOff ? withCutOffNote(reply, this.ownLimit) : reply;
-    this.finishBlocks(message, message.content.length);
+    const note = cutOff ? cutOffNote(reply, this.ownLimit) : undefined;
+    const message = note === undefined ? reply : withNote(reply, note);
+    // This needs the reply as it came, because `shown` and `carried` go by the positions of
+    // its blocks. Without the tool calls, the blocks after them have others.
+    this.finishBlocks(reply, reply.content.length);
+
+    if (note !== undefined) {
+      this.report(new LanguageModelTextPart(note));
+    }
+
     this.reportCalls(message);
     const refusal = isRecord(message["stopDetails"])
       ? nonEmptyString(message["stopDetails"]["explanation"])
@@ -248,7 +256,20 @@ export class ResponseWriter {
 }
 
 /**
- * Ends a reply that was cut off at the output limit with a note.
+ * The note for a reply that was cut off at the output limit. Returns `undefined` if it
+ * needs none, because the caller wanted it short or it has no text that could look finished.
+ */
+function cutOffNote({ content }: AssistantMessage, ownLimit: boolean): string | undefined {
+  if (content.some((block) => block.type === "toolCall")) {
+    return `\n\n${CUT_CALL_NOTE}`;
+  }
+
+  const hasText = content.some((block) => block.type === "text" && block["text"] !== "");
+  return hasText && !ownLimit ? `\n\n${CUT_TEXT_NOTE}` : undefined;
+}
+
+/**
+ * Ends a cut-off reply with a note.
  *
  * If it has tool calls, the note takes their place. The input of the last one is
  * incomplete, and nothing tells for sure whether the others are whole. OMP doesn't run
@@ -257,18 +278,10 @@ export class ResponseWriter {
  * The note becomes part of the reply, so the model reads it too and can go on from there. An
  * error would not allow that, because the Local harness then drops the reply from the history.
  */
-function withCutOffNote(message: AssistantMessage, ownLimit: boolean): AssistantMessage {
-  const content = message.content.filter((block) => block.type !== "toolCall");
-  const hasCalls = content.length < message.content.length;
-
-  if (!hasCalls && (ownLimit || !content.some((block) => block.type === "text" && block["text"] !== ""))) {
-    return message;
-  }
-
-  const note = hasCalls ? CUT_CALL_NOTE : CUT_TEXT_NOTE;
+function withNote(reply: AssistantMessage, note: string): AssistantMessage {
   return {
-    ...message,
-    content: [...content, { type: "text", text: `\n\n${note}` }],
+    ...reply,
+    content: [...reply.content.filter((block) => block.type !== "toolCall"), { type: "text", text: note }],
   };
 }
 

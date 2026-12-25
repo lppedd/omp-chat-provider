@@ -680,6 +680,33 @@ describe("the chat provider", () => {
       },
     );
 
+    it.each(Object.entries({ Local: localHistory, Copilot: copilotHistory }))(
+      "shows and returns what follows a cut-off tool call only once in the %s harness",
+      async (_harness, toHistory) => {
+        const second = {
+          ...THINKING,
+          thinking: "Look again. ",
+          thinkingSignature: "sig-2",
+        };
+        const answer = {
+          type: "text",
+          text: "A text that is longer than the note about the cut-off. ".repeat(5),
+        };
+        gateway.replies = [
+          { events: replyEvents([THINKING, CALL, second, answer], { stopReason: "length" }) },
+          { events: replyEvents([{ type: "text", text: "Next" }]) },
+        ];
+        const parts = await client.chat(model, [user("x")]);
+        const [shown, note] = text(parts).split("\n\n");
+        expect(shown).toBe(answer.text);
+        expect(note).toMatch(/^_The model reached its output limit in the middle of a tool call.*_$/);
+        await client.chat(model, [user("x"), toHistory(parts), user("Go on")]);
+        const { content } = sent().at(-1).context.messages[1];
+        expect(content.filter(({ type }: { type: string }) => type === "thinking")).toEqual([THINKING, second]);
+        expect(text(toHistory(parts).content)).toBe(text(parts));
+      },
+    );
+
     it("says when an answer was cut off, unless the caller wanted it short", async () => {
       const cut = { events: replyEvents([{ type: "text", text: "It is cut o" }], { stopReason: "length" }) };
       gateway.replies = [cut, cut];
