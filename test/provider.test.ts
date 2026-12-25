@@ -601,6 +601,25 @@ describe("the chat provider", () => {
       await expect(client.chat(model, [user("x")])).rejects.toThrow(message);
     });
 
+    it.each(Object.entries({ Local: localHistory, Copilot: copilotHistory }))(
+      "runs no tool call of a reply that was cut off, and lets the model go on in the %s harness",
+      async (_harness, toHistory) => {
+        const content = [THINKING, { type: "text", text: "I'll write it." }, CALL, { ...CALL, id: "b", arguments: {} }];
+        gateway.replies = [
+          { events: replyEvents(content, { stopReason: "length" }) },
+          { events: replyEvents([{ type: "text", text: "Next" }]) },
+        ];
+        const parts = await client.chat(model, [user("x")]);
+        expect(calls(parts)).toEqual([]);
+        expect(text(parts)).toMatch(
+          /^I'll write it\.\n\n_The model reached its output limit in the middle of a tool call/,
+        );
+        await client.chat(model, [user("x"), toHistory(parts), user("Go on")]);
+        expect(sent().at(-1).context.messages[1].content[0]).toEqual(THINKING);
+        expect(text(toHistory(parts).content)).toBe(text(parts));
+      },
+    );
+
     it("gives Copilot Chat an error without a stack", async () => {
       gateway.replies = [
         { status: 429, body: '{"error":{"message":"Slow down"}}' },

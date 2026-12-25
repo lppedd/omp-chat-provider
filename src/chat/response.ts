@@ -10,6 +10,13 @@ import { thinkingPart } from "./host.ts";
 import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
+ * Shown when the output limit was reached in the middle of a tool call. Without it, the
+ * chat would just stop, as if the model were done.
+ */
+const CUT_CALL_NOTE =
+  "_The model reached its output limit in the middle of a tool call, so the tool was not run. Ask it to go on in smaller steps._";
+
+/**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
  * Text and thinking are passed on as they arrive, images when they are complete and tool
@@ -133,7 +140,9 @@ export class ResponseWriter {
    * `onFinished`. If the model wrote nothing that VS Code could show, this throws and
    * gives the reason, because VS Code would only show an empty answer.
    */
-  private finish(message: AssistantMessage): void {
+  private finish(reply: AssistantMessage): void {
+    const cutOff = reply["stopReason"] === "length";
+    const message = cutOff ? withoutCalls(reply) : reply;
     this.finishBlocks(message, message.content.length);
     this.reportCalls(message);
     const refusal = isRecord(message["stopDetails"])
@@ -148,7 +157,7 @@ export class ResponseWriter {
     ) {
       throw new GatewayError(
         refusal ??
-          (message["stopReason"] === "length"
+          (cutOff
             ? "The model reached its output limit before it wrote an answer. Try a lower thinking effort."
             : "The model returned an empty reply."),
       );
@@ -220,6 +229,24 @@ export class ResponseWriter {
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
+}
+
+/**
+ * Replaces the tool calls of a reply that was cut off at the output limit with a note.
+ * The input of the last one is incomplete, and nothing tells for sure whether the others
+ * are whole. OMP doesn't run any of them either.
+ *
+ * The note becomes part of the reply, so the model reads it too and can go on from there. An
+ * error would not allow that, because the Local harness then drops the reply from the history.
+ */
+function withoutCalls(message: AssistantMessage): AssistantMessage {
+  const content = message.content.filter((block) => block.type !== "toolCall");
+  return content.length === message.content.length
+    ? message
+    : {
+        ...message,
+        content: [...content, { type: "text", text: `\n\n${CUT_CALL_NOTE}` }],
+      };
 }
 
 /**

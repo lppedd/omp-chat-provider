@@ -110,6 +110,12 @@ export const SUMMARY_REQUESTS = {
 };
 
 /**
+ * A user message with this text makes the scripted Claude model reach its output limit in
+ * the middle of the tool call.
+ */
+export const CUT_OFF_REQUEST = "Go on until you are cut off";
+
+/**
  * The tools that the scripted model may call. The first one that the request offers is
  * used, because their names differ per harness.
  */
@@ -300,6 +306,11 @@ async function startAnthropic(): Promise<ScriptedApi & { requests: AnthropicRequ
 
     for (const [index, block] of blocks.entries()) {
       const { start, deltas } = blockEvents(block);
+
+      if (stopReason === "max_tokens") {
+        deltas.splice(1);
+      }
+
       send("content_block_start", { index: index, content_block: start });
 
       for (const delta of deltas) {
@@ -651,6 +662,7 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
   }
 
   return {
+    stopReason: lastText(body).includes(CUT_OFF_REQUEST) ? "max_tokens" : "tool_use",
     blocks: [
       ...thinking,
       { type: "text", text: `Step ${step + 1}.` },
@@ -661,7 +673,6 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
         input: known[1](step),
       },
     ],
-    stopReason: "tool_use",
   };
 }
 

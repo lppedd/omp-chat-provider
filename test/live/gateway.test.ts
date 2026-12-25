@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
-import { ANSWER, PARALLEL_INPUTS, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
+import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
 
 describe("the extension with a real gateway", () => {
   let stack: Awaited<ReturnType<typeof startStack>>;
@@ -98,6 +98,15 @@ describe("the extension with a real gateway", () => {
     const model = (await client.models()).find((candidate) => candidate.id === "stencil/deepseek/deepseek-v4.1-flash")!;
     const parts = await client.chat(model, [user("Weather?")], { tools: TOOLS });
     expect(calls(parts).map(({ input }) => input)).toEqual(PARALLEL_INPUTS);
+    client.dispose();
+  });
+
+  it("runs no tool call that was cut off at the output limit", async () => {
+    const client = createClient(stack.url, stack.token);
+    const model = (await client.models()).find((candidate) => candidate.id === "anthropic/claude-opus-5-6")!;
+    const parts = await client.chat(model, [user(CUT_OFF_REQUEST)], { tools: TOOLS });
+    expect(calls(parts)).toEqual([]);
+    expect(text(parts)).toContain("in the middle of a tool call");
     client.dispose();
   });
 
