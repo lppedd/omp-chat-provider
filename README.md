@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Build status](https://img.shields.io/github/actions/workflow/status/lppedd/omp-chat-provider/ci.yml.svg?branch=main)](https://github.com/lppedd/omp-chat-provider/actions/workflows/ci.yml)
-[![VS Code 1.151.0 or newer](https://img.shields.io/badge/vscode-1.151.0_%2B-blue)](https://code.visualstudio.com/updates/v1_151)
+[![VS Code 1.151.1 or newer](https://img.shields.io/badge/vscode-1.151.1_%2B-blue)](https://code.visualstudio.com/updates/v1_151)
 
 </div>
 
