@@ -40,8 +40,8 @@ project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 
 ## Checks on GitHub
 
-- `.github/workflows/ci.yml` runs for every pull request and every push to `main`: formatting and lint, then types, `npm test` and the
-  package, then `npm run test:gateway` with the OMP version named there. All of it runs on Linux.
+- `.github/workflows/ci.yml` runs for every pull request and every push to `main`: formatting and lint, and at the same time types,
+  `npm test` and the package. If the latter pass, `npm run test:gateway` follows, with the OMP version named there. All of it runs on Linux.
 - `npm run test:vscode` and `npm run compare:omp` don't run there. Run them by hand, as [CONTRIBUTING.md](../CONTRIBUTING.md) and
   [updateOmp.md](updateOmp.md) say.
 - `.github/workflows/release.yml` makes the `.vsix` when a GitHub release is published, or when it is started by hand for a tag. The tag must

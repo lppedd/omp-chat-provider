@@ -33,7 +33,6 @@ jobs:
 
   build:
     name: Build (${{ matrix.os }})
-    needs: lint
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
