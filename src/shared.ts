@@ -49,3 +49,24 @@ export function positiveInteger(value: unknown): number | undefined {
 export function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
+
+/**
+ * `Shape`, except that its optional fields may also be `undefined`. Nothing fits if the
+ * compiler doesn't know `Shape`, as it would then accept any field.
+ */
+type WithUndefined<Shape> = [keyof Shape] extends [never]
+  ? never
+  : { [Key in keyof Shape]: object extends Pick<Shape, Key> ? Shape[Key] | undefined : Shape[Key] };
+
+/**
+ * Leaves out the fields that are `undefined`. The types of this project treat a missing
+ * field and an undefined one differently, and this turns one into the other.
+ *
+ * The compiler checks the fields against the type that is expected where this is called.
+ * If it can't tell which type that is, it reports an error, and the type has to be named:
+ * `withoutUndefined<Type>({ … })`. Pass the object directly and not through a variable, or
+ * misspelled fields are not noticed.
+ */
+export function withoutUndefined<Shape extends object>(value: WithUndefined<NoInfer<Shape>>): Shape {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as Shape;
+}

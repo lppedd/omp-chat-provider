@@ -1,6 +1,6 @@
 import type { GatewayModel } from "../gateway/protocol.ts";
 import type { HostModelInformation } from "./host.ts";
-import { shortNumber } from "../shared.ts";
+import { shortNumber, withoutUndefined } from "../shared.ts";
 
 /**
  * The choice that turns thinking off. It is offered next to OMP's own levels, for models
@@ -97,7 +97,7 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     };
   }
 
-  return {
+  return withoutUndefined({
     id: gatewayId,
     gatewayId: gatewayId,
     api: model.api,
@@ -116,10 +116,10 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     },
     efforts: efforts,
     omitMaxOutputTokens: model.omitMaxOutputTokens,
-    ...(defaultEffort === undefined ? {} : { defaultEffort: defaultEffort }),
-    ...(pricing === undefined ? {} : { pricing: pricing }),
-    ...(Object.keys(properties).length === 0 ? {} : { configurationSchema: { properties: properties } }),
-  };
+    defaultEffort: defaultEffort,
+    pricing: pricing,
+    configurationSchema: Object.keys(properties).length === 0 ? undefined : { properties: properties },
+  });
 }
 
 /**

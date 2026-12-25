@@ -1,7 +1,10 @@
+import type { QuickPickItem } from "vscode";
+import type { OmpModel } from "../chat/models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, window, workspace } from "vscode";
 import { formatEffort, utilityModelId } from "../chat/models.ts";
 import { ModelRegistry } from "../chat/registry.ts";
+import { withoutUndefined } from "../shared.ts";
 
 /**
  * What stands before a model's id in VS Code's settings. It is the name under which this
@@ -55,12 +58,14 @@ export class UtilityModels {
     }
 
     const picked = await window.showQuickPick(
-      models.map((model) => ({
-        label: model.name,
-        description: model.gatewayId,
-        ...(model.pricing === undefined ? {} : { detail: model.pricing }),
-        model: model,
-      })),
+      models.map((model) =>
+        withoutUndefined<QuickPickItem & { readonly model: OmpModel }>({
+          label: model.name,
+          description: model.gatewayId,
+          detail: model.pricing,
+          model: model,
+        }),
+      ),
       {
         title: "Set Utility Model",
         placeHolder: "Pick a small, fast model for commit messages, chat titles and summaries",

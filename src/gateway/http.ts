@@ -1,7 +1,8 @@
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, RequestOptions } from "node:http";
 import { request as requestHttp } from "node:http";
 import { request as requestHttps } from "node:https";
 import { addAbortSignal } from "node:stream";
+import { withoutUndefined } from "../shared.ts";
 
 /**
  * How long the gateway may be silent before the connection counts as dead: 5 minutes. While a
@@ -43,10 +44,13 @@ export async function sendRequest(url: string, { headers, body, signal }: HttpRe
   const send = url.toLowerCase().startsWith("https:") ? requestHttps : requestHttp;
 
   return new Promise((resolve, reject) => {
-    const request = send(url, {
-      method: body === undefined ? "GET" : "POST",
-      ...(headers === undefined ? {} : { headers: headers }),
-    });
+    const request = send(
+      url,
+      withoutUndefined<RequestOptions>({
+        method: body === undefined ? "GET" : "POST",
+        headers: headers,
+      }),
+    );
 
     const fail = (error: Error): void => {
       clearTimeout(timer);

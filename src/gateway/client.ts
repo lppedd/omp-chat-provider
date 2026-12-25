@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 import type { HttpRequest } from "./http.ts";
 import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
 import { text } from "node:stream/consumers";
-import { finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
+import { finiteNumber, isRecord, nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
 import {
   GatewayConnectionLostError,
   GatewayError,
@@ -166,15 +166,18 @@ export class GatewayClient {
     let response: IncomingMessage;
 
     try {
-      response = await sendRequest(`${this.baseUrl}${path}`, {
-        headers: {
-          ...headers,
-          "x-omp-app": "vscode",
-          ...(this.token === undefined ? {} : { Authorization: `Bearer ${this.token}` }),
-        },
-        ...(body === undefined ? {} : { body: body }),
-        signal: signal,
-      });
+      response = await sendRequest(
+        `${this.baseUrl}${path}`,
+        withoutUndefined({
+          headers: {
+            ...headers,
+            "x-omp-app": "vscode",
+            ...(this.token === undefined ? {} : { Authorization: `Bearer ${this.token}` }),
+          },
+          body: body,
+          signal: signal,
+        }),
+      );
     } catch (error) {
       if (signal.aborted && (signal.reason as Error | undefined)?.name !== "TimeoutError") {
         throw error;
@@ -314,7 +317,7 @@ function parseModel(row: unknown): GatewayModel | undefined {
   const efforts = Array.isArray(thinking["efforts"])
     ? [...new Set(thinking["efforts"].filter((effort): effort is string => nonEmptyString(effort) !== undefined))]
     : [];
-  return stripUndefined({
+  return withoutUndefined({
     id: id,
     name: name,
     api: api,
@@ -333,7 +336,7 @@ function parseModel(row: unknown): GatewayModel | undefined {
     pricingStatus: nonEmptyString(row["pricingStatus"]),
     description: nonEmptyString(row["description"])?.trim(),
     isBeta: row["isBeta"] === true,
-  }) as unknown as GatewayModel;
+  });
 }
 
 /**
@@ -354,14 +357,6 @@ function parseCost(value: unknown): ModelCost | undefined {
         cacheRead: finiteNumber(value["cacheRead"]) ?? 0,
         cacheWrite: finiteNumber(value["cacheWrite"]) ?? 0,
       };
-}
-
-/**
- * Leaves out fields that are `undefined`, because the types of this project treat a
- * missing field and an undefined one differently.
- */
-function stripUndefined(value: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
 }
 
 /**

@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
 import { GatewayError } from "../gateway/errors.ts";
-import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
+import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { thinkingPart } from "./host.ts";
 import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
@@ -186,12 +186,12 @@ export class ResponseWriter {
       );
     }
 
-    const state: ReplayState = {
+    const state: ReplayState = withoutUndefined({
       reply: this.reply,
-      ...(this.chat === undefined ? {} : { chat: this.chat }),
+      chat: this.chat,
       turn: replayTurn(message),
       entries: message.content.filter((block) => block.type !== "image").map(toEntry),
-    };
+    });
 
     this.report(markerPart(state));
     this.onFinished(message, state);
