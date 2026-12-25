@@ -9,9 +9,10 @@ import { GatewaySetup } from "./extension/gatewaySetup.ts";
 import { ConnectionSettings, TOKEN_KEY } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
-import { QuotaList } from "./quota/quotaList.ts";
 import { StatusBar } from "./extension/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "./tokens.ts";
+import { Panel } from "./wizard/panel.ts";
+import { ManagementWizard } from "./wizard/managementWizard.ts";
 
 /**
  * Called by VS Code once, shortly after it has started.
@@ -32,9 +33,10 @@ export function activate(context: ExtensionContext): void {
     .register(UtilityModels)
     .register(GatewaySetup)
     .register(Quotas)
-    .register(QuotaList)
     .register(StatusBar)
     .register(OmpChatProvider)
+    .register(Panel)
+    .register(ManagementWizard)
     .register(Commands);
 
   const registry = container.resolve(ModelRegistry);

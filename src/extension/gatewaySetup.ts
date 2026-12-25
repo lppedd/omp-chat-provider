@@ -1,11 +1,12 @@
 import type { ExtensionContext } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
-import { window } from "vscode";
+import { commands, window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
-import { checkUrl, ConnectionSettings } from "./settings.ts";
+import { CommandId } from "./commandId.ts";
+import { ConnectionSettings } from "./settings.ts";
 
 /**
  * Remembers that a connection error was shown once after installing.
@@ -13,8 +14,7 @@ import { checkUrl, ConnectionSettings } from "./settings.ts";
 const WELCOMED_KEY = "omp.welcomed";
 
 /**
- * Guides the user through connecting to the gateway: asks for address and token, says
- * whether it worked and offers help if it didn't.
+ * Connects to the gateway, says whether it worked and offers help if it didn't.
  */
 export class GatewaySetup {
   constructor(
@@ -40,31 +40,16 @@ export class GatewaySetup {
   }
 
   /**
-   * Asks for the address and the token, saves both and connects. If the user cancels
-   * either, nothing changes.
+   * Saves the token, and the address if there is a new one, and connects.
    */
-  async configure(): Promise<void> {
-    const url = await this.askUrl();
-    const token = url === undefined ? undefined : await this.askToken();
-
-    if (url !== undefined && token !== undefined) {
+  async connect(token: string, url?: string): Promise<void> {
+    if (url !== undefined) {
       // The token is stored for the current address, so the address comes first.
       await this.settings.setUrl(url);
-      await this.settings.setToken(token);
-      await this.refresh();
     }
-  }
 
-  /**
-   * Asks only for the token, then connects.
-   */
-  async setToken(): Promise<void> {
-    const token = await this.askToken();
-
-    if (token !== undefined) {
-      await this.settings.setToken(token);
-      await this.refresh();
-    }
+    await this.settings.setToken(token);
+    await this.refresh();
   }
 
   /**
@@ -89,7 +74,7 @@ export class GatewaySetup {
   }
 
   /**
-   * Shows a connection error with a button that opens the matching prompt.
+   * Shows a connection error with a button that runs the matching command.
    *
    * Many failing requests don't pile up messages, because VS Code replaces a message by a
    * new one that is the same. Don't keep back errors while an earlier message is
@@ -102,26 +87,7 @@ export class GatewaySetup {
     const picked = await window.showWarningMessage(plainText(errorMessage(error)), label);
 
     if (picked === label) {
-      await (rejected ? this.setToken() : this.configure());
+      await commands.executeCommand(rejected ? CommandId.SetToken : CommandId.Configure);
     }
-  }
-
-  private async askUrl(): Promise<string | undefined> {
-    return window.showInputBox({
-      title: "OMP Gateway URL",
-      prompt: 'Address of the gateway started with "omp auth-gateway serve".',
-      value: this.settings.url,
-      ignoreFocusOut: true,
-      validateInput: checkUrl,
-    });
-  }
-
-  private async askToken(): Promise<string | undefined> {
-    return window.showInputBox({
-      title: "OMP Gateway Token",
-      prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
-      password: true,
-      ignoreFocusOut: true,
-    });
   }
 }

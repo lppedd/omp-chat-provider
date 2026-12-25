@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { window } from "vscode";
+import type { Answer } from "./support/user.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
+import { CommandId } from "../src/extension/commandId.ts";
+import { GatewayTokenError } from "../src/gateway/errors.ts";
 import { ConnectionSettings } from "../src/extension/settings.ts";
-import { settings } from "./support/vscode.ts";
+import { Panel } from "../src/wizard/panel.ts";
+import { ManagementWizard } from "../src/wizard/managementWizard.ts";
+import { scriptedUser } from "./support/user.ts";
+import { commands, settings, window } from "./support/vscode.ts";
 
 const OLD = "http://127.0.0.1:4000";
 const NEW = "http://example.com:4000";
@@ -48,14 +53,18 @@ describe("the connection to the gateway", () => {
   describe("the setup", () => {
     const refresh = vi.fn(async () => []);
 
+    const createSetup = () => new GatewaySetup({} as never, connection, { refresh: refresh } as never);
+
     /**
-     * Runs the setup with these answers. `undefined` stands for Escape.
+     * Runs the setup with these answers, and returns its steps.
      */
-    const configure = async (...answers: Array<string | undefined>) => {
+    const configure = async (...answers: Answer[]) => {
       refresh.mockClear();
-      const ask = vi.spyOn(window, "showInputBox");
-      answers.forEach((answer) => ask.mockResolvedValueOnce(answer));
-      await new GatewaySetup({} as never, connection, { refresh: refresh } as never).configure();
+      const user = scriptedUser();
+      user.answers.push(...answers);
+      const none = {} as never;
+      await new ManagementWizard(new Panel(), connection, createSetup(), none, none, none).configure();
+      return user;
     };
 
     it("saves the address and the token, and connects", async () => {
@@ -71,6 +80,15 @@ describe("the connection to the gateway", () => {
       expect(connection.url).toBe(OLD);
       expect(await connection.token(OLD)).toBe("old");
       expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("runs a command from the button of an error message", async () => {
+      const setup = createSetup();
+      const run = vi.spyOn(commands, "executeCommand");
+      vi.spyOn(window, "showWarningMessage").mockImplementation(async (_message, button) => button);
+      await setup.offerFix(new Error("away"));
+      await setup.offerFix(new GatewayTokenError(true));
+      expect(run.mock.calls).toEqual([[CommandId.Configure], [CommandId.SetToken]]);
     });
   });
 });

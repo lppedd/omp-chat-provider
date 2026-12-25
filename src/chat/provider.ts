@@ -12,7 +12,8 @@ import type { Connection } from "../gateway/connection.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { EventEmitter, LanguageModelError } from "vscode";
+import { commands, EventEmitter, LanguageModelError } from "vscode";
+import { CommandId } from "../extension/commandId.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
@@ -75,7 +76,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     token: CancellationToken,
   ): Promise<OmpModel[]> {
     if (!options.silent && this.registry.models.length === 0) {
-      await this.gatewaySetup.configure();
+      await commands.executeCommand(CommandId.Configure);
     }
 
     const models = await this.registry.refresh();

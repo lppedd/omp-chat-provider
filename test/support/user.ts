@@ -1,0 +1,48 @@
+import { QuickInput } from "./vscode.ts";
+
+/**
+ * What the user does at one step: enters a text, picks the first row whose label contains
+ * the text, or presses Escape with `undefined`.
+ */
+export type Answer = string | undefined;
+
+/**
+ * Plays a user who answers every list and input box that is shown, in this order. Without a
+ * further answer, the user presses Escape. `steps` has the title of every step that was
+ * shown, `shown` has what was in it, and
+ * `values` the text that was already entered.
+ */
+export function scriptedUser() {
+  const answers: Answer[] = [];
+  const steps: string[] = [];
+  const shown: QuickInput[] = [];
+  const values: string[] = [];
+
+  const answer = async (input: QuickInput): Promise<void> => {
+    steps.push(input.title);
+    shown.push(input);
+    values.push(input.value);
+
+    do {
+      await new Promise((resolve) => setImmediate(resolve));
+    } while (input.busy);
+
+    const next = answers.shift();
+
+    if (next === undefined) {
+      input.hidden.fire();
+    } else {
+      input.value = next;
+      input.selectedItems = input.items.filter(({ label }) => label.includes(next)).slice(0, 1);
+      input.accepted.fire();
+    }
+  };
+
+  QuickInput.onShow = (input) => void answer(input);
+  return {
+    answers: answers,
+    steps: steps,
+    shown: shown,
+    values: values,
+  };
+}

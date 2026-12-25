@@ -101,6 +101,44 @@ export const workspace = {
   }),
 };
 
+/**
+ * A list or an input box. Like VS Code, it shows only one at a time: showing one hides the
+ * one before. `visible` is the one on screen. `onShow` lets a test play the user.
+ */
+export class QuickInput {
+  static visible: QuickInput | undefined;
+  static onShow: ((input: QuickInput) => void) | undefined;
+  readonly accepted = new EventEmitter<void>();
+  readonly hidden = new EventEmitter<void>();
+  readonly changed = new EventEmitter<string>();
+  readonly onDidAccept = this.accepted.event;
+  readonly onDidHide = this.hidden.event;
+  readonly onDidChangeValue = this.changed.event;
+  title = "";
+  placeholder = "";
+  value = "";
+  password = false;
+  busy = false;
+  items: any[] = [];
+  selectedItems: unknown[] = [];
+  validationMessage: unknown;
+
+  show() {
+    const previous = QuickInput.visible;
+    QuickInput.visible = this;
+    previous?.hidden.fire();
+    QuickInput.onShow?.(this);
+  }
+
+  dispose() {
+    if (QuickInput.visible === this) {
+      QuickInput.visible = undefined;
+    }
+
+    this.hidden.fire();
+  }
+}
+
 export const window = {
   createStatusBarItem: () => ({
     name: "",
@@ -110,8 +148,8 @@ export const window = {
     show() {},
     dispose() {},
   }),
-  showQuickPick: async (_items: unknown[], _options?: unknown): Promise<unknown> => undefined,
-  showInputBox: async (_options?: unknown): Promise<string | undefined> => undefined,
+  createQuickPick: () => new QuickInput(),
+  createInputBox: () => new QuickInput(),
   showWarningMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
   showInformationMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
 };
@@ -122,4 +160,7 @@ export class MarkdownString {
 
 export const StatusBarAlignment = { Left: 1, Right: 2 };
 export const QuickPickItemKind = { Separator: -1, Default: 0 };
-export const commands = { executeCommand: async (_command: string): Promise<void> => {} };
+export const commands = {
+  registerCommand: (_command: string, _callback: () => unknown) => ({ dispose() {} }),
+  executeCommand: async (_command: string): Promise<unknown> => undefined,
+};

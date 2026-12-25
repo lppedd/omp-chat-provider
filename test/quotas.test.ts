@@ -1,10 +1,12 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, window } from "vscode";
 import { moment, timeZone } from "../src/quota/format.ts";
+import { Panel } from "../src/wizard/panel.ts";
+import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { user } from "./support/harness.ts";
+import { scriptedUser } from "./support/user.ts";
 
 const HOUR = 60 * 60_000;
 
@@ -67,16 +69,14 @@ describe("quotas and the status bar", () => {
     await vi.waitFor(() => expect(client.quotas.updatedAt ?? client.quotas.error).toBeDefined());
   };
 
-  const list = async (pick?: string) => {
-    let items: readonly any[] = [];
-
-    vi.spyOn(window, "showQuickPick").mockImplementationOnce(async (promise) => {
-      items = await promise;
-      return items.find(({ label }) => label.includes(pick));
-    });
-
-    await client.quotaList.show();
-    return items;
+  /**
+   * Opens the list of quotas and returns its rows.
+   */
+  const list = async () => {
+    const { shown } = scriptedUser();
+    const none = {} as never;
+    await new ManagementWizard(new Panel(), none, none, none, none, client.quotas).showQuotas();
+    return shown[0]!.items;
   };
 
   describe("status bar", () => {
@@ -141,8 +141,7 @@ describe("quotas and the status bar", () => {
           limits: [limit("Claude 5 Hour", { usedFraction: 0.7 }, { notes: ["Extra"] })],
         },
       ];
-      const execute = vi.spyOn(commands, "executeCommand");
-      const items = await list("Manage OMP");
+      const items = await list();
       expect(items).toMatchObject([
         {
           label: "anthropic · me_too@example.com · Max 20x",
@@ -155,9 +154,8 @@ describe("quotas and the status bar", () => {
         },
         { label: "$(info) Estimated" },
         { kind: -1 },
-        { command: "ompChatProvider.manage" },
+        { label: "$(gear) Manage OMP Chat Provider…" },
       ]);
-      expect(execute).toHaveBeenCalledWith("ompChatProvider.manage");
       expect(tooltip()).toContain("70%&nbsp;used");
     });
 

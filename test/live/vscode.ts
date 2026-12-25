@@ -128,6 +128,9 @@ try {
   await screenshot("quota-tooltip");
   await window.page.click("OMP Chat Provider");
   await until("the menu", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
+  await until("a highlighted row for Enter", () =>
+    window.page.evaluate("document.querySelector('.quick-input-widget .monaco-list-row.focused') !== null"),
+  );
   await window.page.click("Show Quotas");
   await until("the list of quotas", () =>
     shows(
