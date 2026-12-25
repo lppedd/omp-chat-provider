@@ -35,6 +35,12 @@ export interface PickOptions<Item> extends StepOptions {
    * `items`.
    */
   readonly active?: Item | undefined;
+
+  /**
+   * Whether typing hides the rows that don't match, as usual. Turn it off for a list that is
+   * only there to be read. `active` has no effect then.
+   */
+  readonly canFilter?: boolean;
 }
 
 export interface InputOptions extends StepOptions {
@@ -78,13 +84,17 @@ export class Panel {
    * Shows a list to pick from.
    */
   async pick<Item extends QuickPickItem>(options: PickOptions<Item>): Promise<Item | Back | undefined> {
-    const { placeholder, items, active } = options;
+    const { placeholder, items, active, canFilter = true } = options;
     const picker = window.createQuickPick<Item>();
     picker.placeholder = placeholder;
     picker.matchOnDescription = true;
 
+    if (!canFilter) {
+      keepSeparators(picker);
+    }
+
     const fill = (loaded: readonly Item[]): void => {
-      picker.items = loaded;
+      picker.items = canFilter ? loaded : loaded.map((item) => ({ ...item, alwaysShow: true }));
 
       // An empty list would take away the highlight of the first row, and Enter with it.
       if (active !== undefined) {
@@ -172,4 +182,16 @@ export class Panel {
       setTimeout(() => input.dispose());
     }
   }
+}
+
+/**
+ * Keeps the separators, with their headings, on screen while the user types.
+ *
+ * VS Code sorts the rows by how well they match the text, and leaves out the separators
+ * because they would lose their place. `sortByLabel` turns that off. The property exists in
+ * all supported versions but not in the published typings. If VS Code ever removes it, this
+ * does nothing, and the headings disappear while there is text in the input box.
+ */
+function keepSeparators(picker: object): void {
+  Object.assign(picker, { sortByLabel: false });
 }

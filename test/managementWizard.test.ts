@@ -78,6 +78,19 @@ describe("a panel", () => {
     expect(input).toMatchObject({ busy: false, items: [ONE, TWO] });
   });
 
+  it("keeps all rows if it can't be filtered", async () => {
+    void panel.pick({
+      title: "List",
+      placeholder: "",
+      items: [ONE],
+      canFilter: false,
+    });
+    expect(QuickInput.visible).toMatchObject({
+      sortByLabel: false,
+      items: [{ ...ONE, alwaysShow: true }],
+    });
+  });
+
   it("doesn't close what another command shows", async () => {
     const first = pick();
     const second = panel.input({ title: "Other", prompt: "" });

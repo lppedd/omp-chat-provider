@@ -140,6 +140,11 @@ try {
     ),
   );
   await screenshot("quota-list");
+  await window.page.type("zzz");
+  await until("the typed text", () =>
+    window.page.evaluate("document.querySelector('.quick-input-widget .quick-input-box input').value === 'zzz'"),
+  );
+  assert(await shows(".quick-input-widget", "kimi-code", "Weekly limit", "stencil", "2 saved resets"));
 
   const back = async () => {
     await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");

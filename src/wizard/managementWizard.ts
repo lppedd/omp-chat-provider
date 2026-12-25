@@ -283,6 +283,7 @@ export class ManagementWizard {
       title: "OMP Quotas",
       placeholder: `Limits of the accounts behind your OMP gateway (all times ${timeZone()})`,
       items: this.quotas.refresh().then(() => quotaRows(this.quotas.accounts, this.quotas.error)),
+      canFilter: false,
       canGoBack: state.back !== undefined,
     });
     return picked === BACK ? BACK : undefined;
