@@ -1,6 +1,6 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -297,6 +297,21 @@ describe("the chat provider", () => {
       gateway.replies = [{ events: replyEvents(DONE) }];
       await client.chat(model, [user("Go")]);
       expect(await readdir(join(storage, "replies"))).toHaveLength(0);
+    });
+
+    it("are deleted although one of them is gone in the meantime", async () => {
+      const root = join(storage, "replies");
+
+      for (const name of ["a", "c"]) {
+        await mkdir(join(root, name), { recursive: true });
+        await utimes(join(root, name), 1, 1);
+      }
+
+      // It is listed, but reading its age fails as for a folder that was just deleted.
+      await symlink(join(storage, "gone"), join(root, "b"));
+      await client.store.prune();
+      expect(await readdir(root)).toEqual(["b"]);
+      expect(client.logs.join()).not.toContain("saved reasoning");
     });
 
     /**

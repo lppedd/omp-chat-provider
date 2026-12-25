@@ -80,30 +80,43 @@ export class ReplyStore {
       const lines = await readFile(join(this.directory(conversation), key), "utf8");
       return lines.trimEnd().split("\n").map(decodeState);
     } catch (error) {
-      if (!hasCode(error, "ENOENT")) {
-        this.log.warn(`Could not read the saved reasoning of a reply: ${errorMessage(error)}`);
-      }
-
+      this.warnUnlessMissing("Could not read the saved reasoning of a reply", error);
       return [];
     }
   }
 
   /**
-   * Deletes conversations that were not continued for 30 days.
+   * Deletes conversations that were not continued for 30 days. One that can't be deleted
+   * doesn't keep the others, such as one that another window is deleting at the same time.
    */
   async prune(now = Date.now()): Promise<void> {
-    try {
-      for (const name of await readdir(this.root)) {
-        const directory = join(this.root, name);
+    let names: string[] = [];
 
+    try {
+      names = await readdir(this.root);
+    } catch (error) {
+      this.warnUnlessMissing("Could not look for old saved reasoning", error);
+    }
+
+    for (const name of names) {
+      const directory = join(this.root, name);
+
+      try {
         if (now - (await stat(directory)).mtimeMs > RETENTION_MS) {
           await rm(directory, { recursive: true, force: true });
         }
+      } catch (error) {
+        this.warnUnlessMissing("Could not delete old saved reasoning", error);
       }
-    } catch (error) {
-      if (!hasCode(error, "ENOENT")) {
-        this.log.warn(`Could not delete old saved reasoning: ${errorMessage(error)}`);
-      }
+    }
+  }
+
+  /**
+   * Logs why something failed. A missing file or folder is normal here and not logged.
+   */
+  private warnUnlessMissing(message: string, error: unknown): void {
+    if (!hasCode(error, "ENOENT")) {
+      this.log.warn(`${message}: ${errorMessage(error)}`);
     }
   }
 
