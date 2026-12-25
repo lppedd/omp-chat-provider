@@ -82,9 +82,9 @@ function outputLimit(model: OmpModel, options: ProvideLanguageModelChatResponseO
 }
 
 /**
- * The id of the conversation, which stays the same when a chat is reopened. Both
- * harnesses send one, as seen with VS Code 1.151.1. Copilot Chat's requests for a separate
- * summary, titles and commit messages have none.
+ * The id of the conversation, which stays the same when a chat is reopened.
+ * Both harnesses send one, as seen with VS Code 1.151.1. Copilot Chat's requests for a
+ * separate summary, titles and commit messages have none.
  */
 export function conversationId(options: ProvideLanguageModelChatResponseOptions): string | undefined {
   return nonEmptyString(options.modelOptions?.["_conversationId"]);
@@ -110,8 +110,8 @@ export function localChatName(messages: readonly LanguageModelChatRequestMessage
  *
  * Without a name, OMP derives one from the request, including the tools. Every change of
  * the tools would then start over with an empty cache. OMP also keeps state under it, and
- * for some providers a whole conversation, so two chats must not share one. Only if `name`
- * is missing, the beginning of the conversation serves as one, because it never changes.
+ * for some providers a whole conversation, so two chats must not share one. Only if
+ * `name` is missing, the beginning of the conversation serves as one, because it never changes.
  */
 function sessionId(model: OmpModel, context: ReturnType<typeof convertMessages>, name: string | undefined): string {
   const firstMessage = context.messages[0];

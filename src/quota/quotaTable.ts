@@ -5,16 +5,17 @@ import { moment, timeZone } from "../time.ts";
 import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
 
 /**
- * Writes the quotas as an HTML table, which a tooltip in Markdown may contain. All
- * accounts share it, which keeps the columns aligned. Everything else is a row of it too,
- * because VS Code puts other text a few pixels further left than the cells.
+ * Writes the quotas as an HTML table, which a tooltip in Markdown may contain.
+ * All accounts share it, which keeps the columns aligned. Everything else is a row of it
+ * too, because VS Code puts other text a few pixels further left than the cells.
  *
- * It isn't a Markdown table, because a cell can't span several columns there. An account's
- * name is usually longer than those of its limits. In the first column alone, it would take
- * the room of the others, as VS Code makes a tooltip at most 500 pixels wide.
+ * It isn't a Markdown table, because a cell can't span several columns there.
+ * An account's name is usually longer than those of its limits. In the first column
+ * alone, it would take the room of the others, as VS Code makes a tooltip at most 500
+ * pixels wide.
  *
- * Returns `undefined` if there is nothing to show because the quotas can't be read. The
- * reason is a matter for the notices.
+ * Returns `undefined` if there is nothing to show because the quotas can't be read.
+ * The reason is a matter for the notices.
  */
 export function quotaTable({ accounts, updatedAt, state }: Quotas): string | undefined {
   const rows = accounts.flatMap(accountRows);
@@ -59,8 +60,8 @@ function wideRow(content: string): string {
 }
 
 /**
- * A row with a cell in each column. Only the title may wrap. VS Code allows no styles here,
- * so the other texts get non-breaking spaces, which also separate the columns.
+ * A row with a cell in each column. Only the title may wrap. VS Code allows no styles
+ * here, so the other texts get non-breaking spaces, which also separate the columns.
  */
 function quotaRow(title: string, bar: string, amount: string, time = ""): string {
   const fixed = (text: string): string => escapeHtml(text).replaceAll(" ", "&nbsp;");

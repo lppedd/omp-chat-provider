@@ -26,11 +26,11 @@ const NOT_UPDATED = "The quotas could not be updated.";
 /**
  * Keeps the quotas of all accounts behind the gateway.
  *
- * They are read when the gateway connects, after a chat reply and when the user opens the
- * list. The first two wait until the last attempt is 5 minutes old. After a failure, they are
- * also read again by themselves, so that the notice about it goes away once it's no longer
- * true. This doesn't apply if the gateway doesn't let our token read them, because that rarely
- * changes, and nothing is broken.
+ * They are read when the gateway connects, after a chat reply and when the user opens the list.
+ * The first two wait until the last attempt is 5 minutes old. After a failure, they are
+ * also read again by themselves, so that the notice about it goes away once it's no
+ * longer true. This doesn't apply if the gateway doesn't let our token read them, because
+ * that rarely changes, and nothing is broken.
  */
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
@@ -40,8 +40,7 @@ export class Quotas implements NoticeSource {
   private known: readonly AccountQuota[] = [];
 
   /**
-   * When the quotas were last read successfully, in milliseconds since 1970, or 0 if
-   * never.
+   * When the quotas were last read successfully, in milliseconds since 1970, or 0 if never.
    */
   private fetchedAt = 0;
 
@@ -54,8 +53,8 @@ export class Quotas implements NoticeSource {
   private timer: NodeJS.Timeout | undefined;
 
   /**
-   * Fires when the quotas, or the reason why they are missing, may have changed. This is more
-   * than `NoticeSource` asks for, but the status bar item shows both.
+   * Fires when the quotas, or the reason why they are missing, may have changed. This is
+   * more than `NoticeSource` asks for, but the status bar item shows both.
    */
   readonly onDidChangeNotices = this.changed.event;
 
@@ -95,8 +94,8 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Whether the quotas are still being read for the first time (`pending`), are the latest
-   * there are (`current`), or could not be updated (`outdated`).
+   * Whether the quotas are still being read for the first time (`pending`), are the
+   * latest there are (`current`), or could not be updated (`outdated`).
    */
   get state(): "pending" | "current" | "outdated" {
     if (this.failure !== undefined) {
@@ -130,8 +129,8 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas now. It never throws. After a failure the last known quotas stay, and
-   * the result is what went wrong.
+   * Reads the quotas now. It never throws. After a failure the last known quotas stay,
+   * and the result is what went wrong.
    */
   async refresh(): Promise<unknown> {
     clearTimeout(this.timer);
@@ -141,9 +140,10 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Asks for new numbers without hurry. If it is too early, they are read as soon as `dueAt`
-   * is reached. That way, the numbers also catch up after the last of several quick replies.
-   * Without a connection, this does nothing, because they are read anyway once it is there.
+   * Asks for new numbers without hurry. If it is too early, they are read as soon as
+   * `dueAt` is reached. That way, the numbers also catch up after the last of several
+   * quick replies. Without a connection, this does nothing, because they are read anyway
+   * once it is there.
    */
   requestUpdate(): void {
     if (this.connection.state !== "connected" || this.timer !== undefined || this.latest.isRunning) {
@@ -188,8 +188,8 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Forgets everything about the gateway. Whoever is waiting for the quotas gets those of the
-   * new one.
+   * Forgets everything about the gateway. Whoever is waiting for the quotas gets those of
+   * the new one.
    */
   private clear(): void {
     const wasRunning = this.latest.isRunning;
@@ -208,9 +208,9 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas once and records the outcome, unless `signal` was aborted in the
-   * meantime. It first waits until the gateway is connected. If that failed before, it is
-   * tried again, so that opening the list also helps right after starting the gateway.
+   * Reads the quotas once and records the outcome, unless `signal` was aborted in the meantime.
+   * It first waits until the gateway is connected. If that failed before, it is tried
+   * again, so that opening the list also helps right after starting the gateway.
    */
   private async fetch(signal: AbortSignal): Promise<void> {
     try {
@@ -245,8 +245,8 @@ export class Quotas implements NoticeSource {
         await this.connection.reportFailure(error);
       }
 
-      // Without a connection, `GatewayConnection` reports the problem. The quotas are then
-      // read as soon as it is back.
+      // Without a connection, `GatewayConnection` reports the problem. The quotas are
+      // then read as soon as it is back.
       if (signal.aborted || this.connection.error !== undefined) {
         return;
       }

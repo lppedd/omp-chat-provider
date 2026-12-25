@@ -98,7 +98,8 @@ Prettier formats everything (`.prettierrc.json`), and ESLint checks most of the 
 ### Comments
 
 - JSDoc always spans several lines: `/**` and `*/` have their own lines, even around one sentence.
-- Comments wrap at 90 columns. They may be a bit longer if the last line would be a single word.
+- Comments wrap at 90 columns. A line may have up to 100 if otherwise only the last word of a sentence would go on the next one.
+  If only the first word of a sentence fits at the end of a line, it goes on the next one.
 - Document every class, method and function that is important or not obvious, in plain words: what it is for and why it works that
   way. Leave out what the name says already. Explain OMP's protocol and VS Code's undocumented behaviour in as much detail as
   needed, because neither is documented elsewhere.

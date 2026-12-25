@@ -9,8 +9,8 @@ import { CommandId } from "./commandId.ts";
 import { GatewaySetup } from "./gatewaySetup.ts";
 
 /**
- * Registers the extension's commands. Those that ask the user something start the wizard at
- * the matching step.
+ * Registers the extension's commands. Those that ask the user something start the wizard
+ * at the matching step.
  */
 export class Commands {
   private readonly registrations: Disposable[] = [];
@@ -40,8 +40,8 @@ export class Commands {
   }
 
   /**
-   * Registers a command that shows its error. VS Code does so only if the command was started
-   * from its own interface.
+   * Registers a command that shows its error. VS Code does so only if the command was
+   * started from its own interface.
    */
   private add(id: CommandId, action: () => Promise<unknown>): void {
     const run = async (): Promise<void> => {

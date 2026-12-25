@@ -129,8 +129,8 @@ export class ResponseWriter {
    * Completes all blocks before position `end`.
    *
    * It goes through all of them each time, because some blocks have no events of their
-   * own, such as redacted thinking. They only appear in the message that the other events
-   * carry. The same goes for a provider that sends its whole reply at once.
+   * own, such as redacted thinking. They only appear in the message that the other events carry.
+   * The same goes for a provider that sends its whole reply at once.
    *
    * Tool calls are left for `finish`. A later block doesn't mean that the calls before it
    * are complete: in the Chat Completions API, the input of several calls can arrive
@@ -176,15 +176,15 @@ export class ResponseWriter {
 
   /**
    * Completes the reply, adds the marker and the token usage, and sets `finished`. If the
-   * model wrote nothing that VS Code could show, this throws and gives the reason, because
-   * VS Code would only show an empty answer.
+   * model wrote nothing that VS Code could show, this throws and gives the reason,
+   * because VS Code would only show an empty answer.
    */
   private finish(reply: AssistantMessage): void {
     const cutOff = reply["stopReason"] === "length";
     const note = cutOff ? cutOffNote(reply, this.ownLimit) : undefined;
     const message = note === undefined ? reply : withNote(reply, note);
-    // This needs the reply as it came, because `shown` and `carried` go by the positions of
-    // its blocks. Without the tool calls, the blocks after them have others.
+    // This needs the reply as it came, because `shown` and `carried` go by the positions
+    // of its blocks. Without the tool calls, the blocks after them have others.
     this.finishBlocks(reply, reply.content.length);
 
     if (note !== undefined) {
@@ -298,8 +298,8 @@ function cutOffNote({ content }: AssistantMessage, ownLimit: boolean): string | 
  * incomplete, and nothing tells for sure whether the others are whole. OMP doesn't run
  * any of them either.
  *
- * The note becomes part of the reply, so the model reads it too and can go on from there. An
- * error would not allow that, because the Local harness then drops the reply from the history.
+ * The note becomes part of the reply, so the model reads it too and can go on from there.
+ * An error would not allow that, because the Local harness then drops the reply from the history.
  */
 function withNote(reply: AssistantMessage, note: string): AssistantMessage {
   return {

@@ -61,8 +61,8 @@ export class GatewaySetup {
   }
 
   /**
-   * Reads the models again and tells the user how it went. Until then, the status bar shows
-   * that something is going on. A gateway that doesn't answer is given up after 15 seconds.
+   * Reads the models again and tells the user how it went. Until then, the status bar
+   * shows that something is going on. A gateway that doesn't answer is given up after 15 seconds.
    */
   async refresh(): Promise<void> {
     await window.withProgress(

@@ -48,9 +48,9 @@ export async function saveState(
  * already is the whole state.
  *
  * Only the Copilot harness drops the markers. In an open chat, it still sends the
- * reasoning, but not the signatures of text. In a chat that it has reopened, it sends
- * neither. If a message carries the reasoning of several replies, no saved state
- * describes it, so there is no lookup and `inPartOrder` uses what is there.
+ * reasoning, but not the signatures of text. In a chat that it has reopened, it sends neither.
+ * If a message carries the reasoning of several replies, no saved state describes it, so
+ * there is no lookup and `inPartOrder` uses what is there.
  */
 export async function restoreStates(
   messages: readonly LanguageModelChatRequestMessage[],
@@ -105,9 +105,9 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
  * right state is certain. The messages without an id get the remaining states in order,
  * because states are saved in the order of the chat.
  *
- * If there are more or fewer states than messages, those without an id get none. This
- * happens when a reply was not saved, because another provider wrote it or the disk was
- * full, or when a request was repeated. Wrong reasoning would be worse than none.
+ * If there are more or fewer states than messages, those without an id get none.
+ * This happens when a reply was not saved, because another provider wrote it or the disk
+ * was full, or when a request was repeated. Wrong reasoning would be worse than none.
  */
 function matchStates(
   messages: readonly LanguageModelChatRequestMessage[],
@@ -132,9 +132,9 @@ function matchStates(
 }
 
 /**
- * What the history shows of each of these replies once their reasoning is gone. They must be
- * all replies of the chat so far, in order, because some are only recognized by the tool
- * call before them.
+ * What the history shows of each of these replies once their reasoning is gone. They must
+ * be all replies of the chat so far, in order, because some are only recognized by the
+ * tool call before them.
  *
  * Both functions above depend on this, once with the reply that OMP sent and once with
  * what VS Code made of it. If the two differ, the reasoning is not found.

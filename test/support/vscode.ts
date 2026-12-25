@@ -118,8 +118,8 @@ export const workspace = {
 };
 
 /**
- * A list or an input box. Like VS Code, it shows only one at a time: showing one hides the
- * one before. `visible` is the one on screen. `onShow` lets a test play the user.
+ * A list or an input box. Like VS Code, it shows only one at a time: showing one hides
+ * the one before. `visible` is the one on screen. `onShow` lets a test play the user.
  */
 export class QuickInput {
   static visible: QuickInput | undefined;

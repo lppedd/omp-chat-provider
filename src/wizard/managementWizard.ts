@@ -133,12 +133,12 @@ const MENU: readonly MenuEntry[] = [
 ];
 
 /**
- * Asks the user everything that the extension needs to know, and passes the answers on to the
- * components that act on them.
+ * Asks the user everything that the extension needs to know, and passes the answers on to
+ * the components that act on them.
  *
- * It is a loop that shows one step after the other. Every step decides what comes next, and
- * where the Back arrow of the next one leads. The wizard can start at the menu or directly at
- * another step, which then has no arrow. It keeps nothing between two runs.
+ * It is a loop that shows one step after the other. Every step decides what comes next,
+ * and where the Back arrow of the next one leads. The wizard can start at the menu or
+ * directly at another step, which then has no arrow. It keeps nothing between two runs.
  */
 export class ManagementWizard {
   constructor(
@@ -287,8 +287,8 @@ export class ManagementWizard {
   }
 
   /**
-   * Shows the quotas with more details than the tooltip of the item in the status bar. The
-   * rows are only there to be read, so picking one just closes the list.
+   * Shows the quotas with more details than the tooltip of the item in the status bar.
+   * The rows are only there to be read, so picking one just closes the list.
    */
   private async showQuotaList(state: QuotasState): Promise<Next> {
     const picked = await this.panel.pick({

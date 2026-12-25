@@ -12,9 +12,9 @@ import { scriptedUser } from "./support/user.ts";
 const HOUR = 60 * 60_000;
 
 /**
- * The time at which every test here starts. With the real one, a test could fail because a
- * minute ends while it runs, or because daylight saving time is about to begin or end, which
- * adds the time zone to some texts.
+ * The time at which every test here starts. With the real one, a test could fail because
+ * a minute ends while it runs, or because daylight saving time is about to begin or end,
+ * which adds the time zone to some texts.
  */
 const NOW = Date.parse("2026-12-24T12:53:00Z");
 

@@ -12,9 +12,9 @@ export const GO_BACK = Symbol("go back");
 export type Answer = string | typeof GO_BACK | undefined;
 
 /**
- * Plays a user who answers every list and input box that is shown, in this order. Without a
- * further answer, the user presses Escape. `steps` has the title of every step that was
- * shown, with a "←" if it had a Back arrow, `shown` has what was in it, and
+ * Plays a user who answers every list and input box that is shown, in this order.
+ * Without a further answer, the user presses Escape. `steps` has the title of every step
+ * that was shown, with a "←" if it had a Back arrow, `shown` has what was in it, and
  * `values` the text that was already entered.
  */
 export function scriptedUser() {

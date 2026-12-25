@@ -15,8 +15,8 @@
  * OMP finds a model's family and version with the files in `taxonomy/`. Here, one regular
  * expression per family does it.
  *
- * `docs/updateImageTokens.md` explains how to bring this file up to date with a newer
- * OMP. `npm run compare:omp` checks it against every model that OMP knows.
+ * `docs/updateImageTokens.md` explains how to bring this file up to date with a newer OMP.
+ * `npm run compare:omp` checks it against every model that OMP knows.
  */
 import type { ImageRule } from "./formulas.ts";
 

@@ -201,8 +201,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
   /**
    * Logs utility models in the settings that the gateway doesn't offer. VS Code then uses
-   * another model, or none, without saying so. It asks for the models often, so this is only
-   * logged when it has changed.
+   * another model, or none, without saying so. It asks for the models often, so this is
+   * only logged when it has changed.
    */
   private logMissingUtilityModels(configured: ReadonlySet<string>, models: readonly OmpModel[]): void {
     if (this.connection.state !== "connected") {

@@ -1,7 +1,7 @@
 /**
- * What each VS Code harness does to a reply before sending it back as history. Written
- * from the VS Code 1.151.1 sources: `toolCalling.tsx` and `extChatEndpoint.ts` (Local),
- * `agentHostByokLmHandler.ts` and `byokResponsesTranslation.ts` (Copilot).
+ * What each VS Code harness does to a reply before sending it back as history.
+ * Written from the VS Code 1.151.1 sources: `toolCalling.tsx` and `extChatEndpoint.ts`
+ * (Local), `agentHostByokLmHandler.ts` and `byokResponsesTranslation.ts` (Copilot).
  * `npm run test:vscode` checks the real thing.
  */
 import {

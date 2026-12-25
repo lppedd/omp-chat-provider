@@ -32,10 +32,10 @@ const UNKNOWN_SIZE = { width: 2048, height: 2048 };
  * Text is estimated the same way for all models. The cost of an image depends on its size
  * and on the model.
  *
- * Thinking that VS Code passes as a part of its own is counted. In Local chats, that is the
- * thinking of the turn in progress. The thinking of finished turns is only in our marker,
- * which isn't counted, because it depends on the model whether it takes up space there. See
- * `docs/tokenCounts.md`.
+ * Thinking that VS Code passes as a part of its own is counted. In Local chats, that is
+ * the thinking of the turn in progress. The thinking of finished turns is only in our
+ * marker, which isn't counted, because it depends on the model whether it takes up space there.
+ * See `docs/tokenCounts.md`.
  */
 export function estimateTokens(value: string | LanguageModelChatRequestMessage, model: OmpModel): number {
   if (typeof value === "string") {

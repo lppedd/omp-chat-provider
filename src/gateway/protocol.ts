@@ -32,8 +32,8 @@ export interface GatewayModel {
   readonly name: string;
 
   /**
-   * The wire format of the provider behind the gateway, such as `anthropic-messages`. OMP
-   * needs it back in the history.
+   * The wire format of the provider behind the gateway, such as `anthropic-messages`.
+   * OMP needs it back in the history.
    */
   readonly api: string;
 
@@ -89,8 +89,7 @@ export interface GatewayModel {
   readonly omitMaxOutputTokens: boolean;
 
   /**
-   * Whether the model can call tools. OMP only says so if it can't, so this is `true` by
-   * default.
+   * Whether the model can call tools. OMP only says so if it can't, so this is `true` by default.
    */
   readonly supportsTools: boolean;
 
@@ -138,9 +137,9 @@ export interface ModelCost {
 /**
  * One piece of a message: text, thinking, redacted thinking, a tool call or an image.
  *
- * Blocks can have fields that only OMP or the provider understands, such as
- * `thinkingSignature`. This extension reads just a few fields and sends the rest back
- * exactly as it came. That is why the type allows any field.
+ * Blocks can have fields that only OMP or the provider understands, such as `thinkingSignature`.
+ * This extension reads just a few fields and sends the rest back exactly as it came.
+ * That is why the type allows any field.
  */
 export type WireBlock = { readonly type: string } & Record<string, unknown>;
 
@@ -254,8 +253,7 @@ export interface StreamRequest {
     readonly sessionId?: string;
 
     /**
-     * One of the model's thinking levels. If this and `disableReasoning` are missing, OMP
-     * decides.
+     * One of the model's thinking levels. If this and `disableReasoning` are missing, OMP decides.
      */
     readonly reasoning?: string;
 
@@ -265,8 +263,7 @@ export interface StreamRequest {
     readonly disableReasoning?: boolean;
 
     /**
-     * Limits the length of the reply. If it is missing, OMP chooses a limit that fits the
-     * model.
+     * Limits the length of the reply. If it is missing, OMP chooses a limit that fits the model.
      */
     readonly maxTokens?: number;
 
@@ -290,8 +287,7 @@ export interface StreamRequest {
  * An event of a streamed reply, after `parseStreamEvent` in `events.ts` has simplified
  * and checked it.
  *
- * - `text_delta` and `thinking_delta` bring the next few characters of the block at
- *   `contentIndex`.
+ * - `text_delta` and `thinking_delta` bring the next few characters of the block at `contentIndex`.
  * - `block` says that a block has started or `ended`. It carries the message as it is so far.
  * - `done` brings the complete message.
  * - `ignored` stands for events this extension has no use for, including unknown ones
@@ -354,8 +350,7 @@ export interface QuotaLimit {
   readonly unit: string;
 
   /**
-   * How much is used, in `unit`. Many providers only report a share, which is in
-   * `usedFraction`.
+   * How much is used, in `unit`. Many providers only report a share, which is in `usedFraction`.
    */
   readonly used: number | undefined;
 
@@ -365,8 +360,8 @@ export interface QuotaLimit {
   readonly remaining: number | undefined;
 
   /**
-   * How much is used, from 0 to 1, or more if the account may go over its limit. Missing
-   * for balances without a total.
+   * How much is used, from 0 to 1, or more if the account may go over its limit.
+   * Missing for balances without a total.
    */
   readonly usedFraction: number | undefined;
 

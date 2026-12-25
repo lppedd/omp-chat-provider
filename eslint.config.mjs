@@ -42,8 +42,8 @@ const READONLY_PROPERTIES = {
 const MAX_INLINE_OBJECT = 60;
 
 /**
- * Reports long objects in one line, because their properties are easy to miss. Prettier
- * leaves both forms as they are.
+ * Reports long objects in one line, because their properties are easy to miss.
+ * Prettier leaves both forms as they are.
  */
 const multilineObjects = {
   meta: {
@@ -83,8 +83,7 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    // An `async` method without `await` still turns everything it throws into a rejected
-    // promise.
+    // An `async` method without `await` still turns everything it throws into a rejected promise.
     rules: { "@typescript-eslint/require-await": "off" },
   },
   {

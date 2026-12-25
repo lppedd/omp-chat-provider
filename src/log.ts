@@ -4,8 +4,8 @@ import { GatewayError } from "./gateway/errors.ts";
 import { errorMessage } from "./shared.ts";
 
 /**
- * The parts of the extension that a log message can come from. They stand in brackets before
- * the message, so that the filter of VS Code's log view finds them.
+ * The parts of the extension that a log message can come from. They stand in brackets
+ * before the message, so that the filter of VS Code's log view finds them.
  */
 export type LogSection = "extension" | "connection" | "quotas" | "chat";
 
@@ -19,8 +19,8 @@ export function isDebugging(log: LogOutputChannel): boolean {
 /**
  * Logs how something went that is done again and again, such as connecting.
  *
- * Failures in a row are numbered and always keep their level. That everything is still fine
- * is only a debug message.
+ * Failures in a row are numbered and always keep their level. That everything is still
+ * fine is only a debug message.
  */
 export class OutcomeLog {
   private failures = 0;
@@ -42,8 +42,8 @@ export class OutcomeLog {
   }
 
   /**
-   * Logs that it failed, and how many times in a row. `retryMs` is the time until the next
-   * attempt, if there will be one.
+   * Logs that it failed, and how many times in a row. `retryMs` is the time until the
+   * next attempt, if there will be one.
    */
   failed(level: "warn" | "error", message: string, retryMs?: number): void {
     const next = retryMs === undefined ? "" : `, next in ${retryMs / 1000} s`;
@@ -62,8 +62,8 @@ export class OutcomeLog {
 }
 
 /**
- * Describes an error for the log, without the user's folders, whose names often contain the
- * name of the user.
+ * Describes an error for the log, without the user's folders, whose names often contain
+ * the name of the user.
  *
  * An error that isn't a `GatewayError` was not expected, so the places in the code follow.
  */

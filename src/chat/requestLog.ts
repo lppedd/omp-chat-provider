@@ -10,8 +10,8 @@ import { digest } from "./replyStore.ts";
 
 /**
  * Logs what happens to one request. A chat sends several, one after each tool call, and
- * requests of other chats, titles and commit messages can run at the same time. Every message
- * therefore has the number of its request, which is not a number of the chat.
+ * requests of other chats, titles and commit messages can run at the same time.
+ * Every message therefore has the number of its request, which is not a number of the chat.
  *
  * People paste logs into public issues. Never log the text of a chat, thinking, names or
  * input of tools, or the token. Only the error message of a provider is logged as it is.
@@ -30,9 +30,9 @@ export class RequestLog {
   /**
    * Logs what goes to the gateway.
    *
-   * Both harnesses send an id for the chat, and `core` is VS Code itself, which includes the
-   * Agent Host. Titles, commit messages and Copilot's separate summaries have no id (seen with
-   * VS Code 1.151.1).
+   * Both harnesses send an id for the chat, and `core` is VS Code itself, which includes
+   * the Agent Host. Titles, commit messages and Copilot's separate summaries have no id
+   * (seen with VS Code 1.151.1).
    */
   request(request: StreamRequest, conversation: string | undefined, initiator = "unknown"): void {
     this.debug(() => {
@@ -55,8 +55,8 @@ export class RequestLog {
   }
 
   /**
-   * Counts replies that got no state although some were found on disk, because their numbers
-   * differ, see `matchStates`. `history` logs them.
+   * Counts replies that got no state although some were found on disk, because their
+   * numbers differ, see `matchStates`. `history` logs them.
    */
   addUnmatched(count: number): void {
     this.unmatched += count;
@@ -65,9 +65,9 @@ export class RequestLog {
   /**
    * Logs whether the model gets back the thinking of its earlier replies.
    *
-   * First come the numbers of replies whose state VS Code has returned, was found on disk, or
-   * is missing. Then follows what is sent for each reply: the same fingerprint that `reply`
-   * has logged for it, `none` if the reply had no hidden data, or `missing`.
+   * First come the numbers of replies whose state VS Code has returned, was found on
+   * disk, or is missing. Then follows what is sent for each reply: the same fingerprint
+   * that `reply` has logged for it, `none` if the reply had no hidden data, or `missing`.
    */
   history(
     messages: readonly LanguageModelChatRequestMessage[],
@@ -99,8 +99,8 @@ export class RequestLog {
   }
 
   /**
-   * Logs when the model begins to answer. If a chat hangs and this is missing, the reply never
-   * began.
+   * Logs when the model begins to answer. If a chat hangs and this is missing, the reply
+   * never began.
    */
   event({ type }: StreamEvent): void {
     // OMP's own `start` is ignored too. It doesn't mean that the provider has answered.
@@ -113,8 +113,9 @@ export class RequestLog {
   /**
    * Logs a complete reply. Its fingerprint should be in every later request of the chat.
    *
-   * The account is OMP's number for it, if the gateway says which one it was. OMP doesn't send
-   * Claude's thinking on to another account, so this explains why a model may not get it.
+   * The account is OMP's number for it, if the gateway says which one it was. OMP doesn't
+   * send Claude's thinking on to another account, so this explains why a model may not
+   * get it.
    */
   reply(message: AssistantMessage): void {
     this.debug(() => {

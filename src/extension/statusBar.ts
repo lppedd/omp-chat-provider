@@ -19,8 +19,9 @@ const NAME = "OMP Chat Provider";
 const ICON = "$(omp-chat-provider)";
 
 /**
- * The "OMP Chat Provider" item in the status bar. Pointing at it shows what the user should
- * know at the moment, then the quotas of all accounts. A click opens the extension's menu.
+ * The "OMP Chat Provider" item in the status bar. Pointing at it shows what the user
+ * should know at the moment, then the quotas of all accounts. A click opens the
+ * extension's menu.
  */
 export class StatusBar {
   private readonly item: StatusBarItem;
@@ -54,8 +55,8 @@ export class StatusBar {
   }
 
   /**
-   * Updates the icon and the tooltip. VS Code doesn't say when it opens the tooltip, so it is
-   * always kept ready.
+   * Updates the icon and the tooltip. VS Code doesn't say when it opens the tooltip, so
+   * it is always kept ready.
    */
   private render(): void {
     const notices = sortNotices(this.sources.flatMap((source) => source.notices));

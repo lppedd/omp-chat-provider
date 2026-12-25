@@ -32,8 +32,8 @@ export function sortNotices(notices: readonly Notice[]): Notice[] {
  * Writes notices as an HTML table for a tooltip, one below the other. It is separate from
  * the table of quotas, whose columns would otherwise be pulled apart by long texts.
  *
- * The icons are written as HTML. VS Code could also replace texts such as `$(error)`, but it
- * would do so in the texts of a provider as well.
+ * The icons are written as HTML. VS Code could also replace texts such as `$(error)`, but
+ * it would do so in the texts of a provider as well.
  */
 export function noticeTable(notices: readonly Notice[]): string {
   const rows = notices.flatMap(({ severity, title, detail }) => {

@@ -10,8 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 /**
- * How to start VS Code: its executable, the folder to open, and what to put into the new
- * profile.
+ * How to start VS Code: its executable, the folder to open, and what to put into the new profile.
  */
 export interface WindowOptions {
   readonly binary: string;

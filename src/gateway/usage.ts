@@ -113,11 +113,12 @@ function sharedGroup(row: unknown): string | undefined {
  * Reads the saved resets of an account. Returns `undefined` if there are none, which is
  * also the case for most providers.
  *
- * OMP sends `{ availableCount, redeemableCount, credits }`. `availableCount` includes resets
- * that can't be used at the moment. `redeemableCount` leaves them out, but not every provider
- * sends it, and then OMP treats all of them as usable. `credits` describes the resets one by
- * one. Those already used, or with nothing left, may still be listed. OMP reads the fields
- * the same way (`summarizeUsageResetCredits`), so that both show the same numbers.
+ * OMP sends `{ availableCount, redeemableCount, credits }`. `availableCount` includes
+ * resets that can't be used at the moment. `redeemableCount` leaves them out, but not
+ * every provider sends it, and then OMP treats all of them as usable. `credits` describes
+ * the resets one by one. Those already used, or with nothing left, may still be listed.
+ * OMP reads the fields the same way (`summarizeUsageResetCredits`), so that both show the
+ * same numbers.
  */
 function parseSavedResets(value: unknown): SavedResets | undefined {
   const count = isRecord(value) ? wholeNumber(value["availableCount"]) : undefined;

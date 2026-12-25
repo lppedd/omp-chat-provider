@@ -1,6 +1,5 @@
 /**
- * The ids of the extension's commands. `package.json` lists the same ones, with their
- * titles.
+ * The ids of the extension's commands. `package.json` lists the same ones, with their titles.
  */
 export const enum CommandId {
   Manage = "ompChatProvider.manage",

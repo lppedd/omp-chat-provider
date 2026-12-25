@@ -25,8 +25,8 @@ import { MIN_GATEWAY_VERSION } from "./protocol.ts";
 import { parseUsage } from "./usage.ts";
 
 /**
- * How long the gateway may take to say its version and list its models: 15 seconds. It
- * has both at hand, so a gateway that takes longer hangs.
+ * How long the gateway may take to say its version and list its models: 15 seconds.
+ * It has both at hand, so a gateway that takes longer hangs.
  */
 const DISCOVERY_TIMEOUT_MS = 15_000;
 
@@ -50,14 +50,13 @@ export interface Discovery {
   readonly models: GatewayModel[];
 
   /**
-   * How many models were left out because they aren't for chat, such as image or speech
-   * models.
+   * How many models were left out because they aren't for chat, such as image or speech models.
    */
   readonly otherKinds: number;
 
   /**
-   * The models that were left out because a required field was missing or had the wrong type,
-   * with the names of these fields. This is for the log.
+   * The models that were left out because a required field was missing or had the wrong
+   * type, with the names of these fields. This is for the log.
    */
   readonly malformed: readonly string[];
 }
@@ -73,8 +72,9 @@ export interface Discovery {
  * - `POST /v1/pi/stream` sends a conversation to a model and streams the reply.
  * - `GET /v1/usage` returns the quotas of all accounts.
  *
- * The gateway also has routes that imitate OpenAI and Anthropic. The `pi` routes are OMP's
- * own format. Only they carry every detail of the models and return reasoning without loss.
+ * The gateway also has routes that imitate OpenAI and Anthropic. The `pi` routes are
+ * OMP's own format. Only they carry every detail of the models and return reasoning
+ * without loss.
  *
  * A client is cheap and holds no connection. Create one per operation, so that it always
  * uses the current address and token.
@@ -225,8 +225,8 @@ export class GatewayClient {
    *
    * A 401 can mean two things. The gateway's own check answers
    * `{ "error": "unauthorized" }`, so our token is wrong or missing. A provider's failure
-   * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is the
-   * problem and a new gateway token wouldn't help.
+   * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is
+   * the problem and a new gateway token wouldn't help.
    */
   private async responseError(response: IncomingMessage, status: number, path: string): Promise<GatewayError> {
     const answer = await text(response).catch(() => "");
@@ -361,8 +361,8 @@ function parseModel(row: unknown): GatewayModel | string {
 }
 
 /**
- * Reads the prices of a model. Without prices for input and output the cost counts as
- * unknown. The cache prices are optional.
+ * Reads the prices of a model. Without prices for input and output the cost counts as unknown.
+ * The cache prices are optional.
  */
 function parseCost(value: unknown): ModelCost | undefined {
   if (!isRecord(value)) {

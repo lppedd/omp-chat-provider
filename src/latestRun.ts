@@ -18,8 +18,8 @@ export class LatestRun {
    * Starts the task, or joins the run in progress. If that is abandoned and another one
    * starts, this waits for the new one.
    *
-   * Once the signal of a task is aborted, nobody wants its result any more, so it must not
-   * change anything.
+   * Once the signal of a task is aborted, nobody wants its result any more, so it must
+   * not change anything.
    */
   async run(task: (signal: AbortSignal) => Promise<void>): Promise<void> {
     this.running ??= this.start(task, this.current.signal);

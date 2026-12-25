@@ -15,8 +15,7 @@ import { GatewayConnectionLostError, GatewayProtocolError, modelRequestError } f
  */
 export async function* readSse(body: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
-  // Events can be megabytes long, so chunks are collected and only joined once a line
-  // completes.
+  // Events can be megabytes long, so chunks are collected and only joined once a line completes.
   let pending: string[] = [];
   let data: string[] = [];
 

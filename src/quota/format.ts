@@ -63,8 +63,8 @@ export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()
 }
 
 /**
- * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and "next
- * expires Jan 3, 20:45". The last one is missing if no expiry is known, or if it is over.
+ * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and
+ * "next expires Jan 3, 20:45". The last one is missing if no expiry is known, or if it is over.
  */
 function savedResetsText(
   { count, usable, expiries }: SavedResets,

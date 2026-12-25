@@ -16,8 +16,7 @@ const PREFIX = "omp/";
 const UTILITY_MODEL_SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
 
 /**
- * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and
- * summaries.
+ * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and summaries.
  */
 export class UtilityModels {
   private readonly changed = new EventEmitter<void>();
@@ -69,8 +68,8 @@ export class UtilityModels {
 }
 
 /**
- * The id of the model that a setting names, or `undefined` if it isn't one of ours. The value
- * can be anything, because VS Code doesn't check what is in `settings.json`.
+ * The id of the model that a setting names, or `undefined` if it isn't one of ours.
+ * The value can be anything, because VS Code doesn't check what is in `settings.json`.
  */
 function toModelId(value: unknown): string | undefined {
   return typeof value === "string" && value.startsWith(PREFIX) ? value.slice(PREFIX.length) : undefined;

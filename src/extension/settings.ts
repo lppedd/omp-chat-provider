@@ -22,8 +22,8 @@ export type Setting<Value> =
       readonly status: "error";
 
       /**
-       * What was entered, as text. Show it only in the box where the user corrects it, because
-       * it may contain a password.
+       * What was entered, as text. Show it only in the box where the user corrects it,
+       * because it may contain a password.
        */
       readonly entered: string;
 
@@ -36,8 +36,8 @@ export type Setting<Value> =
 /**
  * This extension's own settings, as listed in `package.json`.
  *
- * VS Code doesn't check what is in `settings.json`. Every setting is therefore checked here,
- * and TypeScript lets nobody use the value without asking for the outcome.
+ * VS Code doesn't check what is in `settings.json`. Every setting is therefore checked
+ * here, and TypeScript lets nobody use the value without asking for the outcome.
  */
 export class ExtensionSettings {
   private readonly gatewayUrlChanged = new EventEmitter<void>();
@@ -53,9 +53,9 @@ export class ExtensionSettings {
   }
 
   /**
-   * The gateway's address. Without an entry in the settings, it is the default. If the entry
-   * is empty or wrong, the default is not used, because the user would not notice that it is
-   * another gateway.
+   * The gateway's address. Without an entry in the settings, it is the default. If the
+   * entry is empty or wrong, the default is not used, because the user would not notice
+   * that it is another gateway.
    */
   getGatewayUrl(): Setting<string> {
     const entry = workspace.getConfiguration(SECTION).get<unknown>("gatewayUrl", DEFAULT_URL);
@@ -95,8 +95,8 @@ export class ExtensionSettings {
 }
 
 /**
- * Brings an address into the form the client expects. A trailing `/v1` is removed, because
- * OpenAI-compatible programs want it in the address and people copy it from there.
+ * Brings an address into the form the client expects. A trailing `/v1` is removed,
+ * because OpenAI-compatible programs want it in the address and people copy it from there.
  */
 export function normalizeUrl(value: string): string {
   return value.trim().replace(/\/+$/, "").replace(/\/v1$/, "");

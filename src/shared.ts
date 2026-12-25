@@ -81,8 +81,8 @@ type WithUndefined<Shape> = [keyof Shape] extends [never]
  *
  * The compiler checks the fields against the type that is expected where this is called.
  * If it can't tell which type that is, it reports an error, and the type has to be named:
- * `withoutUndefined<Type>({ … })`. Pass the object directly and not through a variable, or
- * misspelled fields are not noticed.
+ * `withoutUndefined<Type>({ … })`. Pass the object directly and not through a variable,
+ * or misspelled fields are not noticed.
  */
 export function withoutUndefined<Shape extends object>(value: WithUndefined<NoInfer<Shape>>): Shape {
   return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as Shape;

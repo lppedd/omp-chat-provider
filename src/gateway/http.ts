@@ -5,9 +5,9 @@ import { addAbortSignal } from "node:stream";
 import { withoutUndefined } from "../shared.ts";
 
 /**
- * How long the gateway may be silent before the connection counts as dead: 5 minutes. While a
- * model thinks, OMP sends a comment every 15 seconds, so only a dead connection is silent
- * for that long.
+ * How long the gateway may be silent before the connection counts as dead: 5 minutes.
+ * While a model thinks, OMP sends a comment every 15 seconds, so only a dead connection
+ * is silent for that long.
  */
 const SILENCE_TIMEOUT_MS = 300_000;
 
@@ -34,12 +34,13 @@ export interface HttpRequest {
  *
  * This doesn't use `fetch`, because VS Code replaces it for extensions. With the setting
  * `http.systemCertificates`, which is on by default, that version loads the system's
- * certificates before every request, even if the address starts with `http://`. If loading
- * them never ends, neither does the request, and it doesn't react to its signal either.
+ * certificates before every request, even if the address starts with `http://`.
+ * If loading them never ends, neither does the request, and it doesn't react to its
+ * signal either.
  *
- * VS Code also extends Node's modules, so proxies and the system's certificates still
- * work. But there it loads the certificates only for `https://`. The signal is watched
- * here and not by Node, which wouldn't report an abort before there is a connection.
+ * VS Code also extends Node's modules, so proxies and the system's certificates still work.
+ * But there it loads the certificates only for `https://`. The signal is watched here and
+ * not by Node, which wouldn't report an abort before there is a connection.
  *
  * Redirects are not followed. They could carry the token to another host.
  */

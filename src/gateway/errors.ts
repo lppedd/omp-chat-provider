@@ -37,8 +37,8 @@ interface GatewayErrorOptions {
 }
 
 /**
- * Something went wrong between this extension and the model. The texts are written for the
- * user: `title` says what is wrong, `detail` says more, and `message` has both.
+ * Something went wrong between this extension and the model. The texts are written for
+ * the user: `title` says what is wrong, `detail` says more, and `message` has both.
  */
 export class GatewayError extends Error {
   readonly detail: string | undefined;
@@ -104,12 +104,12 @@ export class QuotaAccessError extends GatewayError {
 }
 
 /**
- * Turns an error message of OMP into an error for the user. The message is mostly the
- * provider's. If it says how long to wait, that becomes a sentence with the time.
+ * Turns an error message of OMP into an error for the user. The message is mostly the provider's.
+ * If it says how long to wait, that becomes a sentence with the time.
  *
- * OMP looks for the wait in the headers of every failed answer. Some of them only say when a
- * limit starts anew, which doesn't fix an invalid request or a crashed server. It is
- * therefore only shown if the provider has a limit or too much to do.
+ * OMP looks for the wait in the headers of every failed answer. Some of them only say
+ * when a limit starts anew, which doesn't fix an invalid request or a crashed server.
+ * It is therefore only shown if the provider has a limit or too much to do.
  */
 export function modelRequestError(message: string | undefined, status: number | undefined): GatewayError {
   const milliseconds = Number(RETRY_AFTER.exec(message ?? "")?.[1]);
@@ -165,8 +165,8 @@ export class GatewayProtocolError extends GatewayError {
 }
 
 /**
- * Whether a failed request means that the connection to the gateway may be broken, and not
- * only this request.
+ * Whether a failed request means that the connection to the gateway may be broken, and
+ * not only this request.
  */
 export function isConnectionError(error: unknown): boolean {
   return (
@@ -179,10 +179,10 @@ export function isConnectionError(error: unknown): boolean {
 /**
  * Says why a request failed.
  *
- * The error of an abort only says that there was one, and its cause tells the reason, such
- * as a timeout. Two of Node's errors need help: if the server closes the connection in the
- * middle of an answer, the message is only "aborted". And if a name such as `localhost`
- * stands for several addresses and none answers, there is only a code.
+ * The error of an abort only says that there was one, and its cause tells the reason,
+ * such as a timeout. Two of Node's errors need help: if the server closes the connection
+ * in the middle of an answer, the message is only "aborted". And if a name such as
+ * `localhost` stands for several addresses and none answers, there is only a code.
  */
 export function networkReason(error: unknown): string {
   const reason = error instanceof Error && error.cause !== undefined ? error.cause : error;

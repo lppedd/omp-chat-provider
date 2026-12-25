@@ -311,8 +311,8 @@ describe("the chat provider", () => {
       }
 
       // It is listed, but reading its age fails as for a folder that was just deleted.
-      // On Windows, a junction needs no special rights, unlike a symbolic link. Other systems
-      // ignore the type.
+      // On Windows, a junction needs no special rights, unlike a symbolic link.
+      // Other systems ignore the type.
       await symlink(join(storage, "gone"), join(root, "b"), "junction");
       await client.store.prune();
       expect(await readdir(root)).toEqual(["b"]);
@@ -320,8 +320,8 @@ describe("the chat provider", () => {
     });
 
     /**
-     * Text with extra fields, which the Copilot harness has no place for. OpenAI's name the
-     * message and say whether it is the final answer, Gemini's are part of its reasoning.
+     * Text with extra fields, which the Copilot harness has no place for. OpenAI's name
+     * the message and say whether it is the final answer, Gemini's are part of its reasoning.
      */
     const signedTexts: Record<string, Array<Record<string, unknown>>> = {
       "OpenAI": [

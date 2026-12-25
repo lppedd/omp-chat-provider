@@ -203,8 +203,8 @@ describe("the commands", () => {
   });
 
   /**
-   * Runs a command with these answers, and returns the steps it showed. At the end, nothing
-   * may be left on screen.
+   * Runs a command with these answers, and returns the steps it showed. At the end,
+   * nothing may be left on screen.
    */
   const run = async (command: CommandId, ...answers: Answer[]) => {
     const user = scriptedUser();

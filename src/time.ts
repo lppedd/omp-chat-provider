@@ -9,14 +9,14 @@ const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 const clock = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /**
- * Writes the time zone as an offset, such as "GMT+1". It adds the date, so only that part of
- * the result is used.
+ * Writes the time zone as an offset, such as "GMT+1". It adds the date, so only that part
+ * of the result is used.
  */
 const zoneName = new Intl.DateTimeFormat("en", { timeZoneName: "shortOffset" });
 
 /**
- * A point in time, such as "Dec 25, 20:45". The date is always there, even for today, because
- * the text can stay on screen until the next day.
+ * A point in time, such as "Dec 25, 20:45". The date is always there, even for today,
+ * because the text can stay on screen until the next day.
  *
  * The time zone is only added if it differs from the current one, such as "Mar 30, 09:00
  * GMT+2" in winter. Whoever shows a time therefore also has to show `timeZone()` once.

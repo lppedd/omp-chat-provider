@@ -13,9 +13,9 @@ import { ExtensionSettings, normalizeUrl } from "./settings.ts";
 const TOKEN_KEY = "omp.gatewayToken";
 
 /**
- * The gateway's address and token, as the user has stored them. The address comes from the
- * settings. The token is a password, so it is kept in VS Code's SecretStorage and never in a
- * settings file.
+ * The gateway's address and token, as the user has stored them. The address comes from
+ * the settings. The token is a password, so it is kept in VS Code's SecretStorage and
+ * never in a settings file.
  *
  * The token is stored together with the address it was entered for. After a change of the
  * address, the old token is therefore not sent to the new one.
@@ -79,9 +79,9 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
    * Saves the address and the token for it. An empty token removes the stored one, for
    * gateways that run without one.
    *
-   * What is already stored isn't written again, because everyone would connect anew for
-   * nothing. If something changes, `onDidChange` fires only once both are saved. Between the
-   * two, there is no token for the new address, so an attempt to connect would fail.
+   * What is already stored isn't written again, because everyone would connect anew for nothing.
+   * If something changes, `onDidChange` fires only once both are saved. Between the two,
+   * there is no token for the new address, so an attempt to connect would fail.
    */
   async save(url: string, token: string): Promise<void> {
     this.saving = true;

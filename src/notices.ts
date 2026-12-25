@@ -21,11 +21,11 @@ export interface Notice {
 }
 
 /**
- * A component that has something to tell the user. The status bar item shows the notices of
- * all sources that `activate` registers as `INoticeSource`.
+ * A component that has something to tell the user. The status bar item shows the notices
+ * of all sources that `activate` registers as `INoticeSource`.
  *
- * A source only reports what it knows first-hand. If its problem is just the consequence of
- * one that another source reports, it stays silent.
+ * A source only reports what it knows first-hand. If its problem is just the consequence
+ * of one that another source reports, it stays silent.
  */
 export interface NoticeSource {
   /**

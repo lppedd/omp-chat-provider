@@ -1,6 +1,6 @@
 /**
- * Host features VS Code has at runtime but not in the published typings. They work without
- * enabling API proposals, which a normally installed extension cannot do.
+ * Host features VS Code has at runtime but not in the published typings. They work
+ * without enabling API proposals, which a normally installed extension cannot do.
  */
 import type {
   LanguageModelChatInformation,
@@ -30,21 +30,20 @@ type ThinkingPartConstructor = new (value: string, id?: string, metadata?: Recor
 
 /**
  * VS Code's class for thinking. It is not in the published typings, so it is looked up by
- * its name. `undefined` if this version of VS Code doesn't have it. Models then still work,
- * but their thinking isn't shown.
+ * its name. `undefined` if this version of VS Code doesn't have it. Models then still
+ * work, but their thinking isn't shown.
  */
 const LanguageModelThinkingPart = (vscode as unknown as Record<string, unknown>)["LanguageModelThinkingPart"] as
   ThinkingPartConstructor | undefined;
 
 /**
- * Whether this version of VS Code has thinking parts. Without them, thinking isn't shown, and
- * the Copilot harness loses it.
+ * Whether this version of VS Code has thinking parts. Without them, thinking isn't shown,
+ * and the Copilot harness loses it.
  */
 export const hasThinkingParts = LanguageModelThinkingPart !== undefined;
 
 /**
- * Creates a thinking part, or returns `undefined` if this version of VS Code doesn't have
- * them.
+ * Creates a thinking part, or returns `undefined` if this version of VS Code doesn't have them.
  */
 export function thinkingPart(value: string, id: string, metadata?: Record<string, unknown>): ThinkingPart | undefined {
   return LanguageModelThinkingPart === undefined ? undefined : new LanguageModelThinkingPart(value, id, metadata);
@@ -65,9 +64,9 @@ interface RateLimitErrors {
 }
 
 /**
- * Creates VS Code's own error for a rate limit, which can say how long to wait. Returns
- * `undefined` if this version of VS Code can't. That may also happen in a later version,
- * because the function isn't an official API yet.
+ * Creates VS Code's own error for a rate limit, which can say how long to wait.
+ * Returns `undefined` if this version of VS Code can't. That may also happen in a later
+ * version, because the function isn't an official API yet.
  */
 export function rateLimitError(message: string, retryAfterMs: number | undefined): Error | undefined {
   const errors = vscode.LanguageModelError as RateLimitErrors;
@@ -75,9 +74,9 @@ export function rateLimitError(message: string, retryAfterMs: number | undefined
 }
 
 /**
- * Whether VS Code marked a tool's result as failed. The published typings don't know the
- * field. In VS Code 1.151.1 it exists, but neither harness sets it, so failed tools still
- * count as successful there.
+ * Whether VS Code marked a tool's result as failed. The published typings don't know the field.
+ * In VS Code 1.151.1 it exists, but neither harness sets it, so failed tools still count
+ * as successful there.
  */
 export function isFailedResult(part: LanguageModelToolResultPart): boolean {
   return "isError" in part && part.isError === true;
@@ -104,8 +103,8 @@ export interface HostRequestOptions {
 }
 
 /**
- * A choice that the model picker offers for a model, such as the thinking effort. What the
- * user picks arrives in `modelConfiguration`, under the name of the property.
+ * A choice that the model picker offers for a model, such as the thinking effort.
+ * What the user picks arrives in `modelConfiguration`, under the name of the property.
  */
 interface ConfigurationProperty {
   readonly type: "string" | "number";

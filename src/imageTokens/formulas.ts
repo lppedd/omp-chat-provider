@@ -16,8 +16,8 @@ export interface ImageSize {
 }
 
 /**
- * The formula for a model's images, with the numbers that differ between models. The
- * fields have the same names and meaning as in OMP.
+ * The formula for a model's images, with the numbers that differ between models.
+ * The fields have the same names and meaning as in OMP.
  *
  * - `fixed`: every image costs the same. Gemini works like this.
  * - `openai-patch`: the image is cut into squares of 32 pixels, and each costs
@@ -120,9 +120,9 @@ function openAiPatches(size: ImageSize, maxEdge: number, patchBudget = Infinity)
  * `anthropicResize` in OMP, which follows
  * https://platform.claude.com/docs/en/build-with-claude/vision-coordinates
  *
- * Anthropic uses the largest size that keeps the proportions and fits both limits. There
- * is no direct formula for it, so the long side is found by halving the range of possible
- * values until one is left.
+ * Anthropic uses the largest size that keeps the proportions and fits both limits.
+ * There is no direct formula for it, so the long side is found by halving the range of
+ * possible values until one is left.
  */
 function anthropicPatches({ width, height }: ImageSize, maxEdge: number, maxTokens: number): number {
   const long = Math.max(width, height);

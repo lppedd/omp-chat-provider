@@ -2,14 +2,14 @@
  * Carries OMP's reasoning state through VS Code's chat history and back.
  *
  * Claude's thinking signatures, encrypted reasoning and similar data must return to the
- * provider unchanged, but VS Code keeps only text and tool calls. The state therefore travels
- * in two carriers, an idea from the extension Universal Chat Provider:
+ * provider unchanged, but VS Code keeps only text and tool calls. The state therefore
+ * travels in two carriers, an idea from the extension Universal Chat Provider:
  *
  * - The Local harness keeps one `stateful_marker` data part per reply, but reorders
  *   thinking and text. The marker holds the layout of the whole reply.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
- *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking
- *   part. It loses those too when it reopens a session, which `replyStore.ts` makes up for.
+ *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
+ *   It loses those too when it reopens a session, which `replyStore.ts` makes up for.
  */
 import type { AssistantMessage, WireBlock } from "../gateway/protocol.ts";
 import { Buffer } from "node:buffer";
@@ -34,8 +34,7 @@ export const STATEFUL_MARKER = "stateful_marker";
 const MARKER_PREFIX = "omp-chat-provider";
 
 /**
- * Marks our own data, and the version of its format. Anything else in the same place is
- * ignored.
+ * Marks our own data, and the version of its format. Anything else in the same place is ignored.
  */
 const PAYLOAD_PREFIX = "omp1.";
 
@@ -69,8 +68,7 @@ const TURN_FIELDS = [
 export type ReplayTurn = Pick<AssistantMessage, "api" | "provider" | "model"> & Record<string, unknown>;
 
 /**
- * One block of a reply, without the text or tool input that VS Code's history already
- * contains.
+ * One block of a reply, without the text or tool input that VS Code's history already contains.
  */
 export interface ReplayEntry {
   /**
@@ -103,8 +101,7 @@ export interface ReplayState {
   readonly chat?: string;
 
   /**
-   * Where the reply came from. OMP only passes the reasoning on if this fits the next
-   * request.
+   * Where the reply came from. OMP only passes the reasoning on if this fits the next request.
    */
   readonly turn: ReplayTurn;
 

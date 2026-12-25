@@ -9,16 +9,15 @@ import { shortNumber, withoutUndefined } from "../shared.ts";
 export const NO_THINKING = "none";
 
 /**
- * The context window, in tokens, of models for which OMP doesn't know it. This is a cautious
- * guess: if it is too small, VS Code only shortens the chat too early, but if it is too
- * large, requests fail.
+ * The context window, in tokens, of models for which OMP doesn't know it. This is a
+ * cautious guess: if it is too small, VS Code only shortens the chat too early, but if it
+ * is too large, requests fail.
  */
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 
 /**
  * The output limit, in tokens, of models for which OMP doesn't know it. It only decides
- * how much of the context window is kept free for the reply, and is not sent to the
- * model.
+ * how much of the context window is kept free for the reply, and is not sent to the model.
  */
 const DEFAULT_OUTPUT_TOKENS = 16_000;
 
@@ -51,8 +50,8 @@ export interface OmpModel extends HostModelInformation {
   readonly provider: string;
 
   /**
-   * The thinking efforts to choose from, including `NO_THINKING` if the model can do
-   * without. Empty if there is no choice. A utility copy has only its own.
+   * The thinking efforts to choose from, including `NO_THINKING` if the model can do without.
+   * Empty if there is no choice. A utility copy has only its own.
    */
   readonly efforts: readonly string[];
 
@@ -94,13 +93,14 @@ function nameKey(model: GatewayModel): string {
  * Describes one model to VS Code.
  *
  * VS Code wants separate limits for input and output, while OMP gives one context window
- * that both share. The space for the reply is therefore subtracted from the window. A choice
- * of context size or thinking effort is only added if the model leaves something to choose.
+ * that both share. The space for the reply is therefore subtracted from the window.
+ * A choice of context size or thinking effort is only added if the model leaves something
+ * to choose.
  *
- * The names of the two choices are not ours. VS Code and Copilot Chat know `contextSize` and
- * `reasoningEffort` from their own models. In the Local harness, Copilot Chat itself keeps
- * the conversation within `contextSize`, which counts only the input, so nothing here reads
- * it. `reasoningEffort` arrives with each request, see `buildRequest`.
+ * The names of the two choices are not ours. VS Code and Copilot Chat know `contextSize`
+ * and `reasoningEffort` from their own models. In the Local harness, Copilot Chat itself
+ * keeps the conversation within `contextSize`, which counts only the input, so nothing
+ * here reads it. `reasoningEffort` arrives with each request, see `buildRequest`.
  */
 function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
   const gatewayId = `${model.provider}/${model.id}`;
@@ -186,10 +186,10 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
 /**
  * Adds hidden copies of the models that VS Code uses for small jobs such as commit messages.
  *
- * VS Code stores a utility model as a plain id, with no place for a thinking effort. The
- * effort therefore becomes part of the id, as in
- * `anthropic/claude-haiku-5-5:utility-low`. A model with that id has to exist, so the
- * ones that the settings name are published here. They don't appear in the model picker.
+ * VS Code stores a utility model as a plain id, with no place for a thinking effort.
+ * The effort therefore becomes part of the id, as in `anthropic/claude-haiku-5-5:utility-low`.
+ * A model with that id has to exist, so the ones that the settings name are published here.
+ * They don't appear in the model picker.
  */
 export function withUtilityAliases(models: readonly OmpModel[], configuredIds: ReadonlySet<string>): OmpModel[] {
   return models.flatMap((model) => [

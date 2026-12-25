@@ -29,20 +29,19 @@ const FIRST_RETRY_MS = 10_000;
 const MAX_RETRY_MS = 5 * 60_000;
 
 /**
- * `connecting` lasts until the first attempt to reach the current gateway has ended. Later
- * attempts change nothing until they succeed or fail.
+ * `connecting` lasts until the first attempt to reach the current gateway has ended.
+ * Later attempts change nothing until they succeed or fail.
  */
 export type ConnectionState = "connecting" | "connected" | "failed";
 
 /**
- * Keeps in touch with the gateway: connects, notices when that stops working, and tries
- * again.
+ * Keeps in touch with the gateway: connects, notices when that stops working, and tries again.
  *
- * Connecting means reading the models, because only that request shows whether the gateway
- * accepts the token. The answer is kept in `discovery`, and `ModelRegistry` makes VS Code's
- * models of it. VS Code asks for them often and at any time, so an answer is good for 15
- * seconds. If the gateway can't be reached, the last answer stays, and it is tried again
- * after 10 seconds, then at growing intervals of up to 5 minutes.
+ * Connecting means reading the models, because only that request shows whether the
+ * gateway accepts the token. The answer is kept in `discovery`, and `ModelRegistry` makes
+ * VS Code's models of it. VS Code asks for them often and at any time, so an answer is
+ * good for 15 seconds. If the gateway can't be reached, the last answer stays, and it is
+ * tried again after 10 seconds, then at growing intervals of up to 5 minutes.
  */
 export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
@@ -112,8 +111,8 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Tells the user why there is no connection, or what is unusual about it. While the first
-   * attempt is still running, there is nothing to tell.
+   * Tells the user why there is no connection, or what is unusual about it. While the
+   * first attempt is still running, there is nothing to tell.
    */
   get notices(): readonly Notice[] {
     return this.lastError === undefined ? this.remarks : [connectionNotice(this.lastError)];
@@ -123,8 +122,8 @@ export class GatewayConnection implements NoticeSource {
    * Connects, unless the last attempt is less than 15 seconds old.
    *
    * It never throws. After a failure, `error` says what went wrong. `force` always asks
-   * the gateway. It replaces an attempt that is already running, because that one may use an
-   * old address or token.
+   * the gateway. It replaces an attempt that is already running, because that one may use
+   * an old address or token.
    */
   async refresh(force = false): Promise<void> {
     if (force) {
@@ -137,9 +136,9 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Tells that a request to the gateway failed. If the reason may be the connection, it is
-   * checked again. Everyone who sends requests should report errors here, or they would only
-   * be noticed the next time the models are read.
+   * Tells that a request to the gateway failed. If the reason may be the connection, it
+   * is checked again. Everyone who sends requests should report errors here, or they
+   * would only be noticed the next time the models are read.
    */
   async reportFailure(error: unknown): Promise<void> {
     if (isConnectionError(error)) {
@@ -148,9 +147,9 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Tells that the gateway has begun to answer a request. If the last attempt to connect had
-   * failed, the gateway is back, and it is connected now instead of at the next attempt, which
-   * can be minutes away.
+   * Tells that the gateway has begun to answer a request. If the last attempt to connect
+   * had failed, the gateway is back, and it is connected now instead of at the next
+   * attempt, which can be minutes away.
    */
   async reportSuccess(): Promise<void> {
     if (this.state === "failed") {
@@ -183,8 +182,7 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Connects once and records the outcome, unless `signal` was aborted in the
-   * meantime.
+   * Connects once and records the outcome, unless `signal` was aborted in the meantime.
    */
   private async discover(signal: AbortSignal): Promise<void> {
     clearTimeout(this.retry);
@@ -231,9 +229,9 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Tries again later. Only these attempts make the next wait longer. Others, such as those
-   * after a failed chat, can come many at a time and say nothing about how long the gateway
-   * has been away.
+   * Tries again later. Only these attempts make the next wait longer. Others, such as
+   * those after a failed chat, can come many at a time and say nothing about how long the
+   * gateway has been away.
    */
   private scheduleRetry(): void {
     if (this.disposed) {
@@ -249,8 +247,8 @@ export class GatewayConnection implements NoticeSource {
 }
 
 /**
- * Words a connection error for the tooltip of the status bar item, which opens the menu when
- * it is clicked.
+ * Words a connection error for the tooltip of the status bar item, which opens the menu
+ * when it is clicked.
  */
 function connectionNotice(error: unknown): Notice {
   if (!(error instanceof GatewayError)) {

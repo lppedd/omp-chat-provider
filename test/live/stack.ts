@@ -91,8 +91,7 @@ interface ScriptedApi {
 export const ANSWER = "All steps are done.";
 
 /**
- * What it answers to requests without a known tool, such as those for a title or a commit
- * message.
+ * What it answers to requests without a known tool, such as those for a title or a commit message.
  */
 export const UTILITY_ANSWER = "Scripted utility answer";
 
@@ -255,12 +254,12 @@ async function listen(server: Server): Promise<string> {
 }
 
 /**
- * Answers each user message with two thinking and tool rounds, then text. Requests
- * without a known tool get text.
+ * Answers each user message with two thinking and tool rounds, then text.
+ * Requests without a known tool get text.
  *
- * It sends no redacted thinking: OMP drops those blocks itself for any endpoint
- * other than the official one (`wrapLeakedThinkingStream`), so only the mock gateway
- * tests can cover them.
+ * It sends no redacted thinking: OMP drops those blocks itself for any endpoint other
+ * than the official one (`wrapLeakedThinkingStream`), so only the mock gateway tests can
+ * cover them.
  */
 async function startAnthropic(): Promise<ScriptedApi & { requests: AnthropicRequest[] }> {
   const requests: AnthropicRequest[] = [];
@@ -440,9 +439,9 @@ async function startOmpPass(): Promise<ScriptedApi & { requests: OpenAiRequest[]
 export const PARALLEL_INPUTS = ["Rome", "Oslo"].map((city) => ({ city: city, note: "Please be exact. ".repeat(5) }));
 
 /**
- * Answers over the Chat Completions API with two tool calls, whose input arrives in small
- * pieces. In this API nothing marks the end of a call, so OMP finishes both only at the
- * end of the reply.
+ * Answers over the Chat Completions API with two tool calls, whose input arrives in small pieces.
+ * In this API nothing marks the end of a call, so OMP finishes both only at the end of
+ * the reply.
  */
 function respondWithParallelCalls(response: ServerResponse): void {
   response.writeHead(200, { "content-type": "text/event-stream" });
@@ -583,8 +582,7 @@ function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: 
 }
 
 /**
- * Lists the scripted OpenAI model's messages that did not come back with their own id and
- * phase.
+ * Lists the scripted OpenAI model's messages that did not come back with their own id and phase.
  */
 export function phaseProblems(requests: readonly OpenAiRequest[]): string[] {
   const problems: string[] = [];

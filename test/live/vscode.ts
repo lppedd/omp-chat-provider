@@ -1,12 +1,12 @@
 /**
  * Multi-step tool chats in a real VS Code, in the Local and Copilot harnesses, plus the
  * quotas in the status bar and a commit message from the utility model. The packaged
- * extension talks to the real `omp` gateway; only the provider APIs behind it are
- * scripted. Nobody signs in to GitHub.
+ * extension talks to the real `omp` gateway; only the provider APIs behind it are scripted.
+ * Nobody signs in to GitHub.
  *
  * Needs OMP_BIN (the omp binary), VSCODE_BIN (VS Code's own executable, not the `code`
- * script) and a display, such as `xvfb-run`. `npm run test:vscode` packages the extension
- * first. Set SCREENSHOTS to a folder to keep pictures.
+ * script) and a display, such as `xvfb-run`. `npm run test:vscode` packages the extension first.
+ * Set SCREENSHOTS to a folder to keep pictures.
  */
 import type { Window } from "./window.ts";
 import assert from "node:assert/strict";
@@ -283,9 +283,10 @@ try {
   pass("commit message from the utility model");
 
   /**
-   * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the answer
-   * and checks that every request returned the reasoning unchanged, while `ask` only sends
-   * it. `compact` has the chat summarized, and returns that request and the one before it.
+   * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the
+   * answer and checks that every request returned the reasoning unchanged, while `ask`
+   * only sends it. `compact` has the chat summarized, and returns that request and the
+   * one before it.
    */
   async function openChat(name: string, type: string, options: object) {
     await run(`workbench.action.chat.openNewChatSessionInPlace.${type}`, "sidebar");
@@ -313,8 +314,7 @@ try {
         await ask(query);
         await until(`three requests in ${name} turn ${turns}`, () => requests().length === 3);
         assert(requests().every((body) => body.model === MODEL.split("/")[1]));
-        // Two user messages may share a turn when the harness adds context, so count the
-        // replies.
+        // Two user messages may share a turn when the harness adds context, so count the replies.
         const replies = requests()
           .at(-1)!
           .messages.filter((message) => message.role === "assistant");

@@ -31,14 +31,13 @@ export interface PickOptions<Item> extends StepOptions {
   readonly items: readonly Item[] | Promise<readonly Item[]>;
 
   /**
-   * The row that is highlighted at first, instead of the first one. It must be one of
-   * `items`.
+   * The row that is highlighted at first, instead of the first one. It must be one of `items`.
    */
   readonly active?: Item | undefined;
 
   /**
-   * Whether typing hides the rows that don't match, as usual. Turn it off for a list that is
-   * only there to be read. `active` has no effect then.
+   * Whether typing hides the rows that don't match, as usual. Turn it off for a list that
+   * is only there to be read. `active` has no effect then.
    */
   readonly canFilter?: boolean;
 }
@@ -61,8 +60,8 @@ export interface InputOptions extends StepOptions {
   readonly password?: boolean;
 
   /**
-   * Checks the text whenever it changes. A plain string is an error, and the text can't be
-   * entered until it is gone. A message can also be just a warning.
+   * Checks the text whenever it changes. A plain string is an error, and the text can't
+   * be entered until it is gone. A message can also be just a warning.
    */
   readonly validate?: (value: string) => string | InputBoxValidationMessage | undefined;
 }
@@ -74,11 +73,11 @@ export interface InputOptions extends StepOptions {
  * if the user closed it. What to do about `BACK` is up to the wizard, which knows the
  * earlier step.
  *
- * VS Code has a single place for all lists and input boxes. If a step is shown while the one
- * before is still open, only the content changes. If that one closes first, VS Code closes
- * the whole panel and fades in a new one, which looks slow. The wizard therefore shows the
- * next step right after an answer. If that step first has to load something, it takes a
- * promise.
+ * VS Code has a single place for all lists and input boxes. If a step is shown while the
+ * one before is still open, only the content changes. If that one closes first, VS Code
+ * closes the whole panel and fades in a new one, which looks slow. The wizard therefore
+ * shows the next step right after an answer. If that step first has to load something, it
+ * takes a promise.
  */
 export class Panel {
   /**
@@ -142,11 +141,11 @@ export class Panel {
   /**
    * Shows a list or an input box and waits for its answer.
    *
-   * `fill` puts the content into it, at once or when it is loaded. `read` returns the answer
-   * when the user presses Enter, or `undefined` if there is none yet.
+   * `fill` puts the content into it, at once or when it is loaded. `read` returns the
+   * answer when the user presses Enter, or `undefined` if there is none yet.
    *
-   * It is closed a moment after the answer, when the next step, if there is one, has already
-   * taken its place.
+   * It is closed a moment after the answer, when the next step, if there is one, has
+   * already taken its place.
    */
   private async show<Content, Answer>(
     input: QuickPick<QuickPickItem> | InputBox,
@@ -193,9 +192,9 @@ export class Panel {
  * Keeps the separators, with their headings, on screen while the user types.
  *
  * VS Code sorts the rows by how well they match the text, and leaves out the separators
- * because they would lose their place. `sortByLabel` turns that off. The property exists in
- * all supported versions but not in the published typings. If VS Code ever removes it, this
- * does nothing, and the headings disappear while there is text in the input box.
+ * because they would lose their place. `sortByLabel` turns that off. The property exists
+ * in all supported versions but not in the published typings. If VS Code ever removes it,
+ * this does nothing, and the headings disappear while there is text in the input box.
  */
 function keepSeparators(picker: object): void {
   Object.assign(picker, { sortByLabel: false });

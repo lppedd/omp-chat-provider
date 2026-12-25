@@ -54,9 +54,10 @@ const EMPTY_USAGE = {
 /**
  * Converts VS Code's chat history into OMP's messages.
  *
- * VS Code has three roles: system, user and assistant. System messages at the start become
- * the system prompt. Later ones become `developer` messages, so that they keep their place.
- * A user message can contain tool results, which OMP wants as messages of their own.
+ * VS Code has three roles: system, user and assistant. System messages at the start
+ * become the system prompt. Later ones become `developer` messages, so that they keep
+ * their place. A user message can contain tool results, which OMP wants as messages of
+ * their own.
  */
 export function convertMessages(
   messages: readonly LanguageModelChatRequestMessage[],
@@ -155,16 +156,16 @@ export function convertContent(parts: readonly unknown[]): Array<WireText | Wire
 }
 
 /**
- * Converts an attachment. Images that OMP accepts and text, such as SVG, are passed on. For
- * anything else, the model gets a note that something was left out.
+ * Converts an attachment. Images that OMP accepts and text, such as SVG, are passed on.
+ * For anything else, the model gets a note that something was left out.
  */
 function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
   if (HOST_MIME_TYPES.has(part.mimeType) || part.data.length === 0) {
     return [];
   }
 
-  // OMP refuses the whole request if it has an image of another format, such as BMP. And
-  // providers check the bytes, so an image whose declared type is wrong would be rejected.
+  // OMP refuses the whole request if it has an image of another format, such as BMP.
+  // And providers check the bytes, so an image whose declared type is wrong would be rejected.
   const image = imageType(part.data);
 
   if (image !== undefined) {
@@ -193,8 +194,8 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
  * Rebuilds a reply of the model, including its reasoning.
  *
  * If there is a marker, or a state from disk, it describes the whole reply. Without one,
- * the parts are used in the order they arrive in. See `replay.ts` for why there are two
- * ways. Returns `undefined` if nothing is left of the reply.
+ * the parts are used in the order they arrive in. See `replay.ts` for why there are two ways.
+ * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): WireMessage | undefined {
   const marker = parts.map(markerState).find((state) => state !== undefined) ?? restored;
