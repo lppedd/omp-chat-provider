@@ -501,6 +501,14 @@ describe("the chat provider", () => {
       ]);
     });
 
+    it.each(["application/json", "application/json; charset=utf-8", "Application/XML", "image/svg+xml;charset=utf-8"])(
+      "sends %s as text",
+      async (type) => {
+        const body = await ask([user(new LanguageModelDataPart(Buffer.from("content"), type))]);
+        expect(body.context.messages[0].content).toEqual([{ type: "text", text: "content" }]);
+      },
+    );
+
     it("applies the chosen thinking effort, and turns thinking off", async () => {
       expect((await ask([user("x")], { modelConfiguration: { reasoningEffort: "max" } })).options).toMatchObject({
         reasoning: "max",

@@ -177,7 +177,8 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
     ];
   }
 
-  const textual = /^text\/|[/+]json$|[/+]xml$/.test(part.mimeType);
+  // Parameters can follow the type, such as `application/json; charset=utf-8`.
+  const textual = /^text\/|[/+](?:json|xml)(?:;|$)/i.test(part.mimeType);
   return [
     {
       type: "text",
