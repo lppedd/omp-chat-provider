@@ -1,12 +1,12 @@
 import type { Disposable, StatusBarItem } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
 import { MarkdownString, StatusBarAlignment, window } from "vscode";
-import { CommandId } from "../extension/commandId.ts";
+import { CommandId } from "./commandId.ts";
 import { escapeHtml } from "../html.ts";
 import { errorMessage } from "../shared.ts";
-import { moment, NO_QUOTAS } from "./format.ts";
-import { Quotas } from "./quotas.ts";
-import { quotaTable } from "./quotaTable.ts";
+import { moment, NO_QUOTAS } from "../quota/format.ts";
+import { Quotas } from "../quota/quotas.ts";
+import { quotaTable } from "../quota/quotaTable.ts";
 
 /**
  * What the item is called, both in the status bar and in the menu that hides its items.
@@ -22,7 +22,7 @@ const ICON = "$(omp-chat-provider)";
  * The "OMP Chat Provider" item in the status bar. Pointing at it shows the quotas of all
  * accounts, and a click opens them as a list.
  */
-export class QuotaStatusBar {
+export class StatusBar {
   private readonly item: StatusBarItem;
   private readonly subscriptions: Disposable[];
 

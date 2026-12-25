@@ -10,7 +10,7 @@ import { ConnectionSettings, TOKEN_KEY } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { QuotaList } from "./quota/quotaList.ts";
-import { QuotaStatusBar } from "./quota/statusBar.ts";
+import { StatusBar } from "./extension/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "./tokens.ts";
 
 /**
@@ -33,7 +33,7 @@ export function activate(context: ExtensionContext): void {
     .register(GatewaySetup)
     .register(Quotas)
     .register(QuotaList)
-    .register(QuotaStatusBar)
+    .register(StatusBar)
     .register(OmpChatProvider)
     .register(Commands);
 
@@ -48,7 +48,7 @@ export function activate(context: ExtensionContext): void {
 
   container.resolve(Commands).register();
   // Nothing else needs the item, and it shows itself when it is created.
-  container.resolve(QuotaStatusBar);
+  container.resolve(StatusBar);
   context.subscriptions.push(
     { dispose: () => void container.dispose() },
     lm.registerLanguageModelChatProvider("omp", provider),

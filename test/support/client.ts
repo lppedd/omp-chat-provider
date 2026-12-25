@@ -9,7 +9,7 @@ import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { QuotaList } from "../../src/quota/quotaList.ts";
-import { QuotaStatusBar } from "../../src/quota/statusBar.ts";
+import { StatusBar } from "../../src/extension/statusBar.ts";
 import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
 
 /**
@@ -36,14 +36,14 @@ export function createClient(url: string, token: string | undefined, storage = "
     .register(UtilityModels)
     .register(Quotas)
     .register(QuotaList)
-    .register(QuotaStatusBar)
+    .register(StatusBar)
     .register(OmpChatProvider);
   const registry = container.resolve(ModelRegistry);
   const store = container.resolve(ReplyStore);
   const provider = container.resolve(OmpChatProvider);
   const quotas = container.resolve(Quotas);
   const quotaList = container.resolve(QuotaList);
-  const statusBar = container.resolve(QuotaStatusBar);
+  const statusBar = container.resolve(StatusBar);
   const never = {
     isCancellationRequested: false,
     onCancellationRequested: () => ({ dispose() {} }),
