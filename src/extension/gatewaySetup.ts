@@ -6,7 +6,6 @@ import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../injectionTokens.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewayConnection } from "./gatewayConnection.ts";
-import { ExtensionSettings } from "./settings.ts";
 import { StoredGatewayEndpoint } from "./storedGatewayEndpoint.ts";
 
 /**
@@ -20,7 +19,6 @@ const WELCOMED_KEY = "omp.welcomed";
 export class GatewaySetup {
   constructor(
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
-    @Inject(ExtensionSettings) private readonly settings: ExtensionSettings,
     @Inject(StoredGatewayEndpoint) private readonly endpoint: StoredGatewayEndpoint,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
   ) {}
@@ -47,9 +45,8 @@ export class GatewaySetup {
   /**
    * Saves the address and the token for it, and connects.
    */
-  async connect(token: string, url: string): Promise<void> {
-    await this.settings.setGatewayUrl(url);
-    await this.endpoint.setToken(token, url);
+  async connect(url: string, token: string): Promise<void> {
+    await this.endpoint.save(url, token);
     await this.refresh();
   }
 

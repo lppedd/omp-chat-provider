@@ -182,7 +182,7 @@ describe("the commands", () => {
       return { dispose() {} };
     });
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id) => registered.get(id)!());
-    const setup = new GatewaySetup({} as never, extensionSettings, endpoint, client.connection);
+    const setup = new GatewaySetup({} as never, endpoint, client.connection);
     const wizard = new ManagementWizard(
       new Panel(),
       extensionSettings,

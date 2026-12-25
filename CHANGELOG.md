@@ -4,6 +4,8 @@
 
 - An image that OMP doesn't accept, such as a BMP, no longer makes the request fail. The model is told that it was left out, and SVG
   images are sent as text. PNG, JPEG, GIF and WebP work as before.
+- When you change the address of the gateway, the extension no longer tries it without the token first. That could briefly show the error
+  that the gateway needs a token.
 
 ## 0.5.0
 

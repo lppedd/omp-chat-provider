@@ -108,7 +108,8 @@ What the saved copy can't do:
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.
-- The token is stored together with the address it was entered for, and is only sent there.
+- The token is stored together with the address it was entered for, and is only sent there. `StoredGatewayEndpoint.save` stores both and
+  reports it as one change, so that nobody connects without the token in between.
 - `fetch` is not used, because VS Code's version of it can hang while it loads the system's certificates. `src/gateway/http.ts` has the details.
 - A 401 counts as a rejected token only in the gateway's own form (`{"error":"unauthorized"}`). Provider 401s are shown as they are.
 - OMP appends the provider's wait time to an error message, as ` retry-after-ms=<number>`. `modelRequestError` turns it into a sentence with the

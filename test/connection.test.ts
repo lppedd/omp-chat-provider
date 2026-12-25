@@ -31,8 +31,14 @@ describe("the connection to the gateway", () => {
         secrets: {
           onDidChange: secretChanged.event,
           get: async (key: string) => stored.get(key),
-          store: async (key: string, value: string) => void stored.set(key, value),
-          delete: async (key: string) => void stored.delete(key),
+          store: async (key: string, value: string) => {
+            stored.set(key, value);
+            secretChanged.fire({ key: key });
+          },
+          delete: async (key: string) => {
+            stored.delete(key);
+            secretChanged.fire({ key: key });
+          },
         },
       } as never,
       extensionSettings,
@@ -52,6 +58,17 @@ describe("the connection to the gateway", () => {
       endpoint.dispose();
       await extensionSettings.setGatewayUrl(OLD);
       expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it("is reported once if the address and the token are saved together, and not if they are the same", async () => {
+      const tokens: Array<string | undefined> = [];
+      endpoint.onDidChange(() => tokens.push(stored.get("omp.gatewayToken")));
+      await endpoint.save(NEW, "secret");
+      await endpoint.save(`${NEW}/v1`, " secret ");
+      expect(tokens).toEqual([JSON.stringify({ url: NEW, token: "secret" })]);
+      await endpoint.save(NEW, "");
+      await endpoint.save(NEW, "");
+      expect(tokens).toHaveLength(2);
     });
 
     it("makes VS Code ask for the models again if it concerns the utility models", async () => {
@@ -111,7 +128,7 @@ describe("the connection to the gateway", () => {
 
   describe("the token", () => {
     it("is only for the gateway it was entered for", async () => {
-      await endpoint.setToken(" secret ", OLD);
+      await endpoint.save(OLD, " secret ");
       expect(await endpoint.getToken(endpoint.getUrl())).toBe("secret");
       settings.set("ompChatProvider.gatewayUrl", NEW);
       expect(await endpoint.getToken(endpoint.getUrl())).toBeUndefined();
@@ -125,8 +142,8 @@ describe("the connection to the gateway", () => {
     });
 
     it("is removed by an empty one", async () => {
-      await endpoint.setToken("secret", OLD);
-      await endpoint.setToken("", OLD);
+      await endpoint.save(OLD, "secret");
+      await endpoint.save(OLD, "");
       expect(stored.size).toBe(0);
     });
   });
@@ -134,7 +151,7 @@ describe("the connection to the gateway", () => {
   describe("the setup", () => {
     const refresh = vi.fn(async () => []);
 
-    const createSetup = () => new GatewaySetup({} as never, extensionSettings, endpoint, { refresh: refresh } as never);
+    const createSetup = () => new GatewaySetup({} as never, endpoint, { refresh: refresh } as never);
 
     const createWizard = (connection = {} as GatewayConnection) => {
       const none = {} as never;
@@ -169,7 +186,7 @@ describe("the connection to the gateway", () => {
     });
 
     it("changes nothing if it is cancelled at the token", async () => {
-      await endpoint.setToken("old", OLD);
+      await endpoint.save(OLD, "old");
       await configure(NEW, undefined);
       expect(endpoint.getUrl()).toBe(OLD);
       expect(await endpoint.getToken(OLD)).toBe("old");
@@ -177,7 +194,7 @@ describe("the connection to the gateway", () => {
     });
 
     it("keeps the token on Enter, but only offers it for its own gateway", async () => {
-      await endpoint.setToken("old", OLD);
+      await endpoint.save(OLD, "old");
       const { values, shown } = await configure(`${OLD}/v1`, GO_BACK, NEW, undefined);
       expect(values).toEqual([OLD, "old", `${OLD}/v1`, ""]);
       expect(shown[1]!.password).toBe(true);
@@ -234,12 +251,7 @@ describe("the connection to the gateway", () => {
         for (const error of errors) {
           show.mockClear();
           const gateway = { refresh: refresh, error: error };
-          await new GatewaySetup(
-            { globalState: globalState } as never,
-            extensionSettings,
-            endpoint,
-            gateway as never,
-          ).welcome();
+          await new GatewaySetup({ globalState: globalState } as never, endpoint, gateway as never).welcome();
           messages.push(show.mock.calls.length);
         }
 
@@ -252,7 +264,7 @@ describe("the connection to the gateway", () => {
     });
 
     it("tells whether there was a token to remove", async () => {
-      await endpoint.setToken("secret", OLD);
+      await endpoint.save(OLD, "secret");
       const show = vi.spyOn(window, "showInformationMessage");
       const setup = createSetup();
       await setup.clearToken();

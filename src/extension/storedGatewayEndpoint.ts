@@ -24,6 +24,14 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
   private readonly changed = new EventEmitter<void>();
   private readonly secrets: SecretStorage;
   private readonly subscriptions: readonly Disposable[];
+
+  /**
+   * Whether `save` is running. A change is then only noted in `changedWhileSaving`.
+   */
+  private saving = false;
+
+  private changedWhileSaving = false;
+
   readonly onDidChange = this.changed.event;
 
   constructor(
@@ -32,11 +40,11 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
   ) {
     this.secrets = context.secrets;
     this.subscriptions = [
-      settings.onDidChangeGatewayUrl(() => this.changed.fire()),
+      settings.onDidChangeGatewayUrl(() => this.reportChange()),
       // Also fires in the other windows, which share the token.
       this.secrets.onDidChange(({ key }) => {
         if (key === TOKEN_KEY) {
-          this.changed.fire();
+          this.reportChange();
         }
       }),
     ];
@@ -68,14 +76,26 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
   }
 
   /**
-   * Saves the token for the gateway at `url`. An empty one removes the stored token, for
+   * Saves the address and the token for it. An empty token removes the stored one, for
    * gateways that run without one.
+   *
+   * What is already stored isn't written again, because everyone would connect anew for
+   * nothing. If something changes, `onDidChange` fires only once both are saved. Between the
+   * two, there is no token for the new address, so an attempt to connect would fail.
    */
-  async setToken(token: string, url: string): Promise<void> {
-    if (token.trim() === "") {
-      await this.clearToken();
-    } else {
-      await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: normalizeUrl(url), token: token.trim() }));
+  async save(url: string, token: string): Promise<void> {
+    this.saving = true;
+
+    try {
+      await this.settings.setGatewayUrl(url);
+      await this.storeToken(normalizeUrl(url), token.trim());
+    } finally {
+      this.saving = false;
+
+      if (this.changedWhileSaving) {
+        this.changedWhileSaving = false;
+        this.changed.fire();
+      }
     }
   }
 
@@ -85,6 +105,31 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
     }
 
     this.changed.dispose();
+  }
+
+  private async storeToken(url: string, token: string): Promise<void> {
+    const entry = token === "" ? undefined : JSON.stringify({ url: url, token: token });
+
+    if (entry === (await this.secrets.get(TOKEN_KEY))) {
+      return;
+    }
+
+    if (entry === undefined) {
+      await this.secrets.delete(TOKEN_KEY);
+    } else {
+      await this.secrets.store(TOKEN_KEY, entry);
+    }
+  }
+
+  /**
+   * Reports a change, or remembers it until `save` is done.
+   */
+  private reportChange(): void {
+    if (this.saving) {
+      this.changedWhileSaving = true;
+    } else {
+      this.changed.fire();
+    }
   }
 }
 

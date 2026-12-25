@@ -282,7 +282,7 @@ export class ManagementWizard {
       return token;
     }
 
-    await this.gatewaySetup.connect(token, url);
+    await this.gatewaySetup.connect(url, token);
     return undefined;
   }
 
