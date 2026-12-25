@@ -8,7 +8,8 @@
  * - The Local harness keeps one `stateful_marker` data part per reply, but reorders
  *   thinking and text. The marker holds the layout of the whole reply.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
- *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
+ *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking
+ *   part. It loses those too when it reopens a session, which `replyStore.ts` makes up for.
  */
 import type { AssistantMessage, WireBlock } from "../gateway/protocol.ts";
 import { Buffer } from "node:buffer";

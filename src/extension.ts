@@ -1,7 +1,9 @@
 import type { ExtensionContext, QuickPickItem } from "vscode";
+import { join } from "node:path";
 import { commands, lm, window, workspace } from "vscode";
 import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
+import { ReplyStore } from "./chat/replyStore.ts";
 import { ConnectionSettings } from "./extension/settings.ts";
 import { affectsUtilityModel, configuredUtilityIds, setUtilityModel } from "./extension/utilityModel.ts";
 import { GatewayTokenError } from "./gateway/errors.ts";
@@ -65,6 +67,7 @@ export function activate(context: ExtensionContext): void {
   };
 
   const registry = new ModelRegistry(connection, log);
+  const store = new ReplyStore(join(context.globalStorageUri.fsPath, "replies"), log);
   let askingForToken = false;
 
   const refresh = async (): Promise<void> => {
@@ -116,7 +119,7 @@ export function activate(context: ExtensionContext): void {
     }
   };
 
-  const provider = new OmpChatProvider(connection, registry, log, {
+  const provider = new OmpChatProvider(connection, registry, store, log, {
     connect: configure,
     onTokenRejected: () => void offerFix(new GatewayTokenError()),
     configuredUtilityIds: configuredUtilityIds,
@@ -166,6 +169,7 @@ export function activate(context: ExtensionContext): void {
     }),
   );
 
+  void store.prune();
   void welcome();
 
   /**

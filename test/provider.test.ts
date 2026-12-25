@@ -1,5 +1,8 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "./support/client.ts";
 import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
@@ -16,16 +19,19 @@ describe("the chat provider", () => {
   let gateway: MockGateway;
   let client: ReturnType<typeof createClient>;
   let model: OmpModel;
+  let storage: string;
 
   beforeEach(async () => {
     gateway = await startGateway();
-    client = createClient(gateway.url, TOKEN);
+    storage = await mkdtemp(join(tmpdir(), "omp-replies-"));
+    client = createClient(gateway.url, TOKEN, storage);
     model = (await client.models())[0]!;
   });
 
   afterEach(async () => {
     client.registry.dispose();
     await gateway.stop();
+    await rm(storage, { recursive: true, force: true });
   });
 
   const sent = () =>
@@ -180,6 +186,110 @@ describe("the chat provider", () => {
       for (const first of [assistant(marker, new LanguageModelTextPart("Hello")), assistant(), user("Hello")]) {
         expect(text(await client.chat(model, [first, user("Next")]))).toBe("ok");
       }
+    });
+  });
+
+  describe("chats reopened by the Copilot harness", () => {
+    const inChat = (id: string) => ({ tools: [TOOL], modelOptions: { _conversationId: id } });
+    const DONE = [{ type: "text", text: "Done." }];
+
+    const reopened = (parts: Awaited<ReturnType<typeof client.chat>>) => {
+      const message = copilotHistory(parts);
+      return {
+        ...message,
+        content: message.content.filter((part) => !(part instanceof LanguageModelThinkingPart)),
+      };
+    };
+
+    const reply = async (content: Array<Record<string, unknown>>, history = [user("Go")]) => {
+      gateway.replies = [{ events: replyEvents(content, { credentialId: 7 }) }];
+      return reopened(await client.chat(model, history, inChat("chat")));
+    };
+
+    const replayed = async (history: Parameters<typeof client.chat>[1], id = "chat", from = client) => {
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "Next" }]) }];
+      await from.chat(model, history, inChat(id));
+      return sent()
+        .at(-1)
+        .context.messages.filter(({ role }: { role: string }) => role === "assistant");
+    };
+
+    it("get their reasoning back, also after a restart", async () => {
+      const content = [
+        THINKING,
+        REDACTED,
+        { type: "text", text: "One. " },
+        { ...THINKING, thinkingSignature: "sig-2" },
+        { type: "text", text: "Two.\n" },
+        { ...CALL, thoughtSignature: "gemini-sig" },
+      ];
+      const history = [user("Go"), await reply(content), toolResult(CALL.id, "x")];
+      history.push(await reply([THINKING, ...DONE], history), user("Again"));
+      const restarted = createClient(gateway.url, TOKEN, storage);
+      const messages = await replayed(history, "chat", restarted);
+      restarted.registry.dispose();
+      expect(messages.map((message: { content: unknown }) => message.content)).toEqual([content, [THINKING, ...DONE]]);
+      expect(messages[0]).toMatchObject({
+        api: MODEL.api,
+        provider: MODEL.provider,
+        model: MODEL.id,
+        credentialId: 7,
+      });
+    });
+
+    it("get none when it could belong to another reply", async () => {
+      const [first, second] = [
+        await reply([THINKING, ...DONE]),
+        await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE]),
+      ];
+      expect(await replayed([user("Go"), first, user("Go"), second, user("Again")])).toMatchObject([
+        { content: DONE },
+        { content: DONE },
+      ]);
+      const other = await reply([THINKING, { type: "text", text: "Bye" }]);
+      expect(await replayed([user("Go"), other, user("Again")], "another chat")).toMatchObject([
+        { content: [{ type: "text", text: "Bye" }] },
+      ]);
+    });
+
+    it("tell apart equal answers by the tool call before them", async () => {
+      const history = [user("Go")];
+
+      for (const id of ["a", "b"]) {
+        history.push(await reply([{ ...CALL, id: id }], history), toolResult(id, "x"));
+        history.push(await reply([{ ...THINKING, thinkingSignature: `sig-${id}` }, ...DONE], history), user("Again"));
+      }
+
+      const messages = await replayed(history);
+      expect(
+        messages.map(
+          (message: { content: Array<{ thinkingSignature?: string }> }) => message.content[0]!.thinkingSignature,
+        ),
+      ).toEqual([undefined, "sig-a", undefined, "sig-b"]);
+    });
+
+    it("leave nothing on disk after 30 days, nor for chats that never need it", async () => {
+      await reply(DONE);
+      expect(await readdir(storage)).toHaveLength(1);
+      const day = 24 * 60 * 60 * 1000;
+      await client.store.prune(Date.now() + 29 * day);
+      expect(await readdir(storage)).toHaveLength(1);
+      await client.store.prune(Date.now() + 31 * day);
+      expect(await readdir(storage)).toHaveLength(0);
+      gateway.replies = [{ events: replyEvents(DONE) }];
+      await client.chat(model, [user("Go")]);
+      expect(await readdir(storage)).toHaveLength(0);
+    });
+
+    it("work without reasoning when the disk cannot be used", async () => {
+      const file = join(storage, "file");
+      await writeFile(file, "");
+      const broken = createClient(gateway.url, TOKEN, file);
+      expect(
+        await replayed([user("Go"), assistant(...user("Hi").content), user("Again")], "chat", broken),
+      ).toMatchObject([{ content: [{ type: "text", text: "Hi" }] }]);
+      broken.registry.dispose();
+      expect(broken.logs.join()).toContain("Could not save the reasoning");
     });
   });
 

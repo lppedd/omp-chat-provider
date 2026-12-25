@@ -8,9 +8,11 @@ import type {
   Progress,
   ProvideLanguageModelChatResponseOptions,
 } from "vscode";
+import type { AssistantMessage, WireBlock, WireMessage } from "../gateway/protocol.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import type { Connection, ModelRegistry } from "./registry.ts";
+import type { ReplyStore, VisibleReply } from "./replyStore.ts";
 import { EventEmitter, LanguageModelError } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
@@ -18,7 +20,7 @@ import { errorMessage } from "../shared.ts";
 import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
-import { buildRequest } from "./request.ts";
+import { buildRequest, conversationId } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { estimateTokens } from "./tokens.ts";
 
@@ -57,6 +59,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   constructor(
     private readonly connection: Connection,
     private readonly registry: ModelRegistry,
+    private readonly store: ReplyStore,
     private readonly log: LogOutputChannel,
     private readonly hooks: ProviderHooks,
   ) {
@@ -93,8 +96,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   }
 
   /**
-   * Answers one request: converts the history, sends it to the gateway and passes the
-   * reply on as it arrives.
+   * Answers one request: converts the history, sends it to the gateway, passes the reply
+   * on as it arrives and saves its reasoning if the conversation can be reopened.
    *
    * A chat turn with tools consists of several such requests. The model asks for a tool,
    * VS Code runs it and then sends the history again, now with the result.
@@ -120,13 +123,24 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         return;
       }
 
-      const request = buildRequest(model, messages, options);
-      const writer = new ResponseWriter((part) => progress.report(part));
+      const request = await buildRequest(model, messages, options, this.store);
+      const conversation = conversationId(options);
+      let saved: Promise<void> | undefined;
+      const writer = new ResponseWriter(
+        (part) => progress.report(part),
+        (message, state) => {
+          if (conversation !== undefined) {
+            saved = this.store.save(conversation, visibleReply(message, request.context.messages), state);
+          }
+        },
+      );
       const client = new GatewayClient(this.connection.url, await this.connection.token());
 
       for await (const event of client.stream(request, abort.signal)) {
         writer.handle(event);
       }
+
+      await saved;
     } catch (error) {
       if (token.isCancellationRequested) {
         return;
@@ -150,6 +164,27 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   async provideTokenCount(_model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
     return estimateTokens(value);
   }
+}
+
+/**
+ * What VS Code's history will show of a reply once its reasoning is gone. `ReplyStore`
+ * files the reasoning under it.
+ */
+function visibleReply(reply: AssistantMessage, history: readonly WireMessage[]): VisibleReply {
+  const callsOf = (content: readonly WireBlock[]) =>
+    content
+      .filter((block) => block.type === "toolCall")
+      .map((block) => ({ id: String(block["id"]), name: String(block["name"]) }));
+
+  return {
+    text: reply.content
+      .filter((block) => block.type === "text")
+      .map((block) => String(block["text"]))
+      .join(""),
+    calls: callsOf(reply.content),
+    previousCall: history.flatMap((message) => (message.role === "assistant" ? callsOf(message.content) : [])).at(-1)
+      ?.id,
+  };
 }
 
 /**

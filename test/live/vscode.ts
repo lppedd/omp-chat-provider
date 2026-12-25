@@ -10,10 +10,11 @@
 import type { Window } from "./window.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER, reasoningProblems, startStack, UTILITY_ANSWER } from "./stack.ts";
 import { startWindow, until } from "./window.ts";
 
@@ -68,14 +69,14 @@ try {
     modelGroups: [{ name: "OMP Chat Provider", vendor: "omp" }],
   });
   opened = window;
-  const { run, page } = window;
+  const { run } = window;
 
   void run("ompChatProvider.setToken").catch(() => {});
   await until("the token prompt", () =>
-    page.evaluate(`document.querySelector('.quick-input-widget input')?.type === 'password'`),
+    window.page.evaluate(`document.querySelector('.quick-input-widget input')?.type === 'password'`),
   );
-  await page.type(stack.token);
-  await page.press("Enter", 13);
+  await window.page.type(stack.token);
+  await window.page.press("Enter", 13);
   const models = await until("the model list", async () => {
     const found = (await run("models")) as string[];
     return found.length > 0 && found;
@@ -83,8 +84,15 @@ try {
   assert(models.every((model) => model.startsWith("omp/")) && models.includes(`omp/${MODEL}`));
   pass(`token prompt and ${models.length} models`);
 
+  const copilot = await openChat("Copilot", "agent-host-copilotcli", {
+    modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },
+  });
+  await copilot.turn("Look around.");
+  await copilot.turn("Look around again.");
+
   // Signed out, a new profile has the built-in Copilot Chat extension disabled, and Local
-  // chat is part of it.
+  // chat is part of it. Enabling it changes the tools, for which the Copilot harness
+  // reopens its session and drops old reasoning.
   await until("the extension commands", async () =>
     (await run("commands")).includes("workbench.extensions.action.enableAll"),
   );
@@ -92,16 +100,36 @@ try {
   await until("the Copilot Chat extension", async () =>
     (await run("commands")).includes("github.copilot.git.generateCommitMessage"),
   );
+  await sleep(3000);
+  await copilot.turn("Look around once more.");
+  assert(
+    (await droppedReasoning(window)) > 0,
+    "The Copilot harness did not reopen the chat, so this run proves nothing.",
+  );
+  pass("Copilot harness: reasoning intact over three turns, although the chat was reopened");
 
-  await chat("Local", "local", {
+  await window.restart();
+  await until("the chat in the list of sessions", () => window.page.click(UTILITY_ANSWER));
+  await until("the old chat", () =>
+    window.page.evaluate(
+      `document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`,
+    ),
+  );
+  const drops = await droppedReasoning(window);
+  await copilot.turn("Look around after the restart.");
+  assert(
+    (await droppedReasoning(window)) > drops,
+    "The Copilot harness kept the reasoning itself, so this run proves nothing.",
+  );
+  pass("Copilot harness: reasoning of all turns intact after a restart of VS Code");
+
+  const local = await openChat("Local", "local", {
     mode: "agent",
     modelSelector: { vendor: "omp", id: MODEL },
   });
-  // Second, because the Copilot harness reopens its session when tools are still being
-  // registered, and a reopened session sends earlier turns without their reasoning.
-  await chat("Copilot", "agent-host-copilotcli", {
-    modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },
-  });
+  await local.turn("Look around.");
+  await local.turn("Look around again.");
+  pass("Local harness: reasoning intact over two turns");
 
   const before = stack.requests.length;
   await until("the changed file", () => run("changes"));
@@ -111,41 +139,45 @@ try {
   pass("commit message from the utility model");
 
   /**
-   * Sends two messages in a new chat of one harness. The scripted model calls tools
-   * before it answers, so each message takes three requests. Every request must return
-   * the reasoning unchanged.
+   * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the
+   * answer and checks that every request returned the reasoning unchanged.
    */
-  async function chat(name: string, type: string, options: object) {
+  async function openChat(name: string, type: string, options: object) {
     await run(`workbench.action.chat.openNewChatSessionInPlace.${type}`, "sidebar");
     await until(`an empty ${name} chat`, () =>
-      page.evaluate(`!document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`),
+      window.page.evaluate(
+        `!document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`,
+      ),
     );
-    const first = stack.requests.length;
-    const agentRequests = () => stack.requests.slice(first).filter((body) => body.tools?.length);
-
-    for (const [turn, query] of ["Look around.", "Look around again."].entries()) {
-      await deadline(
-        `${name} turn ${turn + 1}`,
-        run("workbench.action.chat.open", {
-          query: query,
-          blockOnResponse: true,
-          ...(turn === 0 ? options : {}),
-        }),
-      );
-      await until(`three requests in ${name} turn ${turn + 1}`, () => agentRequests().length === 3 * (turn + 1));
-      // Two user messages may share a turn when the harness adds context, so count the
-      // replies.
-      const replies = agentRequests()
-        .at(-1)!
-        .messages.filter((message) => message.role === "assistant");
-      assert.equal(replies.length, 3 * turn + 2, `${name} lost part of the history`);
-    }
-
-    const requests = agentRequests();
-    assert(requests.every((body) => body.model === MODEL.split("/")[1]));
-    assert.deepEqual(reasoningProblems(requests), []);
-    await screenshot(name);
-    pass(`${name} harness: two turns, ${requests.length} requests, every thinking signature intact`);
+    // Models reach the Copilot harness a little later than the rest of VS Code.
+    await until(`the model in ${name}`, () =>
+      run("workbench.action.chat.open", { ...options, query: "draft", isPartialQuery: true }).then(
+        () => true,
+        () => false,
+      ),
+    );
+    let turns = 0;
+    return {
+      turn: async (query: string) => {
+        const first = stack.requests.length;
+        const requests = () => stack.requests.slice(first).filter((body) => body.tools?.length);
+        turns++;
+        await deadline(
+          `${name} turn ${turns}`,
+          run("workbench.action.chat.open", { query: query, blockOnResponse: true }),
+        );
+        await until(`three requests in ${name} turn ${turns}`, () => requests().length === 3);
+        assert(requests().every((body) => body.model === MODEL.split("/")[1]));
+        // Two user messages may share a turn when the harness adds context, so count the
+        // replies.
+        const replies = requests()
+          .at(-1)!
+          .messages.filter((message) => message.role === "assistant");
+        assert.equal(replies.length, 3 * turns - 1, `${name} lost part of the history`);
+        assert.deepEqual(reasoningProblems(requests()), []);
+        await screenshot(name);
+      },
+    };
   }
 } catch (error) {
   await screenshot("failure");
@@ -155,6 +187,20 @@ try {
   await opened?.stop();
   await stack.stop();
   await rm(workspace, { recursive: true, force: true });
+}
+
+/**
+ * How often the Copilot runtime noted that it reopened a session without its reasoning.
+ */
+async function droppedReasoning(window: Window): Promise<number> {
+  const sessions = join(window.profile, ".copilot", "session-state");
+  const logs = await Promise.all(
+    (await readdir(sessions)).map((id) => readFile(join(sessions, id, "events.jsonl"), "utf8").catch(() => "")),
+  );
+  return logs
+    .join("\n")
+    .split("\n")
+    .filter((line) => line.includes('"session.resume"') && line.includes('"responsesReasoningKept":false')).length;
 }
 
 function pass(message: string): void {

@@ -3,12 +3,13 @@ import type { OmpModel } from "../../src/chat/models.ts";
 import type { Message, Part } from "./harness.ts";
 import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
+import { ReplyStore } from "../../src/chat/replyStore.ts";
 
 /**
  * Connects the extension's own classes to a gateway, without VS Code. Tests use it to
  * list models and to chat as VS Code would.
  */
-export function createClient(url: string, token: string | undefined) {
+export function createClient(url: string, token: string | undefined, storage = "/nonexistent") {
   const logs: string[] = [];
   const log = {
     info: (line: string) => logs.push(line),
@@ -17,9 +18,10 @@ export function createClient(url: string, token: string | undefined) {
   } as never;
   const connection = { url: url, token: async () => token };
   const registry = new ModelRegistry(connection, log);
+  const store = new ReplyStore(storage, log);
   const rejected = { count: 0 };
   const utilityIds = new Set<string>();
-  const provider = new OmpChatProvider(connection, registry, log, {
+  const provider = new OmpChatProvider(connection, registry, store, log, {
     connect: async () => {},
     onTokenRejected: () => rejected.count++,
     configuredUtilityIds: () => utilityIds,
@@ -31,6 +33,7 @@ export function createClient(url: string, token: string | undefined) {
   return {
     logs: logs,
     registry: registry,
+    store: store,
     provider: provider,
     rejected: rejected,
     utilityIds: utilityIds,

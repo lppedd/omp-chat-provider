@@ -1,5 +1,6 @@
 import type { LanguageModelResponsePart } from "vscode";
 import type { AssistantMessage, StreamEvent, WireBlock } from "../gateway/protocol.ts";
+import type { ReplayState } from "./replay.ts";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
@@ -34,7 +35,10 @@ export class ResponseWriter {
    */
   private readonly carried = new Map<number, string>();
 
-  constructor(private readonly report: (part: LanguageModelResponsePart) => void) {}
+  constructor(
+    private readonly report: (part: LanguageModelResponsePart) => void,
+    private readonly onFinished: (message: AssistantMessage, state: ReplayState) => void = () => {},
+  ) {}
 
   /**
    * Processes the next event. Throws if the finished reply contains nothing to show.
@@ -112,9 +116,9 @@ export class ResponseWriter {
   }
 
   /**
-   * Completes the reply and adds the marker and the token usage. If the model wrote
-   * nothing that VS Code could show, this throws and gives the reason, because VS Code
-   * would only show an empty answer.
+   * Completes the reply, adds the marker and the token usage, and hands the state to
+   * `onFinished`. If the model wrote nothing that VS Code could show, this throws and
+   * gives the reason, because VS Code would only show an empty answer.
    */
   private finish(message: AssistantMessage): void {
     this.finishBlocks(message, message.content.length);
@@ -136,13 +140,14 @@ export class ResponseWriter {
       );
     }
 
-    this.report(
-      markerPart({
-        reply: this.reply,
-        turn: replayTurn(message),
-        entries: message.content.filter((block) => block.type !== "image").map(toEntry),
-      }),
-    );
+    const state: ReplayState = {
+      reply: this.reply,
+      turn: replayTurn(message),
+      entries: message.content.filter((block) => block.type !== "image").map(toEntry),
+    };
+
+    this.report(markerPart(state));
+    this.onFinished(message, state);
     const usage = usagePart(message["usage"]);
 
     if (usage !== undefined) {

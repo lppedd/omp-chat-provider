@@ -1,6 +1,7 @@
 import type { LanguageModelChatRequestMessage } from "vscode";
 import type { WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
-import type { ReplayTurn } from "./replay.ts";
+import type { ReplayState, ReplayTurn } from "./replay.ts";
+import type { ReplyStore } from "./replyStore.ts";
 import { Buffer } from "node:buffer";
 import {
   LanguageModelChatMessageRole,
@@ -50,16 +51,64 @@ const EMPTY_USAGE = {
 };
 
 /**
+ * States that were found on disk, by the message they belong to.
+ */
+export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
+
+/**
+ * Looks up the saved reasoning of all replies that arrive without any. This happens when
+ * Copilot reopens a chat.
+ */
+export async function restoreStates(
+  messages: readonly LanguageModelChatRequestMessage[],
+  conversation: string,
+  store: ReplyStore,
+): Promise<RestoredStates> {
+  const lookups: Array<Promise<[LanguageModelChatRequestMessage, ReplayState | undefined]>> = [];
+  let previousCall: string | undefined;
+
+  for (const message of messages) {
+    if (message.role !== LanguageModelChatMessageRole.Assistant) {
+      continue;
+    }
+
+    const calls = message.content
+      .filter((part) => part instanceof LanguageModelToolCallPart)
+      .map(({ callId, name }) => ({ id: callId, name: name }));
+
+    if (!message.content.some((part) => markerState(part) !== undefined || thinkingState(part) !== undefined)) {
+      lookups.push(
+        store
+          .find(conversation, {
+            text: textOf(message.content),
+            calls: calls,
+            previousCall: previousCall,
+          })
+          .then((state) => [message, state]),
+      );
+    }
+
+    previousCall = calls.at(-1)?.id ?? previousCall;
+  }
+
+  return new Map(
+    (await Promise.all(lookups)).filter(
+      (entry): entry is [LanguageModelChatRequestMessage, ReplayState] => entry[1] !== undefined,
+    ),
+  );
+}
+
+/**
  * Converts VS Code's chat history into OMP's messages.
  *
  * VS Code has three roles: system, user and assistant. System messages at the start become
  * the system prompt. Later ones become `developer` messages, so that they keep their place.
  * A user message can contain tool results, which OMP wants as messages of their own.
  */
-export function convertMessages(messages: readonly LanguageModelChatRequestMessage[]): {
-  systemPrompt: string[];
-  messages: WireMessage[];
-} {
+export function convertMessages(
+  messages: readonly LanguageModelChatRequestMessage[],
+  restored: RestoredStates = new Map(),
+): { systemPrompt: string[]; messages: WireMessage[] } {
   const systemPrompt: string[] = [];
   const converted: WireMessage[] = [];
   const toolNames = new Map<string, string>();
@@ -72,7 +121,7 @@ export function convertMessages(messages: readonly LanguageModelChatRequestMessa
         }
       }
 
-      const assistant = convertAssistant(message.content);
+      const assistant = convertAssistant(message.content, restored.get(message));
 
       if (assistant !== undefined) {
         converted.push(assistant);
@@ -214,12 +263,12 @@ function imageType(data: Uint8Array): string | undefined {
 /**
  * Rebuilds a reply of the model, including its reasoning.
  *
- * If there is a marker, it describes the whole reply. Without one, the parts are used in
- * the order they arrive in. See `replay.ts` for why there are two ways. Returns
- * `undefined` if nothing is left of the reply.
+ * If there is a marker, or a state from disk, it describes the whole reply. Without one,
+ * the parts are used in the order they arrive in. See `replay.ts` for why there are two
+ * ways. Returns `undefined` if nothing is left of the reply.
  */
-function convertAssistant(parts: Parts): WireMessage | undefined {
-  const marker = parts.map(markerState).find((state) => state !== undefined);
+function convertAssistant(parts: Parts, restored: ReplayState | undefined): WireMessage | undefined {
+  const marker = parts.map(markerState).find((state) => state !== undefined) ?? restored;
   const { turn, content } =
     marker === undefined
       ? inPartOrder(parts)
@@ -246,6 +295,16 @@ function convertAssistant(parts: Parts): WireMessage | undefined {
 }
 
 /**
+ * All text of a message in one piece.
+ */
+function textOf(parts: Parts): string {
+  return parts
+    .filter((part) => part instanceof LanguageModelTextPart)
+    .map((part) => part.value)
+    .join("");
+}
+
+/**
  * Rebuilds a reply from a state that describes all its blocks.
  *
  * The state knows the order of the blocks and holds the reasoning, while the message
@@ -255,10 +314,7 @@ function convertAssistant(parts: Parts): WireMessage | undefined {
  * added at the end.
  */
 function inMarkerOrder(parts: Parts, blocks: readonly WireBlock[]): WireBlock[] {
-  const text = parts
-    .filter((part) => part instanceof LanguageModelTextPart)
-    .map((part) => part.value)
-    .join("");
+  const text = textOf(parts);
   const calls = new Map(
     parts.filter((part) => part instanceof LanguageModelToolCallPart).map((part) => [part.callId, part]),
   );

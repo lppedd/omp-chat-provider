@@ -2,10 +2,11 @@ import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseO
 import type { StreamRequest } from "../gateway/protocol.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
+import type { ReplyStore } from "./replyStore.ts";
 import { createHash } from "node:crypto";
 import { LanguageModelChatToolMode } from "vscode";
-import { positiveInteger } from "../shared.ts";
-import { convertMessages } from "./convert.ts";
+import { nonEmptyString, positiveInteger } from "../shared.ts";
+import { convertMessages, restoreStates } from "./convert.ts";
 import { NO_THINKING } from "./models.ts";
 
 /**
@@ -15,12 +16,17 @@ import { NO_THINKING } from "./models.ts";
  * output limit is only passed on if the caller asks for less than the model allows.
  * Otherwise OMP chooses one that fits.
  */
-export function buildRequest(
+export async function buildRequest(
   model: OmpModel,
   messages: readonly LanguageModelChatRequestMessage[],
   options: ProvideLanguageModelChatResponseOptions,
-): StreamRequest {
-  const context = convertMessages(messages);
+  store: ReplyStore,
+): Promise<StreamRequest> {
+  const conversation = conversationId(options);
+  const context = convertMessages(
+    messages,
+    conversation === undefined ? undefined : await restoreStates(messages, conversation, store),
+  );
   const requestedEffort = (options as HostRequestOptions).modelConfiguration?.reasoningEffort;
   const effort = model.efforts.find((candidate) => candidate === requestedEffort) ?? model.defaultEffort;
   const tools = (options.tools ?? []).map((tool) => ({
@@ -37,7 +43,7 @@ export function buildRequest(
       ...(tools.length > 0 ? { tools: tools } : {}),
     },
     options: {
-      sessionId: sessionId(model, context, options),
+      sessionId: sessionId(model, context, conversation),
       ...(effort === undefined ? {} : effort === NO_THINKING ? { disableReasoning: true } : { reasoning: effort }),
       // OMP picks a sensible cap itself, so only a caller's deliberately smaller one is
       // passed on.
@@ -56,6 +62,14 @@ export function buildRequest(
 }
 
 /**
+ * The id of the conversation, which stays the same when a chat is reopened. Only the
+ * Copilot harness sends one.
+ */
+export function conversationId(options: ProvideLanguageModelChatResponseOptions): string | undefined {
+  return nonEmptyString(options.modelOptions?.["_conversationId"]);
+}
+
+/**
  * A stable name for the conversation. OMP uses it for the provider's prompt cache and to
  * stay on the same account.
  *
@@ -66,14 +80,10 @@ export function buildRequest(
 function sessionId(
   model: OmpModel,
   context: ReturnType<typeof convertMessages>,
-  options: ProvideLanguageModelChatResponseOptions,
+  conversation: string | undefined,
 ): string {
-  const conversation: unknown = options.modelOptions?.["_conversationId"];
   const firstMessage = context.messages[0];
-  const identity =
-    typeof conversation === "string" && conversation.trim().length > 0
-      ? conversation
-      : JSON.stringify([context.systemPrompt, firstMessage?.role, firstMessage?.content]);
+  const identity = conversation ?? JSON.stringify([context.systemPrompt, firstMessage?.role, firstMessage?.content]);
   return createHash("sha256")
     .update(JSON.stringify(["omp-chat-provider", model.gatewayId, identity]))
     .digest("hex")

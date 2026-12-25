@@ -21,6 +21,16 @@ export interface WindowOptions {
   readonly modelGroups: object[];
 }
 
+/**
+ * What it takes to start VS Code again with the same profile.
+ */
+interface LaunchOptions {
+  readonly binary: string;
+  readonly workspace: string;
+  readonly directories: string[];
+  readonly profile: string;
+}
+
 type Truthy<Value> = Exclude<Value, false | null | undefined>;
 
 export type Window = Awaited<ReturnType<typeof startWindow>>;
@@ -29,7 +39,8 @@ const DRIVER = join(import.meta.dirname, "driver");
 
 /**
  * Installs the packaged extension into a new, empty profile and opens VS Code with it.
- * `run` runs a VS Code command and `page` controls the window. Call `stop` at the end.
+ * `run` runs a VS Code command and `page` controls the window. `page` changes after
+ * `restart`, so don't keep it in a variable. Call `stop` at the end.
  */
 export async function startWindow({ binary, vsix, workspace, settings, modelGroups }: WindowOptions) {
   const profile = await mkdtemp(join(tmpdir(), "omp-vscode-"));
@@ -48,6 +59,41 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
   });
 
+  const options = {
+    binary: binary,
+    workspace: workspace,
+    directories: directories,
+    profile: profile,
+  };
+  let current = await launch(options);
+  return {
+    profile: profile,
+    run: (command: string, ...args: unknown[]) => current.run(command, ...args),
+    get page() {
+      return current.page;
+    },
+    log: () => current.log(),
+
+    /**
+     * Quits VS Code and starts it again with the same profile.
+     */
+    restart: async () => {
+      await current.quit();
+      current = await launch(options);
+    },
+
+    stop: async () => {
+      await current.kill();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+    },
+  };
+}
+
+/**
+ * Starts VS Code and waits until its window and the driver extension answer. The driver
+ * listens on a local port and runs commands inside VS Code.
+ */
+async function launch({ binary, workspace, directories, profile }: LaunchOptions) {
   const driverPort = 20000 + Math.floor(Math.random() * 20000);
   const debugPort = driverPort + 1;
   const child = spawn(
@@ -78,13 +124,14 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
   child.stdout.on("data", (data) => (log += data));
   child.stderr.on("data", (data) => (log += data));
 
-  const stop = async () => {
+  const exited = new Promise((resolve) => child.on("exit", resolve));
+
+  const kill = async () => {
     try {
       process.kill(-child.pid!, "SIGKILL");
     } catch {}
 
     await sleep(500);
-    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   };
 
   // What comes back depends on the command.
@@ -113,15 +160,22 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
       60_000,
     );
     const page = await connectPage(debugPort);
+
+    const quit = async () => {
+      await run("workbench.action.quit").catch(() => {});
+      await Promise.race([exited, sleep(10_000)]);
+      await kill();
+    };
+
     return {
-      profile: profile,
       run: run,
       page: page,
-      stop: stop,
+      kill: kill,
+      quit: quit,
       log: () => log,
     };
   } catch (error) {
-    await stop();
+    await kill();
     throw new Error(`${error instanceof Error ? error.message : String(error)}\n${log}`, { cause: error });
   }
 }
@@ -176,6 +230,37 @@ async function connectPage(port: number) {
         });
       }
     },
+
+    /**
+     * Clicks the first visible element with exactly this text, and tells whether there
+     * was one.
+     */
+    click: async (text: string) => {
+      const { result } = await send("Runtime.evaluate", {
+        returnByValue: true,
+        expression: `(() => {
+          const element = [...document.querySelectorAll('.monaco-workbench *')].find(node => node.childElementCount === 0 && node.textContent.trim() === ${JSON.stringify(text)} && node.getClientRects().length > 0)
+          const box = element?.getBoundingClientRect()
+          return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+        })()`,
+      });
+
+      if (!result.value) {
+        return false;
+      }
+
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+        await send("Input.dispatchMouseEvent", {
+          type: type,
+          ...result.value,
+          button: type === "mouseMoved" ? "none" : "left",
+          clickCount: type === "mouseMoved" ? 0 : 1,
+        });
+      }
+
+      return true;
+    },
+
     screenshot: async (path: string) =>
       writeFile(path, Buffer.from((await send("Page.captureScreenshot")).data, "base64")),
   };
