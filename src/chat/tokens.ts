@@ -31,6 +31,12 @@ const UNKNOWN_SIZE = { width: 2048, height: 2048 };
  *
  * Text is estimated the same way for all models. The cost of an image depends on its size
  * and on the model.
+ *
+ * The thinking of earlier replies is left out, although it goes to the provider again.
+ * Whether it counts there depends on the model, and VS Code wouldn't use the number to
+ * shorten a chat anyway. In Local chats, it goes by the usage that the last reply reported,
+ * and its own estimate skips our marker. Copilot chats never asked for an estimate (tried
+ * with VS Code 1.151.1).
  */
 export function estimateTokens(value: string | LanguageModelChatRequestMessage, model: OmpModel): number {
   if (typeof value === "string") {
