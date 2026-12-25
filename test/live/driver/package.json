@@ -1,0 +1,13 @@
+{
+  "publisher": "lppedd",
+  "name": "omp-test-driver",
+  "description": "Lets test/live/vscode.ts run commands inside VS Code. Never packaged.",
+  "version": "0.0.0",
+  "main": "./driver.cjs",
+  "engines": {
+    "vscode": "^1.131.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}
