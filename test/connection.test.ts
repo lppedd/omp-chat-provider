@@ -121,6 +121,35 @@ describe("the connection to the gateway", () => {
       expect(shown[1]!.password).toBe(true);
     });
 
+    it("shows a connection error only if it happens at the very first start", async () => {
+      const show = vi.spyOn(window, "showWarningMessage");
+
+      /**
+       * Starts VS Code several times. Returns how many messages each start has shown.
+       */
+      const start = async (...errors: Array<Error | undefined>) => {
+        const state = new Map<string, unknown>();
+        const globalState = {
+          get: (key: string, fallback: unknown) => state.get(key) ?? fallback,
+          update: async (key: string, value: unknown) => void state.set(key, value),
+        };
+        const messages: number[] = [];
+
+        for (const error of errors) {
+          show.mockClear();
+          const registry = { refresh: refresh, error: error };
+          await new GatewaySetup({ globalState: globalState } as never, connection, registry as never).welcome();
+          messages.push(show.mock.calls.length);
+        }
+
+        return messages;
+      };
+
+      const away = new Error("away");
+      expect(await start(away, away)).toEqual([1, 0]);
+      expect(await start(undefined, away)).toEqual([0, 0]);
+    });
+
     it("tells whether there was a token to remove", async () => {
       await connection.setToken("secret");
       const show = vi.spyOn(window, "showInformationMessage");

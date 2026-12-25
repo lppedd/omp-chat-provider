@@ -9,7 +9,7 @@ import { CommandId } from "./commandId.ts";
 import { ConnectionSettings } from "./settings.ts";
 
 /**
- * Remembers that a connection error was shown once after installing.
+ * Remembers that the extension has started before, whether or not it could connect.
  */
 const WELCOMED_KEY = "omp.welcomed";
 
@@ -31,12 +31,15 @@ export class GatewaySetup {
   async welcome(): Promise<void> {
     await this.registry.refresh();
 
-    if (this.registry.error === undefined || this.context.globalState.get<boolean>(WELCOMED_KEY, false)) {
+    if (this.context.globalState.get<boolean>(WELCOMED_KEY, false)) {
       return;
     }
 
     await this.context.globalState.update(WELCOMED_KEY, true);
-    await this.offerFix(this.registry.error);
+
+    if (this.registry.error !== undefined) {
+      await this.offerFix(this.registry.error);
+    }
   }
 
   /**
