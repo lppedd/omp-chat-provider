@@ -280,7 +280,15 @@ describe("the commands", () => {
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
     await client.registry.refresh(true);
-    await run(CommandId.SetUtilityModel, "No OMP models");
+    const detail = async () => {
+      const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
+      return shown[0]!.items[0].detail;
+    };
+
+    expect(await detail()).toBe("The gateway has no models for chats.");
+    await gateway.stop();
+    await client.registry.refresh(true);
+    expect(await detail()).toContain("Cannot reach");
     expect(settings.size).toBe(0);
   });
 });

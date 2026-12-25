@@ -18,12 +18,12 @@ export type ModelRow = QuickPickItem & {
 /**
  * The rows of the list of models, or a single one that explains why there are none.
  */
-export function modelRows(models: readonly OmpModel[]): ModelRow[] {
+export function modelRows(models: readonly OmpModel[], error: unknown): ModelRow[] {
   if (models.length === 0) {
     return [
       {
         label: "No OMP models are available",
-        detail: "Check the gateway connection first.",
+        detail: error === undefined ? "The gateway has no models for chats." : plainText(errorMessage(error)),
       },
     ];
   }

@@ -292,7 +292,7 @@ export class ManagementWizard {
   }
 
   private async askModel(state: ModelState): Promise<Next> {
-    const rows = state.rows ?? this.registry.refresh().then(modelRows);
+    const rows = state.rows ?? this.registry.refresh().then((models) => modelRows(models, this.registry.error));
     const picked = await this.panel.pick({
       title: "Set Utility Model",
       placeholder: "Pick a small, fast model for commit messages, chat titles and summaries",
