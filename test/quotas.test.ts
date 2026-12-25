@@ -1,5 +1,6 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { moment } from "../src/quota/format.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { user } from "./support/harness.ts";
@@ -122,6 +123,57 @@ describe("quotas and the status bar", () => {
       ]);
       expect(execute).toHaveBeenCalledWith("ompChatProvider.manage");
       expect(tooltip()).toContain("70% used");
+    });
+
+    it("shows saved resets below the limits of their account", async () => {
+      const expiresAt = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
+      gateway.reports = [
+        {
+          ...REPORT,
+          resetCredits: {
+            availableCount: 2,
+            redeemableCount: 1,
+            credits: [
+              { expiresAt: expiresAt(24 * 30), remainingCount: 1 },
+              { expiresAt: expiresAt(2), remainingCount: 1 },
+              { expiresAt: expiresAt(1), remainingCount: 0 },
+              { expiresAt: expiresAt(1), status: "redeemed" },
+              { expiresAt: expiresAt(-1) },
+              { expiresAt: "soon" },
+              null,
+            ],
+          },
+        },
+      ];
+      await connect();
+      const next = moment(Date.now() + 2 * HOUR);
+      const row = tooltip()
+        .split("\n")
+        .findIndex((line) =>
+          line.startsWith("| 2 saved resets&nbsp;&nbsp; | &nbsp;&nbsp; | 1 usable now&nbsp;&nbsp; |"),
+        );
+      expect(tooltip().split("\n")[row]).toContain("next expires");
+      expect(tooltip().split("\n")[row - 1]).toContain("Claude \\(7 Day\\)");
+      expect((await list())[3]).toMatchObject({
+        label: "2 saved resets",
+        description: `1 usable now · next expires ${next}`,
+        detail: "To use one, run `omp usage reset` in a terminal.",
+      });
+    });
+
+    it.each([
+      [{ availableCount: 1 }, "1 saved reset", "usable now"],
+      [{ availableCount: 3, redeemableCount: 3 }, "3 saved resets", "usable now"],
+      [{ availableCount: 2, redeemableCount: 0, credits: "?" }, "2 saved resets", "not usable now"],
+      [{ availableCount: 0, redeemableCount: 0, credits: [] }, undefined, undefined],
+      [{ availableCount: "2" }, undefined, undefined],
+      [undefined, undefined, undefined],
+    ])("describes the saved resets %j", async (resetCredits, label, description) => {
+      gateway.reports = [{ ...REPORT, resetCredits: resetCredits }];
+      const item = (await list()).find((entry) => entry.label.includes("saved reset"));
+      expect(item?.label).toBe(label);
+      expect(item?.description).toBe(description);
+      expect(tooltip().includes("saved reset")).toBe(label !== undefined);
     });
 
     it("says when there is nothing to show", async () => {

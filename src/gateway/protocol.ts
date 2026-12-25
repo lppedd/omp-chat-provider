@@ -276,6 +276,31 @@ export interface QuotaLimit {
 }
 
 /**
+ * Resets that an account has saved up. Each one can clear a used-up limit before its time.
+ *
+ * Only some providers have them, such as Claude, Codex and OMP's own pass. The gateway
+ * only reports them. Using one takes `omp usage reset` or the OMP app.
+ */
+export interface SavedResets {
+  /**
+   * How many there are, at least one.
+   */
+  readonly count: number;
+
+  /**
+   * How many of them the provider would accept right now. Some only work once a limit is
+   * used up.
+   */
+  readonly usable: number;
+
+  /**
+   * When they expire, in milliseconds since 1970, soonest first. Shorter than `count`, or
+   * empty, if the provider doesn't say it for all of them.
+   */
+  readonly expiries: number[];
+}
+
+/**
  * The limits of one account that OMP is signed in to.
  */
 export interface AccountQuota {
@@ -288,6 +313,7 @@ export interface AccountQuota {
 
   readonly plan: string | undefined;
   readonly limits: QuotaLimit[];
+  readonly savedResets: SavedResets | undefined;
   readonly notes: string[];
 }
 

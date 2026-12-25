@@ -98,17 +98,25 @@ try {
 
   await until("the quotas in the tooltip", async () => {
     await window.page.hover("OMP Chat Provider");
-    return shows(".monaco-hover", "kimi-code", "Weekly limit", "62% used", "97% used", "resets");
+    return shows(
+      ".monaco-hover",
+      ...["kimi-code", "Weekly limit", "62% used", "97% used", "resets"],
+      ...["stencil", "2 saved resets", "1 usable now", "next expires"],
+    );
   });
 
   await screenshot("quota-tooltip");
   await window.page.click("OMP Chat Provider");
   await until("the list of quotas", () =>
-    shows(".quick-input-widget", "kimi-code", "Weekly limit", "62% used", "97% used", "Manage OMP"),
+    shows(
+      ".quick-input-widget",
+      ...["kimi-code", "Weekly limit", "62% used", "97% used", "Manage OMP"],
+      ...["stencil", "2 saved resets", "1 usable now · next expires", "omp usage reset"],
+    ),
   );
   await screenshot("quota-list");
   await window.page.press("Escape", 27);
-  pass("quotas in the status bar's tooltip and list");
+  pass("quotas and saved resets in the status bar's tooltip and list");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },

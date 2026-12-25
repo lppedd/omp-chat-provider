@@ -3,7 +3,7 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, MarkdownString, QuickPickItemKind, StatusBarAlignment, window } from "vscode";
 import { errorMessage } from "../shared.ts";
-import { accountTitle, bar, limitTitle, moment, resetText, usedText } from "./format.ts";
+import { accountTitle, bar, limitTitle, moment, resetText, savedResetsText, usedText } from "./format.ts";
 import { Quotas } from "./quotas.ts";
 
 /**
@@ -74,13 +74,15 @@ function tooltip({ accounts, updatedAt, error }: Quotas): string {
   }
 
   if (accounts.length > 0) {
+    const row = (cells: string[]): string => `| ${cells.map(escapeMarkdown).join("&nbsp;&nbsp; | ")} |`;
+
     const rows = accounts.flatMap((account) => [
       `| **${escapeMarkdown(accountTitle(account))}** | | | |`,
-      ...account.limits.map((limit) => {
-        const cells = [limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit) ?? ""];
-        return `| ${cells.map(escapeMarkdown).join("&nbsp;&nbsp; | ")} |`;
-      }),
+      ...account.limits.map((limit) =>
+        row([limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit) ?? ""]),
+      ),
       ...(account.limits.length === 0 ? ["| No limits reported | | | |"] : []),
+      ...savedResetsRows(account).map(({ title, usable, expiry }) => row([title, "", usable, expiry ?? ""])),
     ]);
     parts.push(["| | | | |", "| :-- | :-- | --: | :-- |", ...rows].join("\n"));
   } else if (error === undefined) {
@@ -92,6 +94,13 @@ function tooltip({ accounts, updatedAt, error }: Quotas): string {
   }
 
   return parts.join("\n\n");
+}
+
+/**
+ * The texts for an account's saved resets, or nothing if it has none.
+ */
+function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType<typeof savedResetsText>> {
+  return savedResets === undefined ? [] : [savedResetsText(savedResets)];
 }
 
 /**
@@ -129,9 +138,10 @@ function listItems({ accounts, error }: Quotas): ListItem[] {
 }
 
 /**
- * The entries of one account: its limits, then what OMP notes about them.
+ * The entries of one account: its limits, its saved resets, then what OMP notes about them.
  */
-function accountItems({ limits, notes }: AccountQuota): ListItem[] {
+function accountItems(account: AccountQuota): ListItem[] {
+  const { limits, notes } = account;
   return [
     ...limits.map((limit) => {
       const details = [bar(limit.usedFraction), ...limit.notes].filter((part) => part !== "");
@@ -142,6 +152,11 @@ function accountItems({ limits, notes }: AccountQuota): ListItem[] {
       };
     }),
     ...(limits.length === 0 ? [{ label: "No limits reported" }] : []),
+    ...savedResetsRows(account).map(({ title, usable, expiry }) => ({
+      label: title,
+      description: [usable, expiry].filter((part) => part !== undefined).join(" · "),
+      detail: "To use one, run `omp usage reset` in a terminal.",
+    })),
     ...notes.map((note) => ({ label: `$(info) ${note}` })),
   ];
 }

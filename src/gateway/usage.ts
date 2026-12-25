@@ -1,4 +1,4 @@
-import type { AccountQuota, QuotaLimit, QuotaReport } from "./protocol.ts";
+import type { AccountQuota, QuotaLimit, QuotaReport, SavedResets } from "./protocol.ts";
 import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
 import { GatewayProtocolError } from "./errors.ts";
 
@@ -67,6 +67,7 @@ export function parseUsage(body: unknown): QuotaReport {
       account: first("email", "orgName", "accountId", "projectId"),
       plan: first("subscriptionPlan", "planType"),
       limits: limits,
+      savedResets: parseSavedResets(report["resetCredits"]),
       notes: strings(report["notes"]),
     });
   }
@@ -115,6 +116,43 @@ function parseLimit(row: unknown): QuotaLimit | undefined {
     }),
     notes: strings(row["notes"]),
   };
+}
+
+/**
+ * Reads the saved resets of an account. Returns `undefined` if there are none, which is
+ * also the case for most providers.
+ *
+ * OMP sends `{ availableCount, redeemableCount, credits }`. `availableCount` includes resets
+ * that can't be used at the moment. `redeemableCount` leaves them out, but not every provider
+ * sends it, and then OMP treats all of them as usable. `credits` describes the resets one by
+ * one. Those already used, or with nothing left, may still be listed. OMP reads the fields
+ * the same way (`summarizeUsageResetCredits`), so that both show the same numbers.
+ */
+function parseSavedResets(value: unknown): SavedResets | undefined {
+  const count = isRecord(value) ? wholeNumber(value["availableCount"]) : undefined;
+
+  if (!isRecord(value) || count === undefined || count === 0) {
+    return undefined;
+  }
+
+  const credits = Array.isArray(value["credits"]) ? value["credits"].filter(isRecord) : [];
+  return {
+    count: count,
+    usable: Math.min(count, wholeNumber(value["redeemableCount"]) ?? count),
+    expiries: credits
+      .filter((credit) => credit["remainingCount"] !== 0 && credit["status"] !== "redeemed")
+      .map((credit) => Date.parse(nonEmptyString(credit["expiresAt"]) ?? ""))
+      .filter((time) => Number.isFinite(time))
+      .sort((a, b) => a - b),
+  };
+}
+
+/**
+ * A count without decimals that isn't negative, or `undefined` if the value is no number.
+ */
+function wholeNumber(value: unknown): number | undefined {
+  const number = finiteNumber(value);
+  return number === undefined ? undefined : Math.max(0, Math.trunc(number));
 }
 
 /**

@@ -65,7 +65,7 @@ describe("the extension with a real gateway", () => {
     const client = createClient(stack.url, stack.token);
     await client.quotas.refresh();
     expect(client.quotas.error).toBeUndefined();
-    expect(client.quotas.accounts).toMatchObject([
+    expect(client.quotas.accounts.toSorted((a, b) => a.provider.localeCompare(b.provider))).toMatchObject([
       {
         provider: "kimi-code",
         limits: [
@@ -80,6 +80,16 @@ describe("the extension with a real gateway", () => {
             resetsAt: expect.any(Number),
           },
         ],
+        savedResets: undefined,
+      },
+      {
+        provider: "stencil",
+        limits: [{ usedFraction: 1 }, { usedFraction: 0.41 }],
+        savedResets: {
+          count: 2,
+          usable: 1,
+          expiries: [expect.any(Number), expect.any(Number)],
+        },
       },
     ]);
     client.dispose();

@@ -1,7 +1,7 @@
 /**
  * Runs the real `omp` broker and gateway against scripted stand-ins for the Anthropic API
- * and for Kimi's quotas, so the extension can be tested end to end without an account.
- * Everything lives in a temporary home directory.
+ * and for the quotas of Kimi and of OMP's own pass, so the extension can be tested end to
+ * end without an account. Everything lives in a temporary home directory.
  *
  * Needs the path of an installed `omp` binary in OMP_BIN.
  */
@@ -113,6 +113,7 @@ export async function startStack() {
   const home = await mkdtemp(join(tmpdir(), "omp-live-"));
   const anthropic = await startAnthropic();
   const kimi = await startKimi();
+  const ompPass = await startOmpPass();
   const [brokerPort, gatewayPort] = [await freePort(), await freePort()];
 
   const env: NodeJS.ProcessEnv = {
@@ -122,6 +123,8 @@ export async function startStack() {
     ANTHROPIC_API_KEY: "sk-ant-api03-scripted",
     KIMI_CODE_BASE_URL: kimi.url,
     KIMI_API_KEY: "sk-kimi-scripted",
+    STENCIL_CLOUD_URL: ompPass.url,
+    STENCIL_API_KEY: "sk-omp-scripted",
     OMP_AUTH_BROKER_URL: `http://127.0.0.1:${brokerPort}`,
   };
 
@@ -157,7 +160,7 @@ export async function startStack() {
       ),
     );
 
-    for (const { server } of [anthropic, kimi]) {
+    for (const { server } of [anthropic, kimi, ompPass]) {
       server.closeAllConnections();
       server.close();
     }
@@ -318,6 +321,51 @@ async function startKimi(): Promise<ScriptedApi> {
                   window: { duration: 300, timeUnit: "TIME_UNIT_MINUTE" },
                 },
               ],
+            }
+          : {},
+      ),
+    );
+  });
+  return { server: server, url: await listen(server) };
+}
+
+/**
+ * OMP's own pass, which OMP calls "stencil", is the simplest provider with saved resets: here
+ * too, an API key and an address are enough. It has two resets, of which one can be used now.
+ */
+async function startOmpPass(): Promise<ScriptedApi> {
+  const inHours = (count: number) => Math.floor(Date.now() / 1000) + count * 3600;
+  const server = createServer((request, response) => {
+    const known = request.url!.endsWith("/v1/usage");
+    response.writeHead(known ? 200 : 404, { "content-type": "application/json" }).end(
+      JSON.stringify(
+        known
+          ? {
+              plan: { name: "omp pass", status: "active" },
+              windows: {
+                rolling5h: {
+                  usedFraction: 1,
+                  state: "exhausted",
+                  resetsAt: inHours(3),
+                },
+                weekly7d: { usedFraction: 0.41, state: "ok", resetsAt: inHours(100) },
+              },
+              resets: {
+                available: 2,
+                redeemable: 1,
+                credits: [
+                  {
+                    id: "reset_1",
+                    grantedAt: inHours(-48),
+                    expiresAt: inHours(260),
+                  },
+                  {
+                    id: "reset_2",
+                    grantedAt: inHours(-24),
+                    expiresAt: inHours(700),
+                  },
+                ],
+              },
             }
           : {},
       ),

@@ -1,4 +1,4 @@
-import type { AccountQuota, QuotaLimit } from "../gateway/protocol.ts";
+import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.ts";
 import { shortNumber } from "../shared.ts";
 
 /**
@@ -56,6 +56,26 @@ export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): s
  */
 export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()): string | undefined {
   return resetsAt === undefined || resetsAt <= now ? undefined : `${resetLabel ?? "resets"} ${moment(resetsAt, now)}`;
+}
+
+/**
+ * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and "next
+ * expires Jan 3, 08:45 PM". The last one is missing if no expiry is known, or if it is over.
+ */
+export function savedResetsText(
+  { count, usable, expiries }: SavedResets,
+  now = Date.now(),
+): {
+  title: string;
+  usable: string;
+  expiry: string | undefined;
+} {
+  const next = expiries.find((time) => time > now);
+  return {
+    title: count === 1 ? "1 saved reset" : `${count} saved resets`,
+    usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
+    expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
+  };
 }
 
 /**
