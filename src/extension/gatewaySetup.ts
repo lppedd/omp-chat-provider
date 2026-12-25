@@ -3,7 +3,7 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
-import { errorMessage } from "../shared.ts";
+import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
 import { ConnectionSettings } from "./settings.ts";
 
@@ -90,7 +90,7 @@ export class GatewaySetup {
   async offerFix(error: unknown): Promise<void> {
     const rejected = error instanceof GatewayTokenError;
     const label = rejected ? "Set Token" : "Configure";
-    const picked = await window.showWarningMessage(errorMessage(error), label);
+    const picked = await window.showWarningMessage(plainText(errorMessage(error)), label);
 
     if (picked === label) {
       await (rejected ? this.setToken() : this.configure());

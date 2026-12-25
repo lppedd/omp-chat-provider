@@ -100,7 +100,7 @@
           "type": "string",
           "default": "http://127.0.0.1:4000",
           "scope": "application",
-          "description": "Base URL of the OMP auth gateway you run with `omp auth-gateway serve`. The token is stored separately, in VS Code's SecretStorage."
+          "markdownDescription": "Base URL of the OMP auth gateway you run with `omp auth-gateway serve`. The token is stored separately, in VS Code's SecretStorage."
         }
       }
     }

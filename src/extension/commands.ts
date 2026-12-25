@@ -3,7 +3,7 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { commands, window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { QuotaList } from "../quota/quotaList.ts";
-import { errorMessage } from "../shared.ts";
+import { errorMessage, plainText } from "../shared.ts";
 import { ILog } from "../tokens.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewaySetup } from "./gatewaySetup.ts";
@@ -96,7 +96,8 @@ export class Commands {
     const { error, models } = this.registry;
     const picked = await window.showQuickPick(MENU, {
       title: "OMP Chat Provider",
-      placeHolder: error === undefined ? `${models.length} chat models from ${this.settings.url}` : errorMessage(error),
+      placeHolder:
+        error === undefined ? `${models.length} chat models from ${this.settings.url}` : plainText(errorMessage(error)),
     });
 
     if (picked !== undefined) {

@@ -16,6 +16,15 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
+ * Puts what stands between backticks into quotes. Our messages mark commands with
+ * backticks, which a chat shows as code. Notifications, input boxes and quick picks can't
+ * format text and would show the backticks themselves.
+ */
+export function plainText(text: string): string {
+  return text.replace(/`([^`]*)`/g, '"$1"');
+}
+
+/**
  * Writes thousands and millions in short.
  */
 const shortNumbers = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });

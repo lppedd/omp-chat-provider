@@ -3,7 +3,7 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, QuickPickItemKind, window } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
-import { errorMessage } from "../shared.ts";
+import { errorMessage, plainText } from "../shared.ts";
 import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
 import { Quotas } from "./quotas.ts";
 
@@ -52,7 +52,7 @@ function listItems({ accounts, error }: Quotas): ListItem[] {
       : [
           {
             label: "$(warning) Quotas are not up to date",
-            detail: errorMessage(error),
+            detail: plainText(errorMessage(error)),
           },
         ]),
     ...(accounts.length === 0 && error === undefined ? [{ label: NO_QUOTAS }] : []),
@@ -89,7 +89,7 @@ function accountItems(account: AccountQuota): ListItem[] {
     ...savedResetsRows(account).map(({ title, usable, expiry }) => ({
       label: title,
       description: [usable, expiry].filter((part) => part !== undefined).join(" · "),
-      detail: "To use one, run `omp usage reset` in a terminal.",
+      detail: 'To use one, run "omp usage reset" in a terminal.',
     })),
     ...notes.map((note) => ({ label: `$(info) ${note}` })),
   ];

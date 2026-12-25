@@ -52,7 +52,7 @@ export class ConnectionSettings implements Connection {
   async promptUrl(): Promise<boolean> {
     const value = await window.showInputBox({
       title: "OMP Gateway URL",
-      prompt: "Address of the gateway started with `omp auth-gateway serve`.",
+      prompt: 'Address of the gateway started with "omp auth-gateway serve".',
       value: this.url,
       ignoreFocusOut: true,
       validateInput: checkUrl,
@@ -75,7 +75,7 @@ export class ConnectionSettings implements Connection {
   async promptToken(): Promise<boolean> {
     const value = await window.showInputBox({
       title: "OMP Gateway Token",
-      prompt: "Paste the output of `omp auth-gateway token`. Leave empty if the gateway runs with --no-auth.",
+      prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
       password: true,
       ignoreFocusOut: true,
     });

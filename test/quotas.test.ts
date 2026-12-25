@@ -193,7 +193,7 @@ describe("quotas and the status bar", () => {
       expect((await list())[3]).toMatchObject({
         label: "2 saved resets",
         description: `1 usable now · next expires ${next}`,
-        detail: "To use one, run `omp usage reset` in a terminal.",
+        detail: 'To use one, run "omp usage reset" in a terminal.',
       });
     });
 
@@ -224,7 +224,7 @@ describe("quotas and the status bar", () => {
       await gateway.stop();
       const items = await list();
       expect(items[0]).toMatchObject({ label: "$(warning) Quotas are not up to date" });
-      expect(items[0].detail).toContain("omp auth-gateway serve");
+      expect(items[0].detail).toContain('Is "omp auth-gateway serve" running?');
       expect(tooltip()).toContain("62%&nbsp;used");
     });
   });
