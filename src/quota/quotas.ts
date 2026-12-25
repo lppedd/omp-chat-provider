@@ -11,16 +11,10 @@ import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../injectionTokens.ts";
 
 /**
- * How long quotas count as current: 5 minutes. OMP itself asks the providers no more
- * often than this.
+ * How long to wait after reading the quotas, unless the user asks: 5 minutes. OMP itself
+ * asks the providers no more often than this.
  */
-const FRESH_MS = 5 * 60_000;
-
-/**
- * How long to wait after a failure, unless the user asks: 1 minute. A gateway that can't
- * report quotas would otherwise be asked after every reply.
- */
-const RETRY_MS = 60_000;
+const INTERVAL_MS = 5 * 60_000;
 
 /**
  * The beginning of the notice and the log entry about a failure.
@@ -31,8 +25,9 @@ const NOT_UPDATED = "The quotas could not be updated.";
  * Keeps the quotas of all accounts behind the gateway.
  *
  * They are read when the gateway connects, after a chat reply and when the user opens the
- * list. The first two wait until the last numbers are 5 minutes old, or the last failure
- * 1 minute.
+ * list. The first two wait until the last attempt is 5 minutes old. After a failure, they are
+ * also read again by themselves, so that the notice about it goes away once it's no longer
+ * true.
  */
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
@@ -145,8 +140,7 @@ export class Quotas implements NoticeSource {
       return;
     }
 
-    this.timer = setTimeout(() => void this.refresh(), wait);
-    this.timer.unref?.();
+    this.schedule(wait);
   }
 
   dispose(): void {
@@ -158,6 +152,14 @@ export class Quotas implements NoticeSource {
     }
 
     this.changed.dispose();
+  }
+
+  /**
+   * Reads the quotas after `wait` milliseconds.
+   */
+  private schedule(wait: number): void {
+    this.timer = setTimeout(() => void this.refresh(), wait);
+    this.timer.unref?.();
   }
 
   /**
@@ -213,7 +215,7 @@ export class Quotas implements NoticeSource {
 
       this.known = [...accounts].sort((a, b) => a.provider.localeCompare(b.provider));
       this.fetchedAt = Date.now();
-      this.dueAt = this.fetchedAt + FRESH_MS;
+      this.dueAt = this.fetchedAt + INTERVAL_MS;
       this.lastError = undefined;
 
       if (malformed > 0) {
@@ -231,7 +233,8 @@ export class Quotas implements NoticeSource {
       }
 
       this.lastError = error;
-      this.dueAt = Date.now() + RETRY_MS;
+      this.dueAt = Date.now() + INTERVAL_MS;
+      this.schedule(INTERVAL_MS);
       this.log.warn(`${NOT_UPDATED} ${errorMessage(error)}`);
     }
 

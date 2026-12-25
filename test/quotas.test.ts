@@ -482,9 +482,30 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(1);
       await client.quotas.refresh();
       expect(reads()).toBe(2);
-      client.quotas.requestUpdate();
-      vi.advanceTimersByTime(60_000);
+    });
+
+    it("are read again five minutes after a failure, even if nobody chats", async () => {
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "Date"],
+        now: Date.now(),
+      });
+      gateway.reports = undefined as never;
+      await client.registry.refresh();
       await client.quotas["latest"]["running"];
+      expect(client.quotas.notices).toHaveLength(1);
+
+      for (const state of ["outdated", "current"]) {
+        vi.advanceTimersByTime(4 * 60_000);
+        expect(client.quotas["latest"].isRunning).toBe(false);
+        gateway.reports = state === "current" ? [REPORT] : (undefined as never);
+        vi.advanceTimersByTime(60_000);
+        await client.quotas["latest"]["running"];
+        expect(client.quotas.state).toBe(state);
+      }
+
+      expect(client.quotas.notices).toEqual([]);
+      vi.advanceTimersByTime(HOUR);
+      expect(client.quotas["latest"].isRunning).toBe(false);
       expect(reads()).toBe(3);
     });
 
