@@ -159,6 +159,7 @@ export const window = {
   createInputBox: () => new QuickInput(),
   showWarningMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
   showInformationMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
+  showErrorMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
 };
 
 export class MarkdownString {

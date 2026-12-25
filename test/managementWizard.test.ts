@@ -1,7 +1,7 @@
 import type { MockGateway } from "./support/gateway.ts";
 import type { Answer } from "./support/user.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands } from "vscode";
+import { commands, window } from "vscode";
 import manifest from "../package.json" with { type: "json" };
 import { CommandId } from "../src/extension/commandId.ts";
 import { Commands } from "../src/extension/commands.ts";
@@ -166,6 +166,7 @@ describe("the commands", () => {
         store: async () => {
           await closing();
           openWhileSaving.push(QuickInput.visible);
+          throw new Error("The keyring is locked.");
         },
       },
     } as never);
@@ -184,7 +185,7 @@ describe("the commands", () => {
       client.utilityModels,
       client.quotas,
     );
-    new Commands(wizard, setup, { show: showLogs } as never).register();
+    new Commands(wizard, setup, { error() {}, show: showLogs } as never).register();
     QuickInput.visible = undefined;
   });
 
@@ -233,9 +234,11 @@ describe("the commands", () => {
     expect(steps).toHaveLength(2);
   });
 
-  it("close the panel while they save", async () => {
+  it("close the panel while they save, and show an error if that fails", async () => {
+    const show = vi.spyOn(window, "showErrorMessage");
     await run(CommandId.SetToken, "secret");
     await run(CommandId.Manage, "Set Gateway Token", "secret");
+    expect(show.mock.calls).toEqual([["The keyring is locked."], ["The keyring is locked."]]);
     expect(openWhileSaving).toEqual([undefined, undefined]);
   });
 

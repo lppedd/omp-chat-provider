@@ -87,6 +87,7 @@ export class GatewaySetup {
     const picked = await window.showWarningMessage(plainText(errorMessage(error)), label);
 
     if (picked === label) {
+      // The command also shows an error if saving fails.
       await commands.executeCommand(rejected ? CommandId.SetToken : CommandId.Configure);
     }
   }
