@@ -1,11 +1,11 @@
 import type { ExtensionContext } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, ProgressLocation, window } from "vscode";
-import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../injectionTokens.ts";
 import { CommandId } from "./commandId.ts";
+import { GatewayConnection } from "./gatewayConnection.ts";
 import { ConnectionSettings } from "./settings.ts";
 
 /**
@@ -20,7 +20,7 @@ export class GatewaySetup {
   constructor(
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
-    @Inject(ModelRegistry) private readonly registry: ModelRegistry,
+    @Inject(GatewayConnection) private readonly connection: GatewayConnection,
   ) {}
 
   /**
@@ -29,7 +29,7 @@ export class GatewaySetup {
    * gateway only when they need it.
    */
   async welcome(): Promise<void> {
-    await this.registry.refresh();
+    await this.connection.refresh();
 
     if (this.context.globalState.get<boolean>(WELCOMED_KEY, false)) {
       return;
@@ -37,8 +37,8 @@ export class GatewaySetup {
 
     await this.context.globalState.update(WELCOMED_KEY, true);
 
-    if (this.registry.error !== undefined) {
-      await this.offerFix(this.registry.error);
+    if (this.connection.error !== undefined) {
+      await this.offerFix(this.connection.error);
     }
   }
 
@@ -56,7 +56,7 @@ export class GatewaySetup {
   }
 
   /**
-   * Removes the token. The registry notices it and reconnects without one, in all windows.
+   * Removes the token. The connection notices it and reconnects without one, in all windows.
    */
   async clearToken(): Promise<void> {
     const wasStored = await this.settings.clearToken();
@@ -70,18 +70,20 @@ export class GatewaySetup {
    * that something is going on. A gateway that doesn't answer is given up after 15 seconds.
    */
   async refresh(): Promise<void> {
-    const models = await window.withProgress(
+    await window.withProgress(
       {
         location: ProgressLocation.Window,
         title: "Connecting to the OMP gateway…",
       },
-      async () => this.registry.refresh(true),
+      async () => this.connection.refresh(true),
     );
 
-    if (this.registry.error !== undefined) {
-      void this.offerFix(this.registry.error);
+    if (this.connection.error !== undefined) {
+      void this.offerFix(this.connection.error);
     } else {
-      void window.showInformationMessage(`OMP gateway connected: ${models.length} chat models.`);
+      void window.showInformationMessage(
+        `OMP gateway connected: ${this.connection.discovery?.models.length ?? 0} chat models.`,
+      );
     }
   }
 

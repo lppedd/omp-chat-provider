@@ -2,7 +2,7 @@
  * Where the gateway is and how to sign in to it. Both can change while VS Code runs, so
  * they are read anew for every request.
  */
-export interface Connection {
+export interface GatewayEndpoint {
   /**
    * Calls the listener when the address or the token has changed.
    */

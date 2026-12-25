@@ -5,12 +5,13 @@ import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ReplyStore } from "./chat/replyStore.ts";
 import { Commands } from "./extension/commands.ts";
+import { GatewayConnection } from "./extension/gatewayConnection.ts";
 import { GatewaySetup } from "./extension/gatewaySetup.ts";
 import { ConnectionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog, INoticeSource } from "./injectionTokens.ts";
+import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "./injectionTokens.ts";
 import { Panel } from "./wizard/panel.ts";
 import { ManagementWizard } from "./wizard/managementWizard.ts";
 
@@ -26,14 +27,15 @@ export function activate(context: ExtensionContext): void {
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: context })
     .register(ILog, { useValue: log })
-    .register(IConnection, { useExisting: ConnectionSettings })
+    .register(IGatewayEndpoint, { useExisting: ConnectionSettings })
     .register(ConnectionSettings)
+    .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)
     .register(UtilityModels)
     .register(GatewaySetup)
     .register(Quotas)
-    .register(INoticeSource, { useExisting: ModelRegistry })
+    .register(INoticeSource, { useExisting: GatewayConnection })
     .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider)

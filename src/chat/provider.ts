@@ -9,19 +9,20 @@ import type {
   Progress,
   ProvideLanguageModelChatResponseOptions,
 } from "vscode";
-import type { Connection } from "../gateway/connection.ts";
+import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, EventEmitter, LanguageModelError } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
+import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
-import { IConnection, ILog } from "../injectionTokens.ts";
+import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
@@ -46,7 +47,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   readonly onDidChangeLanguageModelChatInformation = this.changed.event;
 
   constructor(
-    @Inject(IConnection) private readonly connection: Connection,
+    @Inject(IGatewayEndpoint) private readonly endpoint: GatewayEndpoint,
+    @Inject(GatewayConnection) private readonly connection: GatewayConnection,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(ReplyStore) private readonly store: ReplyStore,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
@@ -55,7 +57,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
     this.subscriptions = [
-      registry.onDidChange(() => this.changed.fire()),
+      registry.onDidChangeModels(() => this.changed.fire()),
       utilityModels.onDidChange(() => this.changed.fire()),
     ];
   }
@@ -77,12 +79,16 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     options: PrepareLanguageModelChatModelOptions,
     token: CancellationToken,
   ): Promise<OmpModel[]> {
-    if (!options.silent && (await this.registry.refresh()).length === 0) {
+    await this.connection.refresh();
+
+    if (!options.silent && this.registry.models.length === 0) {
       await commands.executeCommand(CommandId.Configure);
+      await this.connection.refresh();
     }
 
-    const models = await this.registry.refresh();
-    return token.isCancellationRequested ? [] : withUtilityAliases(models, this.utilityModels.configuredIds());
+    return token.isCancellationRequested
+      ? []
+      : withUtilityAliases(this.registry.models, this.utilityModels.configuredIds());
   }
 
   /**
@@ -118,8 +124,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       const restored = conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store);
       const request = buildRequest(model, messages, options, conversation ?? chat, restored);
       const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
-      const url = this.connection.url;
-      const client = new GatewayClient(url, await this.connection.token(url));
+      const url = this.endpoint.url;
+      const client = new GatewayClient(url, await this.endpoint.token(url));
 
       for await (const event of client.stream(request, abort.signal)) {
         writer.handle(event);
@@ -137,7 +143,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
 
-      void this.registry.checkAfter(error);
+      void this.connection.checkAfter(error);
 
       if (error instanceof GatewayTokenError) {
         void this.gatewaySetup.offerFix(error);

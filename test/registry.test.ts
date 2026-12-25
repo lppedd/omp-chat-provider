@@ -41,23 +41,23 @@ describe("the model registry", () => {
       setTimeout(() => response.destroy(), 20);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    client.connection.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    await client.registry.refresh();
-    expect(client.registry.error).toMatchObject({ name: "GatewayConnectionLostError" });
+    client.endpoint.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await client.connection.refresh();
+    expect(client.connection.error).toMatchObject({ name: "GatewayConnectionLostError" });
     server.close();
   });
 
   describe("a refresh that is running", () => {
     it("ends before VS Code's request to add the provider asks for an address", async () => {
       const run = vi.spyOn(commands, "executeCommand");
-      void client.registry.refresh();
+      void client.connection.refresh();
       await reached();
       const adding = client.provider.provideLanguageModelChatInformation({ silent: false }, {} as never);
       release();
       expect(await adding).toHaveLength(1);
       expect(run).not.toHaveBeenCalled();
       gateway.models = [];
-      await client.registry.refresh(true);
+      await client.connection.refresh(true);
       await client.provider.provideLanguageModelChatInformation({ silent: false }, {} as never);
       expect(run).toHaveBeenCalledOnce();
     });
@@ -65,11 +65,11 @@ describe("the model registry", () => {
     it("doesn't hold up the connection to another gateway", async () => {
       const other = await startGateway();
       other.models = [{ ...MODEL, id: "other" }];
-      const first = client.registry.refresh();
+      const first = client.models();
       await reached();
-      client.connection.url = other.url;
+      client.endpoint.url = other.url;
       client.reconnect();
-      const second = client.registry.refresh();
+      const second = client.models();
 
       // Everyone gets the new models, also who asked before the change.
       for (const models of await Promise.all([first, second])) {
@@ -84,15 +84,15 @@ describe("the model registry", () => {
     });
 
     it("brings no models back once the token is gone", async () => {
-      const running = client.registry.refresh();
+      const running = client.models();
       await reached();
-      client.connection.token = async () => undefined;
+      client.endpoint.token = async () => undefined;
       client.reconnect();
       release();
       expect(await running).toEqual([]);
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(client.registry.models).toEqual([]);
-      expect(client.registry.error).toBeInstanceOf(GatewayTokenError);
+      expect(client.connection.error).toBeInstanceOf(GatewayTokenError);
     });
   });
 });

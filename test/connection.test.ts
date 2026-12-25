@@ -95,7 +95,7 @@ describe("the connection to the gateway", () => {
       const user = scriptedUser();
       user.answers.push(...answers);
       const none = {} as never;
-      await new ManagementWizard(new Panel(), connection, createSetup(), none, none, none).configure();
+      await new ManagementWizard(new Panel(), connection, createSetup(), none, none, none, none).configure();
       return user;
     };
 
@@ -137,8 +137,8 @@ describe("the connection to the gateway", () => {
 
         for (const error of errors) {
           show.mockClear();
-          const registry = { refresh: refresh, error: error };
-          await new GatewaySetup({ globalState: globalState } as never, connection, registry as never).welcome();
+          const gateway = { refresh: refresh, error: error };
+          await new GatewaySetup({ globalState: globalState } as never, connection, gateway as never).welcome();
           messages.push(show.mock.calls.length);
         }
 

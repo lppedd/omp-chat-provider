@@ -6,11 +6,12 @@ import { EventEmitter } from "vscode";
 import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
+import { GatewayConnection } from "../../src/extension/gatewayConnection.ts";
 import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog, INoticeSource } from "../../src/injectionTokens.ts";
+import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "../../src/injectionTokens.ts";
 
 /**
  * Connects the extension's components to a gateway, without VS Code. Tests use it to list
@@ -26,7 +27,7 @@ export function createClient(url: string, token: string | undefined, storage = "
     error: (line: string) => (levels.push("error"), logs.push(line)),
   } as never;
   const connectionChanged = new EventEmitter<void>();
-  const connection = {
+  const endpoint = {
     url: url,
     token: async () => token,
     onDidChange: connectionChanged.event,
@@ -35,16 +36,18 @@ export function createClient(url: string, token: string | undefined, storage = "
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
     .register(ILog, { useValue: log })
-    .register(IConnection, { useValue: connection })
+    .register(IGatewayEndpoint, { useValue: endpoint })
     .register(GatewaySetup, { useValue: { offerFix: async () => void rejected.count++ } as never })
+    .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)
     .register(UtilityModels)
     .register(Quotas)
-    .register(INoticeSource, { useExisting: ModelRegistry })
+    .register(INoticeSource, { useExisting: GatewayConnection })
     .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider);
+  const connection = container.resolve(GatewayConnection);
   const registry = container.resolve(ModelRegistry);
   const store = container.resolve(ReplyStore);
   const provider = container.resolve(OmpChatProvider);
@@ -58,6 +61,7 @@ export function createClient(url: string, token: string | undefined, storage = "
   return {
     logs: logs,
     levels: levels,
+    endpoint: endpoint,
     connection: connection,
     reconnect: () => connectionChanged.fire(),
     registry: registry,

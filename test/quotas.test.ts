@@ -76,7 +76,7 @@ describe("quotas and the status bar", () => {
   const list = async () => {
     const { shown } = scriptedUser();
     const none = {} as never;
-    await new ManagementWizard(new Panel(), none, none, none, none, client.quotas).showQuotas();
+    await new ManagementWizard(new Panel(), none, none, none, none, none, client.quotas).showQuotas();
     return shown[0]!.items;
   };
 
@@ -253,12 +253,12 @@ describe("quotas and the status bar", () => {
 
     it("are errors if there is no connection, but not while it is still being made", async () => {
       await connect();
-      client.connection.url = gateway.url.replace("127.0.0.1", "localhost");
-      client.connection.token = async () => undefined;
+      client.endpoint.url = gateway.url.replace("127.0.0.1", "localhost");
+      client.endpoint.token = async () => undefined;
       client.reconnect();
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(rows()).toEqual([["Reading the quotas…"]]);
-      await client.registry.refresh();
+      await client.connection.refresh();
       expect(item()).toMatchObject({
         text: "$(error) OMP Chat Provider",
         accessibilityInformation: {
@@ -269,8 +269,8 @@ describe("quotas and the status bar", () => {
         [expect.stringMatching(/codicon-error.*The OMP gateway at http:\/\/localhost:\d+ needs a token\.$/)],
         ["Click to open the menu, then choose Set Gateway Token."],
       ]);
-      client.connection.token = async () => TOKEN;
-      await client.registry.refresh(true);
+      client.endpoint.token = async () => TOKEN;
+      await client.connection.refresh(true);
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(tooltip()).not.toContain("codicon");
     });
@@ -300,9 +300,9 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("62%&nbsp;used");
 
       gateway = await startGateway();
-      client.connection.url = gateway.url;
-      await client.registry.refresh(true);
-      expect(client.registry.notices).toEqual([]);
+      client.endpoint.url = gateway.url;
+      await client.connection.refresh(true);
+      expect(client.connection.notices).toEqual([]);
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
     });
 
@@ -327,14 +327,14 @@ describe("quotas and the status bar", () => {
         ["This extension was tested with version 19, so some features may not work."],
       ]);
       await gateway.stop();
-      await client.registry.refresh(true);
-      expect(client.registry.notices).toMatchObject([{ severity: "error" }]);
+      await client.connection.refresh(true);
+      expect(client.connection.notices).toMatchObject([{ severity: "error" }]);
     });
 
     it("are also in the log, with a matching level, every time", async () => {
       const last = () => [client.levels.at(-1), client.logs.at(-1)];
       const logged = (level: string) => {
-        const { title } = [...client.registry.notices, ...client.quotas.notices][0]!;
+        const { title } = [...client.connection.notices, ...client.quotas.notices][0]!;
         expect(last()).toEqual([level, expect.stringContaining(title)]);
       };
 
@@ -342,7 +342,7 @@ describe("quotas and the status bar", () => {
       await connect();
       logged("info");
       gateway.models = [...gateway.models, {}];
-      await client.registry.refresh(true);
+      await client.connection.refresh(true);
       logged("warn");
 
       gateway.reports = undefined as never;
@@ -354,18 +354,18 @@ describe("quotas and the status bar", () => {
       expect(failures).toHaveLength(2);
       expect(client.levels.at(-1)).toBe("warn");
 
-      client.connection.token = async () => undefined;
-      await client.registry.refresh(true);
+      client.endpoint.token = async () => undefined;
+      await client.connection.refresh(true);
       logged("error");
       expect(client.logs.at(-1)).toContain('Run "OMP Chat Provider: Set Gateway Token"');
     });
 
     it("don't touch the tooltip if nothing has changed", async () => {
       await gateway.stop();
-      await client.registry.refresh();
+      await client.connection.refresh();
       const before = item().tooltip;
       expect(tooltip()).toContain("Is <code>omp auth-gateway serve</code> running?");
-      await client.registry.refresh(true);
+      await client.connection.refresh(true);
       expect(item().tooltip).toBe(before);
     });
 
@@ -490,7 +490,7 @@ describe("quotas and the status bar", () => {
         now: Date.now(),
       });
       gateway.reports = undefined as never;
-      await client.registry.refresh();
+      await client.connection.refresh();
       await client.quotas["latest"]["running"];
       expect(client.quotas.notices).toHaveLength(1);
 
@@ -513,7 +513,7 @@ describe("quotas and the status bar", () => {
       await connect();
       const other = await startGateway();
       const late = client.quotas.refresh();
-      client.connection.url = other.url;
+      client.endpoint.url = other.url;
       client.reconnect();
       expect(client.quotas.accounts).toEqual([]);
       expect(client.quotas.updatedAt).toBeUndefined();

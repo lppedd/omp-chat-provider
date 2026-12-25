@@ -1,14 +1,14 @@
 import type { Disposable, LogOutputChannel } from "vscode";
-import type { Connection } from "../gateway/connection.ts";
+import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
-import { ModelRegistry } from "../chat/registry.ts";
+import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage } from "../shared.ts";
-import { IConnection, ILog } from "../injectionTokens.ts";
+import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 
 /**
  * How long to wait after reading the quotas, unless the user asks: 5 minutes. OMP itself
@@ -57,17 +57,22 @@ export class Quotas implements NoticeSource {
   readonly onDidChangeNotices = this.changed.event;
 
   constructor(
-    @Inject(IConnection) private readonly connection: Connection,
-    @Inject(ModelRegistry) private readonly registry: ModelRegistry,
+    @Inject(IGatewayEndpoint) private readonly endpoint: GatewayEndpoint,
+    @Inject(GatewayConnection) private readonly connection: GatewayConnection,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
     this.subscriptions = [
-      registry.onDidReset(() => this.clear()),
-      registry.onDidRefresh(() => {
-        if (registry.error === undefined) {
-          this.requestUpdate();
-        } else {
-          this.changed.fire();
+      connection.onDidChangeState((state) => {
+        switch (state) {
+          case "connecting":
+            this.clear();
+            break;
+          case "connected":
+            this.requestUpdate();
+            break;
+          case "failed":
+            this.changed.fire();
+            break;
         }
       }),
     ];
@@ -99,10 +104,10 @@ export class Quotas implements NoticeSource {
 
   /**
    * Tells the user if only the quotas can't be read. A failed connection is reported by
-   * `ModelRegistry`.
+   * `GatewayConnection`.
    */
   get notices(): readonly Notice[] {
-    return this.lastError === undefined || this.registry.error !== undefined
+    return this.lastError === undefined || this.connection.error !== undefined
       ? []
       : [
           {
@@ -167,7 +172,7 @@ export class Quotas implements NoticeSource {
    * cause of everything else.
    */
   private get failure(): unknown {
-    return this.registry.error ?? this.lastError;
+    return this.connection.error ?? this.lastError;
   }
 
   /**
@@ -197,16 +202,16 @@ export class Quotas implements NoticeSource {
    */
   private async fetch(signal: AbortSignal): Promise<void> {
     try {
-      if (this.registry.isConnecting || this.registry.error !== undefined) {
-        await this.registry.refresh(!this.registry.isConnecting);
+      if (this.connection.state !== "connected") {
+        await this.connection.refresh(this.connection.state === "failed");
 
-        if (this.registry.error !== undefined) {
+        if (this.connection.error !== undefined) {
           return;
         }
       }
 
-      const url = this.connection.url;
-      const client = new GatewayClient(url, await this.connection.token(url));
+      const url = this.endpoint.url;
+      const client = new GatewayClient(url, await this.endpoint.token(url));
       const { accounts, malformed } = await client.usage(signal);
 
       if (signal.aborted) {
@@ -223,12 +228,12 @@ export class Quotas implements NoticeSource {
       }
     } catch (error) {
       if (!signal.aborted) {
-        await this.registry.checkAfter(error);
+        await this.connection.checkAfter(error);
       }
 
-      // Without a connection, `ModelRegistry` reports the problem. The quotas are then read
-      // as soon as it is back.
-      if (signal.aborted || this.registry.error !== undefined) {
+      // Without a connection, `GatewayConnection` reports the problem. The quotas are then
+      // read as soon as it is back.
+      if (signal.aborted || this.connection.error !== undefined) {
         return;
       }
 

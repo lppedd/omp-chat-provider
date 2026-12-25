@@ -771,7 +771,7 @@ describe("the chat provider", () => {
   describe("models", () => {
     const list = async (...models: unknown[]) => {
       gateway.models = models;
-      await client.registry.refresh(true);
+      await client.connection.refresh(true);
       return client.models();
     };
 
@@ -875,7 +875,7 @@ describe("the chat provider", () => {
     it("reports a rejected token", async () => {
       const other = createClient(gateway.url, "wrong");
       expect(await other.models()).toEqual([]);
-      expect(other.registry.error).toMatchObject({ name: "GatewayTokenError" });
+      expect(other.connection.error).toMatchObject({ name: "GatewayTokenError" });
       await expect(other.chat(model, [user("x")])).rejects.toMatchObject({ code: "NoPermissions" });
       expect(other.rejected.count).toBe(1);
       other.dispose();
@@ -894,8 +894,9 @@ describe("the chat provider", () => {
 
     it("keeps the known models while the gateway is away", async () => {
       await gateway.stop();
-      expect(await client.registry.refresh(true)).toHaveLength(1);
-      expect(String(client.registry.error)).toContain("omp auth-gateway serve");
+      await client.connection.refresh(true);
+      expect(client.registry.models).toHaveLength(1);
+      expect(String(client.connection.error)).toContain("omp auth-gateway serve");
     });
 
     it.each([
@@ -903,14 +904,14 @@ describe("the chat provider", () => {
       ["nonsense", "not an OMP gateway"],
     ])("rejects gateway version %s", async (version, message) => {
       gateway.version = version;
-      await client.registry.refresh(true);
-      expect(String(client.registry.error)).toContain(message);
+      await client.connection.refresh(true);
+      expect(String(client.connection.error)).toContain(message);
     });
 
     it("accepts a newer major version with a warning", async () => {
       gateway.version = "20.0.0";
-      await client.registry.refresh(true);
-      expect(client.registry.error).toBeUndefined();
+      await client.connection.refresh(true);
+      expect(client.connection.error).toBeUndefined();
       expect(client.logs.at(-1)).toContain("tested with version 19");
     });
   });

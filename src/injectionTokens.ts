@@ -2,7 +2,7 @@
  * Tokens for what the container cannot create itself. Classes are their own tokens.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
-import type { Connection } from "./gateway/connection.ts";
+import type { GatewayEndpoint } from "./gateway/endpoint.ts";
 import type { NoticeSource } from "./notices.ts";
 import { createType } from "@lppedd/di-wise-neo";
 
@@ -21,7 +21,7 @@ export const ILog = createType<LogOutputChannel>("Log");
  * Where the gateway is and how to sign in to it. `ConnectionSettings` provides it, and
  * tests replace it.
  */
-export const IConnection = createType<Connection>("Connection");
+export const IGatewayEndpoint = createType<GatewayEndpoint>("GatewayEndpoint");
 
 /**
  * What the status bar item shows notices of. Several components are registered for it, and

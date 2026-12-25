@@ -1,5 +1,5 @@
 import type { Disposable, ExtensionContext, SecretStorage } from "vscode";
-import type { Connection } from "../gateway/connection.ts";
+import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 import { isRecord } from "../shared.ts";
@@ -24,7 +24,7 @@ const DEFAULT_URL = "http://127.0.0.1:4000";
  * The token is stored together with the address it was entered for. After a change of the
  * address, the old token is therefore not sent to the new one.
  */
-export class ConnectionSettings implements Connection {
+export class ConnectionSettings implements GatewayEndpoint {
   private readonly changed = new EventEmitter<void>();
   private readonly secrets: SecretStorage;
   private readonly subscriptions: readonly Disposable[];

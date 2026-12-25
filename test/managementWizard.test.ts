@@ -177,11 +177,12 @@ describe("the commands", () => {
       return { dispose() {} };
     });
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id) => registered.get(id)!());
-    const setup = new GatewaySetup({} as never, connection, client.registry);
+    const setup = new GatewaySetup({} as never, connection, client.connection);
     const wizard = new ManagementWizard(
       new Panel(),
       connection,
       setup,
+      client.connection,
       client.registry,
       client.utilityModels,
       client.quotas,
@@ -240,7 +241,7 @@ describe("the commands", () => {
     client.reconnect();
     expect(await status()).toMatch(/^Connecting to http/);
     await gateway.stop();
-    await client.registry.refresh(true);
+    await client.connection.refresh(true);
     expect(await status()).toMatch(/^Error: Cannot reach/);
   });
 
@@ -280,7 +281,7 @@ describe("the commands", () => {
 
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
-    await client.registry.refresh(true);
+    await client.connection.refresh(true);
     const detail = async () => {
       const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
       return shown[0]!.items[0].detail;
@@ -288,7 +289,7 @@ describe("the commands", () => {
 
     expect(await detail()).toBe("The gateway has no models for chats.");
     await gateway.stop();
-    await client.registry.refresh(true);
+    await client.connection.refresh(true);
     expect(await detail()).toContain("Cannot reach");
     expect(settings.size).toBe(0);
   });

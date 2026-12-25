@@ -7,6 +7,7 @@ import { commands } from "vscode";
 import { formatEffort } from "../chat/models.ts";
 import { ModelRegistry } from "../chat/registry.ts";
 import { CommandId } from "../extension/commandId.ts";
+import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { checkUrl, ConnectionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
@@ -142,6 +143,7 @@ export class ManagementWizard {
     @Inject(Panel) private readonly panel: Panel,
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
     @Inject(GatewaySetup) private readonly gatewaySetup: GatewaySetup,
+    @Inject(GatewayConnection) private readonly connection: GatewayConnection,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
     @Inject(Quotas) private readonly quotas: Quotas,
@@ -292,7 +294,8 @@ export class ManagementWizard {
   }
 
   private async askModel(state: ModelState): Promise<Next> {
-    const rows = state.rows ?? this.registry.refresh().then((models) => modelRows(models, this.registry.error));
+    const rows =
+      state.rows ?? this.connection.refresh().then(() => modelRows(this.registry.models, this.connection.error));
     const picked = await this.panel.pick({
       title: "Set Utility Model",
       placeholder: "Pick a small, fast model for commit messages, chat titles and summaries",
@@ -341,14 +344,14 @@ export class ManagementWizard {
   }
 
   private connectionStatus(): string {
-    const { error, isConnecting, models } = this.registry;
+    const { error, state } = this.connection;
 
     if (error !== undefined) {
       return plainText(`Error: ${errorMessage(error)}`);
     }
 
-    return isConnecting
+    return state === "connecting"
       ? `Connecting to ${this.settings.url}…`
-      : `${models.length} chat models from ${this.settings.url}`;
+      : `${this.registry.models.length} chat models from ${this.settings.url}`;
   }
 }
