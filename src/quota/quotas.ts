@@ -15,16 +15,29 @@ import { IConnection, ILog } from "../tokens.ts";
 const FRESH_MS = 5 * 60_000;
 
 /**
+ * How long to wait after a failure, unless the user asks: 1 minute. A gateway that can't
+ * report quotas would otherwise be asked after every reply.
+ */
+const RETRY_MS = 60_000;
+
+/**
  * Keeps the quotas of all accounts behind the gateway.
  *
  * They are read when the gateway connects, after a chat reply and when the user opens the
- * list. The first two wait until the last numbers are 5 minutes old.
+ * list. The first two wait until the last numbers are 5 minutes old, or the last failure
+ * 1 minute.
  */
 export class Quotas {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
   private known: readonly AccountQuota[] = [];
   private fetchedAt = 0;
+
+  /**
+   * From when on `requestUpdate` may read the quotas again, in milliseconds since 1970.
+   */
+  private dueAt = 0;
+
   private lastError: unknown;
   private lastLogged = "";
   private pending: Promise<void> | undefined;
@@ -91,16 +104,15 @@ export class Quotas {
   }
 
   /**
-   * Asks for new numbers without hurry. If the last ones are still current, they are read
-   * once those have aged. That way, the numbers also catch up after the last of several
-   * quick replies.
+   * Asks for new numbers without hurry. If it is too early, they are read as soon as `dueAt`
+   * is reached. That way, the numbers also catch up after the last of several quick replies.
    */
   requestUpdate(): void {
     if (this.timer !== undefined || this.pending !== undefined) {
       return;
     }
 
-    const wait = this.fetchedAt + FRESH_MS - Date.now();
+    const wait = this.dueAt - Date.now();
 
     if (wait <= 0) {
       void this.refresh();
@@ -140,6 +152,7 @@ export class Quotas {
     this.timer = undefined;
     this.known = [];
     this.fetchedAt = 0;
+    this.dueAt = 0;
     this.lastError = undefined;
     this.changed.fire();
   }
@@ -169,6 +182,7 @@ export class Quotas {
 
       this.known = [...accounts].sort((a, b) => a.provider.localeCompare(b.provider));
       this.fetchedAt = Date.now();
+      this.dueAt = this.fetchedAt + FRESH_MS;
       this.lastError = undefined;
 
       if (malformed > 0) {
@@ -180,6 +194,7 @@ export class Quotas {
       }
 
       this.lastError = error;
+      this.dueAt = Date.now() + RETRY_MS;
       this.logOnce(`Cannot read the quotas: ${errorMessage(error)}`);
     } finally {
       if (!signal.aborted) {

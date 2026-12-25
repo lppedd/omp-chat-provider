@@ -251,6 +251,30 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
     });
 
+    it("are not asked for again right after a failure, except by the user", async () => {
+      gateway.reports = undefined as never;
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.error).toBeDefined());
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "Date"],
+        now: Date.now(),
+      });
+
+      for (let turn = 0; turn < 3; turn++) {
+        gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+        await client.chat(model!, [user("Hi")]);
+        await client.quotas["pending"];
+      }
+
+      expect(reads()).toBe(1);
+      await client.quotas.refresh();
+      expect(reads()).toBe(2);
+      client.quotas.requestUpdate();
+      vi.advanceTimersByTime(60_000);
+      await client.quotas["pending"];
+      expect(reads()).toBe(3);
+    });
+
     it("are forgotten together with the gateway they came from", async () => {
       await connect();
       const late = client.quotas.refresh();
