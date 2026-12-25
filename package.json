@@ -1,0 +1,75 @@
+{
+  "publisher": "lppedd",
+  "name": "omp-chat-provider",
+  "displayName": "OMP Chat Provider",
+  "description": "Use oh-my-pi (OMP) models in VS Code chat through your own OMP auth gateway.",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "keywords": [
+    "language-models",
+    "oh-my-pi",
+    "omp"
+  ],
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "engines": {
+    "vscode": "^1.131.0",
+    "node": ">=22.18"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    },
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "ompChatProvider.showLogs",
+        "title": "Show Logs",
+        "category": "OMP Chat Provider"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run build",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^6.1.1",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.125.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-jsdoc": "^65.9.3",
+    "prettier": "^3.10.3",
+    "prettier-plugin-curly": "^0.4.3",
+    "tokenx": "^2.4.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
