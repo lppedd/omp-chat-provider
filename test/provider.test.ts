@@ -4,17 +4,17 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createClient } from "./support/client.ts";
-import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
-import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
 import {
   LanguageModelDataPart,
   LanguageModelTextPart,
-  LanguageModelThinkingPart,
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
-  settings,
-} from "./support/vscode.ts";
+} from "vscode";
+import { createClient } from "./support/client.ts";
+import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
+import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
+// The stable types have no thinking part yet.
+import { LanguageModelThinkingPart, settings } from "./support/vscode.ts";
 
 describe("the chat provider", () => {
   let gateway: MockGateway;
@@ -493,6 +493,7 @@ describe("the chat provider", () => {
         [false, false],
         [true, true],
       ] as const) {
+        // @ts-expect-error VS Code has `isError`, but the stable types don't list it yet.
         const result = new LanguageModelToolResultPart("c", [], isError);
         const body = await ask([user("x"), assistant(new LanguageModelToolCallPart("c", "read", {})), user(result)]);
         expect(body.context.messages.at(-1)).toMatchObject({ role: "toolResult", isError: expected });

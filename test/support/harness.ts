@@ -7,10 +7,11 @@
 import {
   LanguageModelDataPart,
   LanguageModelTextPart,
-  LanguageModelThinkingPart,
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
-} from "./vscode.ts";
+} from "vscode";
+// The stable types have no thinking part yet.
+import { LanguageModelThinkingPart } from "./vscode.ts";
 
 export type Part =
   | LanguageModelTextPart

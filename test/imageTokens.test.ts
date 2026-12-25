@@ -1,11 +1,11 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
+import { LanguageModelDataPart, LanguageModelToolResultPart } from "vscode";
 import { estimateTokens } from "../src/chat/tokens.ts";
 import { imageTokens } from "../src/imageTokens/formulas.ts";
 import { imageRule } from "../src/imageTokens/rules.ts";
 import { imageSize } from "../src/imageTokens/size.ts";
-import { LanguageModelDataPart, LanguageModelToolResultPart } from "./support/vscode.ts";
 
 /**
  * The images to compare, as width and height.

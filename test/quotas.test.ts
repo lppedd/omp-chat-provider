@@ -1,10 +1,10 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, window } from "vscode";
 import { moment } from "../src/quota/format.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { user } from "./support/harness.ts";
-import { commands, window } from "./support/vscode.ts";
 
 const HOUR = 60 * 60_000;
 
@@ -68,7 +68,7 @@ describe("quotas and the status bar", () => {
   };
 
   const list = async (pick?: string) => {
-    let items: any[] = [];
+    let items: readonly any[] = [];
 
     vi.spyOn(window, "showQuickPick").mockImplementationOnce(async (promise) => {
       items = await promise;

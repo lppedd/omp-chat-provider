@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { window } from "vscode";
 import { ConnectionSettings } from "../src/extension/settings.ts";
-import { settings, window } from "./support/vscode.ts";
+import { settings } from "./support/vscode.ts";
 
 const OLD = "http://127.0.0.1:4000";
 const NEW = "http://example.com:4000";
