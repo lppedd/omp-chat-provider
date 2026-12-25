@@ -1,7 +1,8 @@
 import type { AddressInfo } from "node:net";
 import type { MockGateway } from "./support/gateway.ts";
 import { createServer } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands } from "vscode";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 
@@ -46,6 +47,20 @@ describe("the model registry", () => {
   });
 
   describe("a refresh that is running", () => {
+    it("ends before VS Code's request to add the provider asks for an address", async () => {
+      const run = vi.spyOn(commands, "executeCommand");
+      void client.registry.refresh();
+      await reached();
+      const adding = client.provider.provideLanguageModelChatInformation({ silent: false }, {} as never);
+      release();
+      expect(await adding).toHaveLength(1);
+      expect(run).not.toHaveBeenCalled();
+      gateway.models = [];
+      await client.registry.refresh(true);
+      await client.provider.provideLanguageModelChatInformation({ silent: false }, {} as never);
+      expect(run).toHaveBeenCalledOnce();
+    });
+
     it("doesn't hold up the connection to another gateway", async () => {
       const other = await startGateway();
       other.models = [{ ...MODEL, id: "other" }];

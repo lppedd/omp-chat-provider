@@ -68,14 +68,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
   /**
    * Lists the models, including the hidden copies for utility jobs. If VS Code asks
-   * because the user is adding the provider (not `silent`) and there are no models yet,
+   * because the user is adding the provider (not `silent`) and the gateway offers none,
    * the connection is set up first.
    */
   async provideLanguageModelChatInformation(
     options: PrepareLanguageModelChatModelOptions,
     token: CancellationToken,
   ): Promise<OmpModel[]> {
-    if (!options.silent && this.registry.models.length === 0) {
+    if (!options.silent && (await this.registry.refresh()).length === 0) {
       await commands.executeCommand(CommandId.Configure);
     }
 
