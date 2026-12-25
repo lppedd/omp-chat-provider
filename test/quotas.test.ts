@@ -1,5 +1,6 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noticeTable, sortNotices } from "../src/extension/noticeTable.ts";
 import { moment, timeZone } from "../src/quota/format.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
@@ -66,7 +67,7 @@ describe("quotas and the status bar", () => {
    */
   const connect = async () => {
     await client.models();
-    await vi.waitFor(() => expect(client.quotas.updatedAt ?? client.quotas.error).toBeDefined());
+    await vi.waitFor(() => expect(client.quotas.state).not.toBe("pending"));
   };
 
   /**
@@ -243,13 +244,95 @@ describe("quotas and the status bar", () => {
       const items = await list();
       expect(items[0]).toMatchObject({ label: "$(warning) Quotas are not up to date" });
       expect(items[0].detail).toContain('Is "omp auth-gateway serve" running?');
-      expect(rows()[0]).toEqual([
-        expect.stringMatching(
-          /^Error: Cannot reach the OMP gateway .* Is <code>omp auth-gateway serve<\/code> running\?/,
-        ),
-      ]);
-      expect(rows()).toHaveLength(5);
+      expect(rows()).toHaveLength(6);
       expect(tooltip()).toContain("62%&nbsp;used");
+    });
+  });
+
+  describe("notices", () => {
+    const item = () => client.statusBar["item"];
+
+    it("are errors if there is no connection, but not while it is still being made", async () => {
+      await connect();
+      client.connection.url = gateway.url.replace("127.0.0.1", "localhost");
+      client.connection.token = async () => undefined;
+      client.registry.reset();
+      expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
+      expect(rows()).toEqual([["Reading the quotas…"]]);
+      await client.registry.refresh();
+      expect(item()).toMatchObject({
+        text: "$(error) OMP Chat Provider",
+        accessibilityInformation: {
+          label: expect.stringMatching(/^OMP Chat Provider, error: The OMP gateway at .* needs a token\.$/),
+        },
+      });
+      expect(rows()).toEqual([
+        [expect.stringMatching(/codicon-error.*The OMP gateway at http:\/\/localhost:\d+ needs a token\.$/)],
+        ["Click to open the menu, then choose Set Gateway Token."],
+      ]);
+      client.connection.token = async () => TOKEN;
+      await client.registry.refresh(true);
+      expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
+      expect(tooltip()).not.toContain("codicon");
+    });
+
+    it("are only warnings if the quotas can't be read, and the last ones stay", async () => {
+      await connect();
+      gateway.reports = undefined as never;
+      await client.quotas.refresh();
+      expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
+      expect(rows().slice(0, 3)).toEqual([
+        [expect.stringMatching(/codicon-warning.*The quotas could not be updated\.$/)],
+        ["The OMP gateway sent the quotas in an unknown format."],
+        ["anthropic · me_too@example.com · Max 20x"],
+      ]);
+      expect(tooltip()).toContain("</table>\n<hr>\n<table>");
+    });
+
+    it("are also in the log, with a matching level, every time", async () => {
+      const last = () => [client.levels.at(-1), client.logs.at(-1)];
+      const logged = (level: string) => {
+        const { title } = [...client.registry.notices, ...client.quotas.notices][0]!;
+        expect(last()).toEqual([level, expect.stringContaining(title)]);
+      };
+
+      await connect();
+      gateway.reports = undefined as never;
+      await client.quotas.refresh();
+      await client.quotas.refresh();
+      const failures = client.logs.filter((line) =>
+        line.startsWith("The quotas could not be updated. The OMP gateway"),
+      );
+      expect(failures).toHaveLength(2);
+      expect(client.levels.at(-1)).toBe("warn");
+
+      client.connection.token = async () => undefined;
+      await client.registry.refresh(true);
+      logged("error");
+      expect(client.logs.at(-1)).toContain('Run "OMP Chat Provider: Set Gateway Token"');
+    });
+
+    it("don't touch the tooltip if nothing has changed", async () => {
+      await gateway.stop();
+      await client.registry.refresh();
+      const before = item().tooltip;
+      expect(tooltip()).toContain("Is <code>omp auth-gateway serve</code> running?");
+      await client.registry.refresh(true);
+      expect(item().tooltip).toBe(before);
+    });
+
+    it("are sorted by severity, and take nothing in them for HTML or icons", () => {
+      const [first, second, third] = sortNotices([
+        { severity: "information", title: "C" },
+        {
+          severity: "warning",
+          title: "A",
+          detail: "<b>$(error)</b>\n\n`x`",
+        },
+        { severity: "warning", title: "B" },
+      ]);
+      expect([first, second, third].map((notice) => notice?.title)).toEqual(["A", "B", "C"]);
+      expect(noticeTable([first!])).toContain("<td>&lt;b>$(error)&lt;/b> <code>x</code></td>");
     });
   });
 
@@ -336,7 +419,7 @@ describe("quotas and the status bar", () => {
     it("are not asked for again right after a failure, except by the user", async () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();
-      await vi.waitFor(() => expect(client.quotas.error).toBeDefined());
+      await vi.waitFor(() => expect(client.quotas.state).toBe("outdated"));
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout", "Date"],
         now: Date.now(),
@@ -371,17 +454,10 @@ describe("quotas and the status bar", () => {
       await other.stop();
     });
 
-    it("log every failure, also if it is the same as the one before", async () => {
-      gateway.reports = undefined as never;
-      await connect();
-      await client.quotas.refresh();
-      expect(client.logs.filter((line) => line.startsWith("Cannot read the quotas"))).toHaveLength(2);
-    });
-
     it("do not break the chat when the gateway cannot report them", async () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();
-      await vi.waitFor(() => expect(client.quotas.error).toBeDefined());
+      await vi.waitFor(() => expect(client.quotas.state).toBe("outdated"));
       expect(tooltip()).toContain("unknown format");
       gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
       expect(await client.chat(model!, [user("Hi")])).not.toHaveLength(0);

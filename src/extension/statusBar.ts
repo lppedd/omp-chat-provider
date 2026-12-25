@@ -1,9 +1,12 @@
 import type { Disposable, StatusBarItem } from "vscode";
-import { Inject } from "@lppedd/di-wise-neo";
+import type { NoticeSource } from "../notices.ts";
+import { Inject, InjectAll } from "@lppedd/di-wise-neo";
 import { MarkdownString, StatusBarAlignment, window } from "vscode";
-import { CommandId } from "./commandId.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { quotaTable } from "../quota/quotaTable.ts";
+import { INoticeSource } from "../tokens.ts";
+import { CommandId } from "./commandId.ts";
+import { noticeTable, sortNotices } from "./noticeTable.ts";
 
 /**
  * What the item is called, both in the status bar and in the menu that hides its items.
@@ -16,19 +19,30 @@ const NAME = "OMP Chat Provider";
 const ICON = "$(omp-chat-provider)";
 
 /**
- * The "OMP Chat Provider" item in the status bar. Pointing at it shows the quotas of all
- * accounts, and a click opens the extension's menu.
+ * The "OMP Chat Provider" item in the status bar. Pointing at it shows what the user should
+ * know at the moment, then the quotas of all accounts. A click opens the extension's menu.
  */
 export class StatusBar {
   private readonly item: StatusBarItem;
   private readonly subscriptions: Disposable[];
 
-  constructor(@Inject(Quotas) private readonly quotas: Quotas) {
+  /**
+   * The HTML of the tooltip.
+   */
+  private tooltip: string | undefined;
+
+  constructor(
+    @InjectAll(INoticeSource) private readonly sources: readonly NoticeSource[],
+    @Inject(Quotas) private readonly quotas: Quotas,
+  ) {
     this.item = window.createStatusBarItem("ompChatProvider.quotas", StatusBarAlignment.Right, 100);
     this.item.name = NAME;
-    this.item.text = `${ICON} ${NAME}`;
     this.item.command = CommandId.Manage;
-    this.subscriptions = [this.item, quotas.onDidChange(() => this.render())];
+    this.subscriptions = [
+      this.item,
+      quotas.onDidChange(() => this.render()),
+      ...sources.map((source) => source.onDidChangeNotices(() => this.render())),
+    ];
     this.render();
     this.item.show();
   }
@@ -40,12 +54,27 @@ export class StatusBar {
   }
 
   /**
-   * Rebuilds the tooltip. VS Code offers no way to do this when it opens, so it is always
-   * kept ready.
+   * Updates the icon and the tooltip. VS Code doesn't say when it opens the tooltip, so it is
+   * always kept ready.
    */
   private render(): void {
-    const markdown = new MarkdownString(quotaTable(this.quotas));
-    markdown.supportHtml = true;
-    this.item.tooltip = markdown;
+    const notices = sortNotices(this.sources.flatMap((source) => source.notices));
+    const error = notices.find(({ severity }) => severity === "error");
+    this.item.text = `${error === undefined ? ICON : "$(error)"} ${NAME}`;
+    // Screen readers don't read icons.
+    this.item.accessibilityInformation = {
+      label: error === undefined ? NAME : `${NAME}, error: ${error.title}`,
+    };
+
+    const tables = [notices.length === 0 ? undefined : noticeTable(notices), quotaTable(this.quotas)];
+    const tooltip = tables.filter((table) => table !== undefined).join("\n<hr>\n");
+
+    // An open tooltip would flicker with every attempt to reconnect.
+    if (tooltip !== this.tooltip) {
+      const markdown = new MarkdownString(tooltip);
+      markdown.supportHtml = true;
+      this.item.tooltip = markdown;
+      this.tooltip = tooltip;
+    }
   }
 }

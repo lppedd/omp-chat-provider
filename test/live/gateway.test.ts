@@ -133,7 +133,7 @@ describe("the extension with a real gateway", () => {
   it("reads the quotas that OMP got from a provider", async () => {
     const client = createClient(stack.url, stack.token);
     await client.quotas.refresh();
-    expect(client.quotas.error).toBeUndefined();
+    expect(client.quotas.state).toBe("current");
     expect(client.quotas.accounts.toSorted((a, b) => a.provider.localeCompare(b.provider))).toMatchObject([
       {
         provider: "kimi-code",

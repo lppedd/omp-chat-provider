@@ -3,6 +3,7 @@
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { Connection } from "./gateway/connection.ts";
+import type { NoticeSource } from "./notices.ts";
 import { createType } from "@lppedd/di-wise-neo";
 
 /**
@@ -21,3 +22,9 @@ export const ILog = createType<LogOutputChannel>("Log");
  * tests replace it.
  */
 export const IConnection = createType<Connection>("Connection");
+
+/**
+ * What the status bar item shows notices of. Several components are registered for it, and
+ * the order counts for notices that are equally serious.
+ */
+export const INoticeSource = createType<NoticeSource>("NoticeSource");

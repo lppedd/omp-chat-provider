@@ -284,7 +284,7 @@ export class ManagementWizard {
     const picked = await this.panel.pick({
       title: "OMP Quotas",
       placeholder: `Limits of the accounts behind your OMP gateway (all times ${timeZone()})`,
-      items: this.quotas.refresh().then(() => quotaRows(this.quotas.accounts, this.quotas.error)),
+      items: this.quotas.refresh().then((error) => quotaRows(this.quotas.accounts, error)),
       canFilter: false,
       canGoBack: state.back !== undefined,
     });

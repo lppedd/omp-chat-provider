@@ -10,7 +10,7 @@ import { ConnectionSettings, TOKEN_KEY } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog } from "./tokens.ts";
+import { IConnection, IExtensionContext, ILog, INoticeSource } from "./tokens.ts";
 import { Panel } from "./wizard/panel.ts";
 import { ManagementWizard } from "./wizard/managementWizard.ts";
 
@@ -33,6 +33,8 @@ export function activate(context: ExtensionContext): void {
     .register(UtilityModels)
     .register(GatewaySetup)
     .register(Quotas)
+    .register(INoticeSource, { useExisting: ModelRegistry })
+    .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider)
     .register(Panel)

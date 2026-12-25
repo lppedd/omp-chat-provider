@@ -1,12 +1,14 @@
 import type { LogOutputChannel } from "vscode";
 import type { Connection } from "../gateway/connection.ts";
+import type { Notice, NoticeSource } from "../notices.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
+import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
-import { errorMessage } from "../shared.ts";
+import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 import { toOmpModels } from "./models.ts";
 
@@ -33,10 +35,11 @@ const MAX_RETRY_MS = 5 * 60_000;
  * seconds. If the gateway can't be reached, the last known models stay, and it is tried
  * again after 10 seconds, then at growing intervals of up to 5 minutes.
  */
-export class ModelRegistry {
+export class ModelRegistry implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
   private readonly refreshed = new EventEmitter<void>();
   private readonly wasReset = new EventEmitter<void>();
+  private readonly noticesChanged = new EventEmitter<void>();
   private readonly latest = new LatestRun();
   private known: OmpModel[] = [];
 
@@ -72,6 +75,8 @@ export class ModelRegistry {
    */
   readonly onDidReset = this.wasReset.event;
 
+  readonly onDidChangeNotices = this.noticesChanged.event;
+
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
     @Inject(ILog) private readonly log: LogOutputChannel,
@@ -86,6 +91,14 @@ export class ModelRegistry {
    */
   get error(): unknown {
     return this.lastError;
+  }
+
+  /**
+   * Tells the user why there is no connection. While the first attempt is still running,
+   * there is nothing to tell.
+   */
+  get notices(): readonly Notice[] {
+    return this.lastError === undefined ? [] : [connectionNotice(this.lastError)];
   }
 
   /**
@@ -126,6 +139,7 @@ export class ModelRegistry {
     this.lastError = undefined;
     this.update([]);
     this.wasReset.fire();
+    this.noticesChanged.fire();
   }
 
   dispose(): void {
@@ -135,6 +149,7 @@ export class ModelRegistry {
     this.changed.dispose();
     this.refreshed.dispose();
     this.wasReset.dispose();
+    this.noticesChanged.dispose();
   }
 
   /**
@@ -174,12 +189,13 @@ export class ModelRegistry {
       }
 
       this.lastError = error;
-      this.log.warn(errorMessage(error));
+      this.log.error(errorMessage(error));
       this.scheduleRetry();
     }
 
     this.refreshedAt = Date.now();
     this.refreshed.fire();
+    this.noticesChanged.fire();
   }
 
   /**
@@ -209,4 +225,25 @@ export class ModelRegistry {
     this.known = models;
     this.changed.fire();
   }
+}
+
+/**
+ * Words a connection error for the tooltip of the status bar item, which opens the menu when
+ * it is clicked.
+ */
+function connectionNotice(error: unknown): Notice {
+  if (!(error instanceof GatewayError)) {
+    return {
+      severity: "error",
+      title: "Cannot connect to the OMP gateway.",
+      detail: errorMessage(error),
+    };
+  }
+
+  return withoutUndefined<Notice>({
+    severity: "error",
+    title: error.title,
+    detail:
+      error instanceof GatewayTokenError ? "Click to open the menu, then choose Set Gateway Token." : error.detail,
+  });
 }

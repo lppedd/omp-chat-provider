@@ -9,7 +9,7 @@ import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
-import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
+import { IConnection, IExtensionContext, ILog, INoticeSource } from "../../src/tokens.ts";
 
 /**
  * Connects the extension's components to a gateway, without VS Code. Tests use it to list
@@ -18,10 +18,11 @@ import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
  */
 export function createClient(url: string, token: string | undefined, storage = "/nonexistent") {
   const logs: string[] = [];
+  const levels: string[] = [];
   const log = {
-    info: (line: string) => logs.push(line),
-    warn: (line: string) => logs.push(line),
-    error: (line: string) => logs.push(line),
+    info: (line: string) => (levels.push("info"), logs.push(line)),
+    warn: (line: string) => (levels.push("warn"), logs.push(line)),
+    error: (line: string) => (levels.push("error"), logs.push(line)),
   } as never;
   const connection = { url: url, token: async () => token };
   const rejected = { count: 0 };
@@ -34,6 +35,8 @@ export function createClient(url: string, token: string | undefined, storage = "
     .register(ReplyStore)
     .register(UtilityModels)
     .register(Quotas)
+    .register(INoticeSource, { useExisting: ModelRegistry })
+    .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider);
   const registry = container.resolve(ModelRegistry);
@@ -48,6 +51,7 @@ export function createClient(url: string, token: string | undefined, storage = "
   };
   return {
     logs: logs,
+    levels: levels,
     connection: connection,
     registry: registry,
     store: store,

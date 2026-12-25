@@ -1,7 +1,6 @@
 import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Quotas } from "./quotas.ts";
 import { escapeHtml, htmlText } from "../html.ts";
-import { errorMessage } from "../shared.ts";
 import {
   accountTitle,
   bar,
@@ -22,13 +21,18 @@ import {
  * It isn't a Markdown table, because a cell can't span several columns there. An account's
  * name is usually longer than those of its limits. In the first column alone, it would take
  * the room of the others, as VS Code makes a tooltip at most 500 pixels wide.
+ *
+ * Returns `undefined` if there is nothing to show because the quotas can't be read. The
+ * reason is a matter for the notices.
  */
-export function quotaTable({ accounts, updatedAt, error }: Quotas): string {
+export function quotaTable({ accounts, updatedAt, state }: Quotas): string | undefined {
   const rows = accounts.flatMap(accountRows);
 
-  if (error !== undefined) {
-    rows.unshift(wideRow(htmlText(`Error: ${errorMessage(error)}`)));
-  } else if (updatedAt === undefined) {
+  if (accounts.length === 0 && state === "outdated") {
+    return undefined;
+  }
+
+  if (state === "pending") {
     rows.push(wideRow("Reading the quotas…"));
   } else if (accounts.length === 0) {
     rows.push(wideRow(`<strong>${NO_QUOTAS.title}</strong>`), wideRow(htmlText(NO_QUOTAS.hint)));

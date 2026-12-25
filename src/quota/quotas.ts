@@ -1,6 +1,7 @@
 import type { Disposable, LogOutputChannel } from "vscode";
 import type { Connection } from "../gateway/connection.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
+import type { Notice, NoticeSource } from "../notices.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
@@ -22,13 +23,18 @@ const FRESH_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
 /**
+ * The beginning of the notice and the log entry about a failure.
+ */
+const NOT_UPDATED = "The quotas could not be updated.";
+
+/**
  * Keeps the quotas of all accounts behind the gateway.
  *
  * They are read when the gateway connects, after a chat reply and when the user opens the
  * list. The first two wait until the last numbers are 5 minutes old, or the last failure
  * 1 minute.
  */
-export class Quotas {
+export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
   private readonly latest = new LatestRun();
@@ -52,6 +58,8 @@ export class Quotas {
    * Fires when the quotas, or the reason why they are missing, may have changed.
    */
   readonly onDidChange = this.changed.event;
+
+  readonly onDidChangeNotices = this.changed.event;
 
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
@@ -83,21 +91,42 @@ export class Quotas {
   }
 
   /**
-   * Why the quotas could not be read, or `undefined` if they are current. A failed
-   * connection comes first, because it is the cause of everything else.
+   * Whether the quotas are still being read for the first time (`pending`), are the latest
+   * there are (`current`), or could not be updated (`outdated`).
    */
-  get error(): unknown {
-    return this.registry.error ?? this.lastError;
+  get state(): "pending" | "current" | "outdated" {
+    if (this.failure !== undefined) {
+      return "outdated";
+    }
+
+    return this.updatedAt === undefined ? "pending" : "current";
   }
 
   /**
-   * Reads the quotas now. It never throws. After a failure the last known quotas stay,
-   * and `error` says what went wrong.
+   * Tells the user if only the quotas can't be read. A failed connection is reported by
+   * `ModelRegistry`.
    */
-  async refresh(): Promise<void> {
+  get notices(): readonly Notice[] {
+    return this.lastError === undefined || this.registry.error !== undefined
+      ? []
+      : [
+          {
+            severity: "warning",
+            title: NOT_UPDATED,
+            detail: errorMessage(this.lastError),
+          },
+        ];
+  }
+
+  /**
+   * Reads the quotas now. It never throws. After a failure the last known quotas stay, and
+   * the result is what went wrong.
+   */
+  async refresh(): Promise<unknown> {
     clearTimeout(this.timer);
     this.timer = undefined;
     await this.latest.run((signal) => this.fetch(signal));
+    return this.failure;
   }
 
   /**
@@ -129,6 +158,14 @@ export class Quotas {
     }
 
     this.changed.dispose();
+  }
+
+  /**
+   * Why the quotas are not up to date. A failed connection comes first, because it is the
+   * cause of everything else.
+   */
+  private get failure(): unknown {
+    return this.registry.error ?? this.lastError;
   }
 
   /**
@@ -189,7 +226,7 @@ export class Quotas {
 
       this.lastError = error;
       this.dueAt = Date.now() + RETRY_MS;
-      this.log.warn(`Cannot read the quotas: ${errorMessage(error)}`);
+      this.log.warn(`${NOT_UPDATED} ${errorMessage(error)}`);
     }
 
     this.changed.fire();
