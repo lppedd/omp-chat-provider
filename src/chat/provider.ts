@@ -151,8 +151,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   /**
    * Estimates tokens for VS Code. See `estimateTokens`.
    */
-  async provideTokenCount(_model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
-    return estimateTokens(value);
+  async provideTokenCount(model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
+    return estimateTokens(value, model);
   }
 }
 

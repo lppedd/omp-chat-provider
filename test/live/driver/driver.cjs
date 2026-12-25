@@ -6,10 +6,25 @@ const vscode = require("vscode");
  */
 const queries = {
   models: async () => (await vscode.lm.selectChatModels()).map(({ vendor, id }) => `${vendor}/${id}`),
+  imageTokens: () => countScreenshot(),
   commands: () => vscode.commands.getCommands(true),
   commitMessage: async () => repository()?.inputBox.value ?? null,
   changes: async () => repository()?.state.workingTreeChanges.length ?? 0,
 };
+
+/**
+ * Asks every model how many tokens a full HD image has. VS Code passes the question on to
+ * the extension.
+ */
+async function countScreenshot() {
+  // A PNG up to its size, which is all that the extension reads.
+  const image = Buffer.from("89504e470d0a1a0a0000000d494844520000078000000438", "hex");
+  const message = vscode.LanguageModelChatMessage.User([vscode.LanguageModelDataPart.image(image, "image/png")]);
+  const models = await vscode.lm.selectChatModels();
+  return Object.fromEntries(
+    await Promise.all(models.map(async (model) => [`${model.vendor}/${model.id}`, await model.countTokens(message)])),
+  );
+}
 
 function repository() {
   return vscode.extensions.getExtension("vscode.git")?.exports?.getAPI(1).repositories[0];

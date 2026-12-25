@@ -1,0 +1,130 @@
+import type { ImageSize } from "./formulas.ts";
+import { Buffer } from "node:buffer";
+
+/**
+ * Reads the width and height of a PNG, JPEG, GIF or WebP image from its first bytes,
+ * without decoding the picture. Returns `undefined` for other formats and damaged files.
+ *
+ * Follows `parseImageMetadata` in oh-my-pi (MIT, see THIRD_PARTY_NOTICES.md), version
+ * 19.8.14: https://github.com/can1357/oh-my-pi/blob/v19.8.14/packages/utils/src/mime.ts
+ */
+export function imageSize(data: Uint8Array): ImageSize | undefined {
+  const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+
+  try {
+    const size = pngSize(bytes) ?? jpegSize(bytes) ?? gifSize(bytes) ?? webpSize(bytes);
+    return size !== undefined && size.width > 0 && size.height > 0 ? size : undefined;
+  } catch (error) {
+    // The file ends before its size.
+    if (error instanceof RangeError) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * PNG: the size is always at the same place, in the `IHDR` chunk right after the signature.
+ */
+function pngSize(bytes: Buffer): ImageSize | undefined {
+  return hasText(bytes, 0, "\x89PNG\r\n\x1A\n")
+    ? {
+        width: bytes.readUInt32BE(16),
+        height: bytes.readUInt32BE(20),
+      }
+    : undefined;
+}
+
+/**
+ * GIF: the size follows the signature.
+ */
+function gifSize(bytes: Buffer): ImageSize | undefined {
+  return hasText(bytes, 0, "GIF87a") || hasText(bytes, 0, "GIF89a")
+    ? {
+        width: bytes.readUInt16LE(6),
+        height: bytes.readUInt16LE(8),
+      }
+    : undefined;
+}
+
+/**
+ * JPEG: a list of segments, each with a marker and its length. The size is in the "start
+ * of frame" segment, which comes after others of any length, such as the camera's data or
+ * a preview image. So this goes from segment to segment.
+ */
+function jpegSize(bytes: Buffer): ImageSize | undefined {
+  if (!hasText(bytes, 0, "\xFF\xD8\xFF")) {
+    return undefined;
+  }
+
+  let offset = 2;
+
+  while (bytes.readUInt8(offset) === 0xff) {
+    const marker = bytes.readUInt8(offset + 1);
+
+    if (marker === 0xff) {
+      // Markers may be padded with more of these.
+      offset++;
+      continue;
+    }
+
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      // These markers have no content, and no length either.
+      offset += 2;
+      continue;
+    }
+
+    // C4, C8 and CC lie between the start-of-frame markers, but mean something else.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return {
+        width: bytes.readUInt16BE(offset + 7),
+        height: bytes.readUInt16BE(offset + 5),
+      };
+    }
+
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+
+  return undefined;
+}
+
+/**
+ * WebP: there are three kinds, and each stores the size in its own way: `VP8 ` (lossy),
+ * `VP8L` (lossless) and `VP8X` (with extras such as animation).
+ */
+function webpSize(bytes: Buffer): ImageSize | undefined {
+  if (!hasText(bytes, 0, "RIFF") || !hasText(bytes, 8, "WEBP")) {
+    return undefined;
+  }
+
+  switch (bytes.toString("latin1", 12, 16)) {
+    case "VP8 ":
+      return {
+        width: bytes.readUInt16LE(26) & 0x3fff,
+        height: bytes.readUInt16LE(28) & 0x3fff,
+      };
+
+    case "VP8L": {
+      // Two numbers of 14 bits, each one less than the real value.
+      const bits = bytes.readUInt32LE(21);
+      return {
+        width: (bits & 0x3fff) + 1,
+        height: ((bits >> 14) & 0x3fff) + 1,
+      };
+    }
+
+    case "VP8X":
+      return {
+        width: bytes.readUIntLE(24, 3) + 1,
+        height: bytes.readUIntLE(27, 3) + 1,
+      };
+
+    default:
+      return undefined;
+  }
+}
+
+function hasText(bytes: Buffer, offset: number, text: string): boolean {
+  return bytes.toString("latin1", offset, offset + text.length) === text;
+}

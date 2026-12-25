@@ -85,6 +85,12 @@ try {
   assert(models.every((model) => model.startsWith("omp/")) && models.includes(`omp/${MODEL}`));
   pass(`token prompt and ${models.length} models`);
 
+  const imageTokens = await run("imageTokens");
+  // The image itself, plus 7 for the message around it.
+  assert.equal(imageTokens[`omp/${MODEL}`], 2691 + 7);
+  assert.equal(imageTokens["omp/anthropic/claude-haiku-4-5"], 1560 + 7);
+  pass("image tokens by size and model");
+
   const shows = (selector: string, ...texts: string[]) =>
     window.page.evaluate(
       `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].map(node => node.innerText).join(' '); return ${JSON.stringify(texts)}.every(text => all.includes(text)) })()`,
