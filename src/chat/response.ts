@@ -23,6 +23,15 @@ const CUT_CALL_NOTE =
 const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
 
 /**
+ * A complete reply, as it was shown: with a note if it was cut off, and without the tool
+ * calls that are not run then. `state` is what the marker carries.
+ */
+export interface FinishedReply {
+  readonly message: AssistantMessage;
+  readonly state: ReplayState;
+}
+
+/**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
  * Text and thinking are passed on as they arrive, images when they are complete and tool
@@ -47,6 +56,8 @@ export class ResponseWriter {
    */
   private readonly carried = new Map<number, string>();
 
+  private result: FinishedReply | undefined;
+
   /**
    * `chat` is the name of the chat, which the marker keeps for the next requests, see
    * `localChatName`.
@@ -58,8 +69,14 @@ export class ResponseWriter {
     private readonly report: (part: LanguageModelResponsePart) => void,
     private readonly chat: string | undefined,
     private readonly ownLimit: boolean,
-    private readonly onFinished: (message: AssistantMessage, state: ReplayState) => void,
   ) {}
+
+  /**
+   * The reply once it is complete, or `undefined` while it is still arriving.
+   */
+  get finished(): FinishedReply | undefined {
+    return this.result;
+  }
 
   /**
    * Processes the next event. Throws if the finished reply contains nothing to show.
@@ -151,9 +168,9 @@ export class ResponseWriter {
   }
 
   /**
-   * Completes the reply, adds the marker and the token usage, and hands the state to
-   * `onFinished`. If the model wrote nothing that VS Code could show, this throws and
-   * gives the reason, because VS Code would only show an empty answer.
+   * Completes the reply, adds the marker and the token usage, and sets `finished`. If the
+   * model wrote nothing that VS Code could show, this throws and gives the reason, because
+   * VS Code would only show an empty answer.
    */
   private finish(reply: AssistantMessage): void {
     const cutOff = reply["stopReason"] === "length";
@@ -194,7 +211,7 @@ export class ResponseWriter {
     });
 
     this.report(markerPart(state));
-    this.onFinished(message, state);
+    this.result = { message: message, state: state };
     const usage = usagePart(message["usage"]);
 
     if (usage !== undefined) {

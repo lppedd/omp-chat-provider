@@ -113,19 +113,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
       const request = await buildRequest(model, messages, options, this.store, chat);
-      let saved: Promise<void> | undefined;
-      const writer = new ResponseWriter(
-        (part) => progress.report(part),
-        chat,
-        request.options.maxTokens !== undefined,
-        (message, state) => {
-          if (conversation !== undefined) {
-            const earlier = request.context.messages.filter((item) => item.role === "assistant");
-            const visible = visibleReplies([...earlier, message].map(({ content }) => content)).at(-1)!;
-            saved = this.store.save(conversation, visible, state);
-          }
-        },
-      );
+      const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
       const url = this.connection.url;
       const client = new GatewayClient(url, await this.connection.token(url));
 
@@ -133,7 +121,13 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         writer.handle(event);
       }
 
-      await saved;
+      if (conversation !== undefined && writer.finished !== undefined) {
+        const { message, state } = writer.finished;
+        const earlier = request.context.messages.filter((item) => item.role === "assistant");
+        const visible = visibleReplies([...earlier, message].map(({ content }) => content)).at(-1)!;
+        await this.store.save(conversation, visible, state);
+      }
+
       this.quotas.requestUpdate();
     } catch (error) {
       if (token.isCancellationRequested) {
