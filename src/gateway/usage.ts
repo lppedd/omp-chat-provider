@@ -1,5 +1,5 @@
 import type { AccountQuota, QuotaLimit, QuotaReport, SavedResets } from "./protocol.ts";
-import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
+import { finiteNumber, isRecord, nonEmptyString, nonEmptyStrings } from "../shared.ts";
 import { GatewayProtocolError } from "./errors.ts";
 
 /**
@@ -64,7 +64,7 @@ export function parseUsage(body: unknown): QuotaReport {
       plan: first("subscriptionPlan", "planType"),
       limits: limits,
       savedResets: parseSavedResets(report["resetCredits"]),
-      notes: strings(report["notes"]),
+      notes: nonEmptyStrings(report["notes"]),
     });
   }
 
@@ -98,7 +98,7 @@ function parseLimit(row: unknown): QuotaLimit | undefined {
     used: finiteNumber(amount["used"]),
     remaining: finiteNumber(amount["remaining"]),
     usedFraction: usedShare(amount),
-    notes: strings(row["notes"]),
+    notes: nonEmptyStrings(row["notes"]),
   };
 }
 
@@ -170,12 +170,4 @@ function usedShare(amount: Record<string, unknown>): number | undefined {
   }
 
   return remainingFraction === undefined ? undefined : Math.max(0, 1 - remainingFraction);
-}
-
-/**
- * The non-empty strings of a list. Anything else, including a value that isn't a list, is
- * left out.
- */
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => nonEmptyString(item) !== undefined) : [];
 }

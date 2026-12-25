@@ -160,13 +160,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
  *
  * VS Code has its own errors for a missing permission, an unknown model and a rate limit.
  * The built-in Copilot Chat extension also shows the stack trace of an error, so it gets
- * one without.
+ * one without. Only plain errors can cross over to it like that.
  */
 function hostError(error: unknown, initiator: string | undefined): Error {
   const message = errorMessage(error);
 
-  // Copilot Chat shows the stack next to the message, and only plain errors can cross
-  // over without one.
   if (initiator?.toLowerCase() === "github.copilot-chat") {
     const plain = new Error(message);
     plain.stack = "";

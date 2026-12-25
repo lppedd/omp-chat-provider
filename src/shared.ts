@@ -51,6 +51,14 @@ export function nonEmptyString(value: unknown): string | undefined {
 }
 
 /**
+ * The non-empty strings of a list. Anything else, including a value that isn't a list, is
+ * left out.
+ */
+export function nonEmptyStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => nonEmptyString(item) !== undefined) : [];
+}
+
+/**
  * `Shape`, except that its optional fields may also be `undefined`. Nothing fits if the
  * compiler doesn't know `Shape`, as it would then accept any field.
  */

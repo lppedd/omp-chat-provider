@@ -100,7 +100,6 @@ export function bar(usedFraction: number | undefined): string {
     return "";
   }
 
-  // Only a limit that is used up gets a full bar.
   const filled = Math.min(usedFraction < 1 ? 9 : 10, Math.max(0, Math.round(usedFraction * 10)));
   return "█".repeat(filled) + "░".repeat(10 - filled);
 }

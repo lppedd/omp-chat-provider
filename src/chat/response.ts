@@ -252,7 +252,6 @@ export class ResponseWriter {
    * start with `rs`, and joins neighboring parts with the same id.
    */
   private reportThinking(value: string, index: number, metadata?: Record<string, unknown>): void {
-    // The Agent Host only keeps ids that start with `rs`.
     const part = thinkingPart(value, `rs_omp_${this.reply}_${index}`, metadata);
 
     if (part !== undefined) {

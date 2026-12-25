@@ -2,7 +2,14 @@ import type { IncomingMessage } from "node:http";
 import type { HttpRequest } from "./http.ts";
 import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
 import { text } from "node:stream/consumers";
-import { finiteNumber, isRecord, nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
+import {
+  finiteNumber,
+  isRecord,
+  nonEmptyString,
+  nonEmptyStrings,
+  positiveInteger,
+  withoutUndefined,
+} from "../shared.ts";
 import {
   GatewayConnectionLostError,
   GatewayError,
@@ -249,11 +256,11 @@ async function responseError(
   }
 
   const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
-  const retryAfter = Number(response.headers["retry-after"] ?? Number.NaN);
+  const retryAfter = finiteNumber(Number(response.headers["retry-after"]));
   return new GatewayError(
     message ?? `The OMP gateway answered with HTTP ${status}.`,
     status,
-    Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined,
+    retryAfter === undefined ? undefined : retryAfter * 1000,
   );
 }
 
@@ -314,16 +321,13 @@ function parseModel(row: unknown): GatewayModel | undefined {
   }
 
   const thinking = isRecord(row["thinking"]) ? row["thinking"] : {};
-  const efforts = Array.isArray(thinking["efforts"])
-    ? [...new Set(thinking["efforts"].filter((effort): effort is string => nonEmptyString(effort) !== undefined))]
-    : [];
   return withoutUndefined({
     id: id,
     name: name,
     api: api,
     provider: provider,
     reasoning: row["reasoning"] === true,
-    efforts: efforts,
+    efforts: [...new Set(nonEmptyStrings(thinking["efforts"]))],
     defaultEffort: nonEmptyString(thinking["defaultLevel"]),
     requiresEffort: thinking["requiresEffort"] === true,
     imageInput: row["input"].includes("image"),

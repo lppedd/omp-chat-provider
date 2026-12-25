@@ -13,7 +13,7 @@ import {
 import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
-import { isMarker, markerState, thinkingState } from "./replay.ts";
+import { isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
 import { replyKey, visibleReplies } from "./replyStore.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
@@ -21,7 +21,7 @@ type Parts = LanguageModelChatRequestMessage["content"];
 /**
  * Data parts that VS Code uses for its own bookkeeping. They aren't part of the conversation.
  */
-const HOST_MIME_TYPES = new Set(["cache_control", "stateful_marker", "usage", "context_management"]);
+const HOST_MIME_TYPES = new Set(["cache_control", STATEFUL_MARKER, "usage", "context_management"]);
 
 /**
  * The origin given to a reply without a state. Another provider wrote it, so OMP must not
@@ -342,7 +342,6 @@ function inMarkerOrder(parts: Parts, blocks: readonly WireBlock[]): WireBlock[] 
     parts.filter((part) => part instanceof LanguageModelToolCallPart).map((part) => [part.callId, part]),
   );
   const lengths = blocks.filter((block) => block.type === "text").map((block) => Number(block["length"]));
-  // If the host changed the text, the split points are meaningless and it stays in one piece.
   const intact = lengths.reduce((total, length) => total + length, 0) === text.length;
   const content: WireBlock[] = [];
   let offset = 0;

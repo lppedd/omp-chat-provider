@@ -22,7 +22,7 @@ import { isThinkingPart } from "./host.ts";
  * The MIME type of the data part that the Local harness keeps with a reply. Copilot Chat
  * uses it for its own models too.
  */
-const STATEFUL_MARKER = "stateful_marker";
+export const STATEFUL_MARKER = "stateful_marker";
 
 /**
  * The text before the marker's payload. Copilot Chat replaces it with a prefix of its own.
