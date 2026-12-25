@@ -16,7 +16,7 @@ const WELCOMED_KEY = "omp.welcomed";
  * Guides the user through connecting to the gateway: asks for address and token, says
  * whether it worked and offers help if it didn't.
  */
-export class ConnectionFlow {
+export class GatewaySetup {
   constructor(
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,

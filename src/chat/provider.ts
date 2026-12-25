@@ -13,7 +13,7 @@ import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter, LanguageModelError } from "vscode";
-import { ConnectionFlow } from "../extension/connectionFlow.ts";
+import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
@@ -46,7 +46,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(ReplyStore) private readonly store: ReplyStore,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
-    @Inject(ConnectionFlow) private readonly connectionFlow: ConnectionFlow,
+    @Inject(GatewaySetup) private readonly gatewaySetup: GatewaySetup,
     @Inject(Quotas) private readonly quotas: Quotas,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
@@ -75,7 +75,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     token: CancellationToken,
   ): Promise<OmpModel[]> {
     if (!options.silent && this.registry.models.length === 0) {
-      await this.connectionFlow.configure();
+      await this.gatewaySetup.configure();
     }
 
     const models = await this.registry.refresh();
@@ -138,7 +138,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
 
       if (error instanceof GatewayTokenError) {
-        void this.connectionFlow.offerFix(error);
+        void this.gatewaySetup.offerFix(error);
       }
 
       throw hostError(error, (options as HostRequestOptions).requestInitiator);

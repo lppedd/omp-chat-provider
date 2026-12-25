@@ -5,7 +5,7 @@ import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ReplyStore } from "./chat/replyStore.ts";
 import { Commands } from "./extension/commands.ts";
-import { ConnectionFlow } from "./extension/connectionFlow.ts";
+import { GatewaySetup } from "./extension/gatewaySetup.ts";
 import { ConnectionSettings, TOKEN_KEY } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
@@ -29,7 +29,7 @@ export function activate(context: ExtensionContext): void {
     .register(ModelRegistry)
     .register(ReplyStore)
     .register(UtilityModels)
-    .register(ConnectionFlow)
+    .register(GatewaySetup)
     .register(Quotas)
     .register(QuotaStatusBar)
     .register(OmpChatProvider)
@@ -67,5 +67,5 @@ export function activate(context: ExtensionContext): void {
   );
 
   void container.resolve(ReplyStore).prune();
-  void container.resolve(ConnectionFlow).welcome();
+  void container.resolve(GatewaySetup).welcome();
 }

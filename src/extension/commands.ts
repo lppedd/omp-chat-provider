@@ -5,7 +5,7 @@ import { ModelRegistry } from "../chat/registry.ts";
 import { QuotaStatusBar } from "../quota/statusBar.ts";
 import { errorMessage } from "../shared.ts";
 import { ILog } from "../tokens.ts";
-import { ConnectionFlow } from "./connectionFlow.ts";
+import { GatewaySetup } from "./gatewaySetup.ts";
 import { ConnectionSettings } from "./settings.ts";
 import { UtilityModels } from "./utilityModels.ts";
 
@@ -61,7 +61,7 @@ export class Commands {
   private readonly registrations: Disposable[] = [];
 
   constructor(
-    @Inject(ConnectionFlow) private readonly connectionFlow: ConnectionFlow,
+    @Inject(GatewaySetup) private readonly gatewaySetup: GatewaySetup,
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
@@ -72,12 +72,12 @@ export class Commands {
   register(): void {
     this.registrations.push(
       commands.registerCommand("ompChatProvider.manage", async () => this.manage()),
-      commands.registerCommand("ompChatProvider.configure", async () => this.connectionFlow.configure()),
-      commands.registerCommand("ompChatProvider.setToken", async () => this.connectionFlow.setToken()),
-      commands.registerCommand("ompChatProvider.refresh", async () => this.connectionFlow.refresh()),
+      commands.registerCommand("ompChatProvider.configure", async () => this.gatewaySetup.configure()),
+      commands.registerCommand("ompChatProvider.setToken", async () => this.gatewaySetup.setToken()),
+      commands.registerCommand("ompChatProvider.refresh", async () => this.gatewaySetup.refresh()),
       commands.registerCommand("ompChatProvider.showQuotas", async () => this.quotaStatusBar.showList()),
       commands.registerCommand("ompChatProvider.setUtilityModel", async () => this.utilityModels.pick()),
-      commands.registerCommand("ompChatProvider.clearToken", async () => this.connectionFlow.clearToken()),
+      commands.registerCommand("ompChatProvider.clearToken", async () => this.gatewaySetup.clearToken()),
       commands.registerCommand("ompChatProvider.showLogs", async () => this.log.show()),
     );
   }

@@ -5,7 +5,7 @@ import { createContainer } from "@lppedd/di-wise-neo";
 import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
-import { ConnectionFlow } from "../../src/extension/connectionFlow.ts";
+import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { QuotaStatusBar } from "../../src/quota/statusBar.ts";
@@ -29,7 +29,7 @@ export function createClient(url: string, token: string | undefined, storage = "
     .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
     .register(ILog, { useValue: log })
     .register(IConnection, { useValue: connection })
-    .register(ConnectionFlow, { useValue: { offerFix: async () => void rejected.count++ } as never })
+    .register(GatewaySetup, { useValue: { offerFix: async () => void rejected.count++ } as never })
     .register(ModelRegistry)
     .register(ReplyStore)
     .register(UtilityModels)
