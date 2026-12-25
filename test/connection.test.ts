@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { window } from "vscode";
+import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
 import { ConnectionSettings } from "../src/extension/settings.ts";
 import { settings } from "./support/vscode.ts";
 
@@ -22,14 +23,9 @@ describe("the connection to the gateway", () => {
     } as never);
   });
 
-  const enterToken = async (token: string) => {
-    vi.spyOn(window, "showInputBox").mockResolvedValueOnce(token);
-    await connection.promptToken();
-  };
-
   describe("the token", () => {
     it("is only for the gateway it was entered for", async () => {
-      await enterToken(" secret ");
+      await connection.setToken(" secret ");
       expect(await connection.token(connection.url)).toBe("secret");
       settings.set("ompChatProvider.gatewayUrl", NEW);
       expect(await connection.token(connection.url)).toBeUndefined();
@@ -42,10 +38,39 @@ describe("the connection to the gateway", () => {
       expect(await connection.token(OLD)).toBeUndefined();
     });
 
-    it("is removed by an empty answer", async () => {
-      await enterToken("secret");
-      await enterToken("");
+    it("is removed by an empty one", async () => {
+      await connection.setToken("secret");
+      await connection.setToken("");
       expect(stored.size).toBe(0);
+    });
+  });
+
+  describe("the setup", () => {
+    const refresh = vi.fn(async () => []);
+
+    /**
+     * Runs the setup with these answers. `undefined` stands for Escape.
+     */
+    const configure = async (...answers: Array<string | undefined>) => {
+      refresh.mockClear();
+      const ask = vi.spyOn(window, "showInputBox");
+      answers.forEach((answer) => ask.mockResolvedValueOnce(answer));
+      await new GatewaySetup({} as never, connection, { refresh: refresh } as never).configure();
+    };
+
+    it("saves the address and the token, and connects", async () => {
+      await configure(`${NEW}/v1`, "secret");
+      expect(connection.url).toBe(NEW);
+      expect(await connection.token(NEW)).toBe("secret");
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it("changes nothing if it is cancelled at the token", async () => {
+      await connection.setToken("old");
+      await configure(NEW, undefined);
+      expect(connection.url).toBe(OLD);
+      expect(await connection.token(OLD)).toBe("old");
+      expect(refresh).not.toHaveBeenCalled();
     });
   });
 });

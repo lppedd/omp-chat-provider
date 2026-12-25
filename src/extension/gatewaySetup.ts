@@ -5,7 +5,7 @@ import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
-import { ConnectionSettings } from "./settings.ts";
+import { checkUrl, ConnectionSettings } from "./settings.ts";
 
 /**
  * Remembers that a connection error was shown once after installing.
@@ -40,11 +40,17 @@ export class GatewaySetup {
   }
 
   /**
-   * Asks for the address and the token, then connects. Does nothing if the user cancels
-   * either.
+   * Asks for the address and the token, saves both and connects. If the user cancels
+   * either, nothing changes.
    */
   async configure(): Promise<void> {
-    if ((await this.settings.promptUrl()) && (await this.settings.promptToken())) {
+    const url = await this.askUrl();
+    const token = url === undefined ? undefined : await this.askToken();
+
+    if (url !== undefined && token !== undefined) {
+      // The token is stored for the current address, so the address comes first.
+      await this.settings.setUrl(url);
+      await this.settings.setToken(token);
       await this.refresh();
     }
   }
@@ -53,7 +59,10 @@ export class GatewaySetup {
    * Asks only for the token, then connects.
    */
   async setToken(): Promise<void> {
-    if (await this.settings.promptToken()) {
+    const token = await this.askToken();
+
+    if (token !== undefined) {
+      await this.settings.setToken(token);
       await this.refresh();
     }
   }
@@ -95,5 +104,24 @@ export class GatewaySetup {
     if (picked === label) {
       await (rejected ? this.setToken() : this.configure());
     }
+  }
+
+  private async askUrl(): Promise<string | undefined> {
+    return window.showInputBox({
+      title: "OMP Gateway URL",
+      prompt: 'Address of the gateway started with "omp auth-gateway serve".',
+      value: this.settings.url,
+      ignoreFocusOut: true,
+      validateInput: checkUrl,
+    });
+  }
+
+  private async askToken(): Promise<string | undefined> {
+    return window.showInputBox({
+      title: "OMP Gateway Token",
+      prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
+      password: true,
+      ignoreFocusOut: true,
+    });
   }
 }

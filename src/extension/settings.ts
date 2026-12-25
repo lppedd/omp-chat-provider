@@ -1,7 +1,7 @@
 import type { ExtensionContext, SecretStorage } from "vscode";
 import type { Connection } from "../gateway/connection.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { ConfigurationTarget, InputBoxValidationSeverity, window, workspace } from "vscode";
+import { ConfigurationTarget, InputBoxValidationSeverity, workspace } from "vscode";
 import { isRecord } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
 
@@ -46,51 +46,24 @@ export class ConnectionSettings implements Connection {
   }
 
   /**
-   * Asks for the address and saves it in the user's settings. Returns `false` if the user
-   * cancels.
+   * Saves the address in the user's settings.
    */
-  async promptUrl(): Promise<boolean> {
-    const value = await window.showInputBox({
-      title: "OMP Gateway URL",
-      prompt: 'Address of the gateway started with "omp auth-gateway serve".',
-      value: this.url,
-      ignoreFocusOut: true,
-      validateInput: checkUrl,
-    });
-
-    if (value === undefined) {
-      return false;
-    }
-
+  async setUrl(url: string): Promise<void> {
     await workspace
       .getConfiguration("ompChatProvider")
-      .update("gatewayUrl", normalizeUrl(value), ConfigurationTarget.Global);
-    return true;
+      .update("gatewayUrl", normalizeUrl(url), ConfigurationTarget.Global);
   }
 
   /**
-   * Asks for the token and saves it. An empty answer removes it, for gateways that run
-   * without one. Returns `false` if the user cancels.
+   * Saves the token for the current address. An empty one removes the stored token, for
+   * gateways that run without one.
    */
-  async promptToken(): Promise<boolean> {
-    const value = await window.showInputBox({
-      title: "OMP Gateway Token",
-      prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
-      password: true,
-      ignoreFocusOut: true,
-    });
-
-    if (value === undefined) {
-      return false;
-    }
-
-    if (value.trim() === "") {
+  async setToken(token: string): Promise<void> {
+    if (token.trim() === "") {
       await this.clearToken();
     } else {
-      await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: this.url, token: value.trim() }));
+      await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: this.url, token: token.trim() }));
     }
-
-    return true;
   }
 }
 
