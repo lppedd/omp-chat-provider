@@ -620,6 +620,13 @@ describe("the chat provider", () => {
       },
     );
 
+    it("says when an answer was cut off, unless the caller wanted it short", async () => {
+      const cut = { events: replyEvents([{ type: "text", text: "It is cut o" }], { stopReason: "length" }) };
+      gateway.replies = [cut, cut];
+      expect(text(await client.chat(model, [user("x")]))).toMatch(/^It is cut o\n\n_The answer was cut off/);
+      expect(text(await client.chat(model, [user("x")], { modelOptions: { max_tokens: 5 } }))).toBe("It is cut o");
+    });
+
     it("gives Copilot Chat an error without a stack", async () => {
       gateway.replies = [
         { status: 429, body: '{"error":{"message":"Slow down"}}' },

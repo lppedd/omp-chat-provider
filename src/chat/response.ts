@@ -17,6 +17,12 @@ const CUT_CALL_NOTE =
   "_The model reached its output limit in the middle of a tool call, so the tool was not run. Ask it to go on in smaller steps._";
 
 /**
+ * Shown when the output limit was reached in the middle of the answer, which would
+ * otherwise look finished.
+ */
+const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
+
+/**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
  * Text and thinking are passed on as they arrive, images when they are complete and tool
@@ -41,9 +47,14 @@ export class ResponseWriter {
    */
   private readonly carried = new Map<number, string>();
 
+  /**
+   * `ownLimit` tells that the caller asked for an output limit of its own. An answer that
+   * ends there is what it wanted.
+   */
   constructor(
     private readonly report: (part: LanguageModelResponsePart) => void,
-    private readonly onFinished: (message: AssistantMessage, state: ReplayState) => void = () => {},
+    private readonly ownLimit: boolean,
+    private readonly onFinished: (message: AssistantMessage, state: ReplayState) => void,
   ) {}
 
   /**
@@ -142,7 +153,7 @@ export class ResponseWriter {
    */
   private finish(reply: AssistantMessage): void {
     const cutOff = reply["stopReason"] === "length";
-    const message = cutOff ? withoutCalls(reply) : reply;
+    const message = cutOff ? withCutOffNote(reply, this.ownLimit) : reply;
     this.finishBlocks(message, message.content.length);
     this.reportCalls(message);
     const refusal = isRecord(message["stopDetails"])
@@ -232,21 +243,28 @@ export class ResponseWriter {
 }
 
 /**
- * Replaces the tool calls of a reply that was cut off at the output limit with a note.
- * The input of the last one is incomplete, and nothing tells for sure whether the others
- * are whole. OMP doesn't run any of them either.
+ * Ends a reply that was cut off at the output limit with a note.
+ *
+ * If it has tool calls, the note takes their place. The input of the last one is
+ * incomplete, and nothing tells for sure whether the others are whole. OMP doesn't run
+ * any of them either.
  *
  * The note becomes part of the reply, so the model reads it too and can go on from there. An
  * error would not allow that, because the Local harness then drops the reply from the history.
  */
-function withoutCalls(message: AssistantMessage): AssistantMessage {
+function withCutOffNote(message: AssistantMessage, ownLimit: boolean): AssistantMessage {
   const content = message.content.filter((block) => block.type !== "toolCall");
-  return content.length === message.content.length
-    ? message
-    : {
-        ...message,
-        content: [...content, { type: "text", text: `\n\n${CUT_CALL_NOTE}` }],
-      };
+  const hasCalls = content.length < message.content.length;
+
+  if (!hasCalls && (ownLimit || !content.some((block) => block.type === "text" && block["text"] !== ""))) {
+    return message;
+  }
+
+  const note = hasCalls ? CUT_CALL_NOTE : CUT_TEXT_NOTE;
+  return {
+    ...message,
+    content: [...content, { type: "text", text: `\n\n${note}` }],
+  };
 }
 
 /**

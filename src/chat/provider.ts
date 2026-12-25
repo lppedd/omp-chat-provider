@@ -117,6 +117,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       let saved: Promise<void> | undefined;
       const writer = new ResponseWriter(
         (part) => progress.report(part),
+        request.options.maxTokens !== undefined,
         (message, state) => {
           if (conversation !== undefined) {
             saved = this.store.save(conversation, visibleReply(message, request.context.messages), state);
