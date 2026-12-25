@@ -6,7 +6,7 @@ import { GatewayTokenError } from "../src/gateway/errors.ts";
 import { ConnectionSettings } from "../src/extension/settings.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
-import { scriptedUser } from "./support/user.ts";
+import { GO_BACK, scriptedUser } from "./support/user.ts";
 import { commands, settings, window } from "./support/vscode.ts";
 
 const OLD = "http://127.0.0.1:4000";
@@ -89,6 +89,12 @@ describe("the connection to the gateway", () => {
       await setup.offerFix(new Error("away"));
       await setup.offerFix(new GatewayTokenError(true));
       expect(run.mock.calls).toEqual([[CommandId.Configure], [CommandId.SetToken]]);
+    });
+
+    it("goes back from the token to the entered address, but not further", async () => {
+      const { steps, values } = await configure(NEW, GO_BACK, undefined);
+      expect(steps).toEqual(["OMP Gateway URL", "← OMP Gateway Token", "OMP Gateway URL"]);
+      expect(values).toEqual([OLD, "", NEW]);
     });
   });
 });

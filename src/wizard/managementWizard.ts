@@ -1,7 +1,9 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
+import type { Back } from "./panel.ts";
+import type { ModelRow } from "./rows.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { commands, QuickPickItemKind } from "vscode";
+import { commands } from "vscode";
 import { formatEffort } from "../chat/models.ts";
 import { ModelRegistry } from "../chat/registry.ts";
 import { CommandId } from "../extension/commandId.ts";
@@ -11,7 +13,7 @@ import { UtilityModels } from "../extension/utilityModels.ts";
 import { timeZone } from "../quota/format.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
-import { Panel } from "./panel.ts";
+import { BACK, Panel } from "./panel.ts";
 import { modelRows, quotaRows } from "./rows.ts";
 
 /**
@@ -27,29 +29,62 @@ const enum Step {
 }
 
 /**
- * Asks for the token.
+ * What every step has.
  */
-interface TokenState {
-  readonly step: Step.Token;
+interface StepState<Id extends Step> {
+  readonly step: Id;
 
+  /**
+   * Where the Back arrow leads. Without it, there is no arrow.
+   */
+  readonly back?: State | undefined;
+}
+
+interface MenuState extends StepState<Step.Menu> {
+  /**
+   * The entry that was picked before going back.
+   */
+  readonly active?: MenuEntry;
+}
+
+interface UrlState extends StepState<Step.Url> {
+  /**
+   * The address that was entered before going back. Otherwise it is the saved one.
+   */
+  readonly url?: string;
+}
+
+interface TokenState extends StepState<Step.Token> {
   /**
    * The new address, if the user has just entered one. It is saved with the token.
    */
   readonly url?: string;
 }
 
-/**
- * Asks for the thinking effort of a model.
- */
-interface EffortState {
-  readonly step: Step.Effort;
+type QuotasState = StepState<Step.Quotas>;
+
+interface ModelState extends StepState<Step.Model> {
+  /**
+   * The rows that were already loaded before going back.
+   */
+  readonly rows?: readonly ModelRow[];
+
+  /**
+   * The row that was picked before going back.
+   */
+  readonly active?: ModelRow;
+}
+
+interface EffortState extends StepState<Step.Effort> {
   readonly model: OmpModel;
 }
 
+type State = MenuState | UrlState | TokenState | QuotasState | ModelState | EffortState;
+
 /**
- * A step, with what it needs to know from the ones before.
+ * What comes after a step: another one, the one before with `BACK`, or nothing.
  */
-type State = { readonly step: Step.Menu | Step.Url | Step.Quotas | Step.Model } | TokenState | EffortState;
+type Next = State | Back | undefined;
 
 /**
  * An entry of the menu. It leads to a step, or runs a command that asks nothing.
@@ -95,18 +130,12 @@ const MENU: readonly MenuEntry[] = [
 ];
 
 /**
- * The last entry of the list of quotas, which leads to the menu.
- */
-const MANAGE: QuickPickItem = {
-  label: "$(gear) Manage OMP Chat Provider…",
-};
-
-/**
  * Asks the user everything that the extension needs to know, and passes the answers on to the
  * components that act on them.
  *
- * It is a loop that shows one step after the other. Every step decides what comes next. The
- * wizard can start at the menu or directly at another step. It keeps nothing between two runs.
+ * It is a loop that shows one step after the other. Every step decides what comes next, and
+ * where the Back arrow of the next one leads. The wizard can start at the menu or directly at
+ * another step, which then has no arrow. It keeps nothing between two runs.
  */
 export class ManagementWizard {
   constructor(
@@ -160,36 +189,38 @@ export class ManagementWizard {
     let state: State | undefined = first;
 
     while (state !== undefined) {
-      state = await this.show(state);
+      const next: Next = await this.show(state);
+      state = next === BACK ? state.back : next;
     }
   }
 
-  private async show(state: State): Promise<State | undefined> {
+  private async show(state: State): Promise<Next> {
     switch (state.step) {
       case Step.Menu:
-        return this.showMenu();
+        return this.showMenu(state);
       case Step.Url:
-        return this.askUrl();
+        return this.askUrl(state);
       case Step.Token:
         return this.askToken(state);
       case Step.Quotas:
-        return this.showQuotaList();
+        return this.showQuotaList(state);
       case Step.Model:
-        return this.askModel();
+        return this.askModel(state);
       case Step.Effort:
         return this.askEffort(state);
     }
   }
 
-  private async showMenu(): Promise<State | undefined> {
+  private async showMenu(state: MenuState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "OMP Chat Provider",
       placeholder: this.connectionStatus(),
       items: MENU,
+      active: state.active,
     });
 
-    if (picked === undefined) {
-      return undefined;
+    if (picked === undefined || picked === BACK) {
+      return picked;
     }
 
     if ("command" in picked) {
@@ -197,36 +228,46 @@ export class ManagementWizard {
       return undefined;
     }
 
-    return { step: picked.step };
+    return {
+      step: picked.step,
+      back: { ...state, active: picked },
+    };
   }
 
-  private async askUrl(): Promise<State | undefined> {
+  private async askUrl(state: UrlState): Promise<Next> {
     const url = await this.panel.input({
       title: "OMP Gateway URL",
       prompt: 'Address of the gateway started with "omp auth-gateway serve".',
-      value: this.settings.url,
+      value: state.url ?? this.settings.url,
       validate: checkUrl,
+      canGoBack: state.back !== undefined,
     });
 
-    if (url === undefined) {
-      return undefined;
+    if (url === undefined || url === BACK) {
+      return url;
     }
 
-    return { step: Step.Token, url: url };
+    return {
+      step: Step.Token,
+      url: url,
+      back: { ...state, url: url },
+    };
   }
 
   /**
    * Asks for the token, which is empty if the gateway runs without one. Then connects.
    */
-  private async askToken({ url }: TokenState): Promise<State | undefined> {
+  private async askToken(state: TokenState): Promise<Next> {
+    const { url } = state;
     const token = await this.panel.input({
       title: "OMP Gateway Token",
       prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
       password: true,
+      canGoBack: state.back !== undefined,
     });
 
-    if (token === undefined) {
-      return undefined;
+    if (token === undefined || token === BACK) {
+      return token;
     }
 
     await this.gatewaySetup.connect(token, url);
@@ -235,30 +276,33 @@ export class ManagementWizard {
 
   /**
    * Shows the quotas with more details than the tooltip of the item in the status bar. The
-   * rows are only there to be read, except for the last one.
+   * rows are only there to be read, so picking one just closes the list.
    */
-  private async showQuotaList(): Promise<State | undefined> {
+  private async showQuotaList(state: QuotasState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "OMP Quotas",
       placeholder: `Limits of the accounts behind your OMP gateway (all times ${timeZone()})`,
-      items: this.quotas
-        .refresh()
-        .then(() => [
-          ...quotaRows(this.quotas.accounts, this.quotas.error),
-          { label: "", kind: QuickPickItemKind.Separator },
-          MANAGE,
-        ]),
+      items: this.quotas.refresh().then(() => quotaRows(this.quotas.accounts, this.quotas.error)),
+      canGoBack: state.back !== undefined,
     });
-    return picked === MANAGE ? { step: Step.Menu } : undefined;
+    return picked === BACK ? BACK : undefined;
   }
 
-  private async askModel(): Promise<State | undefined> {
+  private async askModel(state: ModelState): Promise<Next> {
+    const rows = state.rows ?? this.registry.refresh().then(modelRows);
     const picked = await this.panel.pick({
       title: "Set Utility Model",
       placeholder: "Pick a small, fast model for commit messages, chat titles and summaries",
-      items: this.registry.refresh().then(modelRows),
+      items: rows,
+      active: state.active,
+      canGoBack: state.back !== undefined,
     });
-    const model = picked?.model;
+
+    if (picked === undefined || picked === BACK) {
+      return picked;
+    }
+
+    const { model } = picked;
 
     if (model === undefined) {
       return undefined;
@@ -269,18 +313,24 @@ export class ManagementWizard {
       return undefined;
     }
 
-    return { step: Step.Effort, model: model };
+    return {
+      step: Step.Effort,
+      model: model,
+      back: { ...state, rows: await rows, active: picked },
+    };
   }
 
-  private async askEffort({ model }: EffortState): Promise<State | undefined> {
+  private async askEffort(state: EffortState): Promise<Next> {
+    const { model } = state;
     const picked = await this.panel.pick({
       title: "Set Utility Thinking Effort",
       placeholder: "Lower is faster and cheaper",
       items: model.efforts.map((value) => ({ label: formatEffort(value), value: value })),
+      canGoBack: state.back !== undefined,
     });
 
-    if (picked === undefined) {
-      return undefined;
+    if (picked === undefined || picked === BACK) {
+      return picked;
     }
 
     await this.utilityModels.set(model, picked.value);

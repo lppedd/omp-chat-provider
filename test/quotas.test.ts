@@ -132,7 +132,7 @@ describe("quotas and the status bar", () => {
       expect(rows().at(-2)).toEqual(["No limits reported"]);
     });
 
-    it("lists the same on request, with fresh numbers and a way to the other commands", async () => {
+    it("lists the same on request, with fresh numbers", async () => {
       await connect();
       gateway.reports = [
         {
@@ -141,8 +141,7 @@ describe("quotas and the status bar", () => {
           limits: [limit("Claude 5 Hour", { usedFraction: 0.7 }, { notes: ["Extra"] })],
         },
       ];
-      const items = await list();
-      expect(items).toMatchObject([
+      expect(await list()).toMatchObject([
         {
           label: "anthropic · me_too@example.com · Max 20x",
           kind: -1,
@@ -153,8 +152,6 @@ describe("quotas and the status bar", () => {
           detail: "███████░░░  Extra",
         },
         { label: "$(info) Estimated" },
-        { kind: -1 },
-        { label: "$(gear) Manage OMP Chat Provider…" },
       ]);
       expect(tooltip()).toContain("70%&nbsp;used");
     });

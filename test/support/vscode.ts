@@ -109,9 +109,11 @@ export class QuickInput {
   static visible: QuickInput | undefined;
   static onShow: ((input: QuickInput) => void) | undefined;
   readonly accepted = new EventEmitter<void>();
+  readonly triggered = new EventEmitter<unknown>();
   readonly hidden = new EventEmitter<void>();
   readonly changed = new EventEmitter<string>();
   readonly onDidAccept = this.accepted.event;
+  readonly onDidTriggerButton = this.triggered.event;
   readonly onDidHide = this.hidden.event;
   readonly onDidChangeValue = this.changed.event;
   title = "";
@@ -119,7 +121,9 @@ export class QuickInput {
   value = "";
   password = false;
   busy = false;
+  buttons: unknown[] = [];
   items: any[] = [];
+  activeItems: any[] = [];
   selectedItems: unknown[] = [];
   validationMessage: unknown;
 
@@ -138,6 +142,8 @@ export class QuickInput {
     this.hidden.fire();
   }
 }
+
+export const QuickInputButtons = { Back: {} };
 
 export const window = {
   createStatusBarItem: () => ({

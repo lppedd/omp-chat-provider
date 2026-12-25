@@ -135,13 +135,23 @@ try {
   await until("the list of quotas", () =>
     shows(
       ".quick-input-widget",
-      ...["kimi-code", "Weekly limit", "62% used", "97% used", "Manage OMP"],
+      ...["kimi-code", "Weekly limit", "62% used", "97% used"],
       ...["stencil", "2 saved resets", "1 usable now · next expires", "omp usage reset"],
     ),
   );
   await screenshot("quota-list");
+
+  const back = async () => {
+    await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");
+    await until("the menu again", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
+  };
+
+  await back();
+  await window.page.click("Set Utility Model");
+  await until("the list of models", () => shows(".quick-input-widget", "Set Utility Model", "per 1M tokens"));
+  await back();
   await window.page.press("Escape", 27);
-  pass("quotas and saved resets in the status bar's tooltip and the list from its menu");
+  pass("quotas and saved resets in the status bar's tooltip and the list from its menu, and the way back");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },

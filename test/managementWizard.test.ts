@@ -6,13 +6,13 @@ import manifest from "../package.json" with { type: "json" };
 import { CommandId } from "../src/extension/commandId.ts";
 import { Commands } from "../src/extension/commands.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
-import { Panel } from "../src/wizard/panel.ts";
+import { BACK, Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { checkUrl, ConnectionSettings } from "../src/extension/settings.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
-import { scriptedUser } from "./support/user.ts";
-import { QuickInput, settings } from "./support/vscode.ts";
+import { GO_BACK, scriptedUser } from "./support/user.ts";
+import { QuickInput, QuickInputButtons, settings } from "./support/vscode.ts";
 
 const ONE = { label: "One" };
 const TWO = { label: "Two" };
@@ -36,6 +36,8 @@ describe("a panel", () => {
       title: "List",
       placeholder: "",
       items: items,
+      active: TWO,
+      canGoBack: true,
     });
 
   const accept = (input: QuickInput, item: unknown) => {
@@ -46,14 +48,15 @@ describe("a panel", () => {
   it("returns the picked row, and stays open for the next step", async () => {
     const answer = pick();
     const first = QuickInput.visible!;
+    expect(first.activeItems).toEqual([TWO]);
     accept(first, ONE);
     expect(await answer).toBe(ONE);
     expect(QuickInput.visible).toBe(first);
 
     const next = pick();
     expect(QuickInput.visible).not.toBe(first);
-    accept(QuickInput.visible!, TWO);
-    expect(await next).toBe(TWO);
+    QuickInput.visible!.triggered.fire(QuickInputButtons.Back);
+    expect(await next).toBe(BACK);
     await closing();
     expect(QuickInput.visible).toBeUndefined();
   });
@@ -174,6 +177,23 @@ describe("the commands", () => {
     expect([...registered.keys()].sort()).toEqual(listed.sort());
   });
 
+  it("come back to the menu from every entry that asks something", async () => {
+    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Model"];
+    const { steps, shown } = await run(CommandId.Manage, ...entries.flatMap((entry) => [entry, GO_BACK] as const));
+    expect(steps).toEqual([
+      "OMP Chat Provider",
+      "← OMP Gateway URL",
+      "OMP Chat Provider",
+      "← OMP Gateway Token",
+      "OMP Chat Provider",
+      "← OMP Quotas",
+      "OMP Chat Provider",
+      "← Set Utility Model",
+      "OMP Chat Provider",
+    ]);
+    expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Model");
+  });
+
   it("end when an entry is cancelled", async () => {
     const { steps } = await run(CommandId.Manage, "Set Gateway Token", undefined);
     expect(steps).toHaveLength(2);
@@ -194,15 +214,16 @@ describe("the commands", () => {
     expect(settings.get("ompChatProvider.gatewayUrl")).toBe("http://localhost:1");
   });
 
-  it("ask for a model and its effort", async () => {
-    const { steps } = await run(CommandId.SetUtilityModel, MODEL.name, "Low");
-    expect(steps).toEqual(["Set Utility Model", "Set Utility Thinking Effort"]);
+  it("go back from the effort to the same model", async () => {
+    const { steps, shown } = await run(CommandId.SetUtilityModel, MODEL.name, GO_BACK, MODEL.name, "Low");
+    expect(steps).toEqual([
+      "Set Utility Model",
+      "← Set Utility Thinking Effort",
+      "Set Utility Model",
+      "← Set Utility Thinking Effort",
+    ]);
+    expect(shown[2]!.activeItems[0].label).toBe(MODEL.name);
     expect(settings.get("chat.utilityModel")).toBe(`omp/${MODEL.provider}/${MODEL.id}:utility-low`);
-  });
-
-  it("go on from the quotas to the menu", async () => {
-    const { steps } = await run(CommandId.ShowQuotas, "Manage OMP");
-    expect(steps).toEqual(["OMP Quotas", "OMP Chat Provider"]);
   });
 
   it("explain why there are no models to choose from", async () => {

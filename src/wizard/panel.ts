@@ -1,11 +1,22 @@
 import type { InputBox, InputBoxValidationMessage, QuickPick, QuickPickItem } from "vscode";
-import { InputBoxValidationSeverity, window } from "vscode";
+import { InputBoxValidationSeverity, QuickInputButtons, window } from "vscode";
+
+/**
+ * The answer to a list or an input box when the user clicked the Back arrow.
+ */
+export const BACK = Symbol("back");
+export type Back = typeof BACK;
 
 interface StepOptions {
   /**
-   * The heading at the top.
+   * The heading at the top, next to the Back arrow.
    */
   readonly title: string;
+
+  /**
+   * Shows the Back arrow. Leave it out if there is no earlier step.
+   */
+  readonly canGoBack?: boolean;
 }
 
 export interface PickOptions<Item> extends StepOptions {
@@ -18,6 +29,12 @@ export interface PickOptions<Item> extends StepOptions {
    * The rows. While a promise is pending, the list is empty and shows a progress bar.
    */
   readonly items: readonly Item[] | Promise<readonly Item[]>;
+
+  /**
+   * The row that is highlighted at first, instead of the first one. It must be one of
+   * `items`.
+   */
+  readonly active?: Item | undefined;
 }
 
 export interface InputOptions extends StepOptions {
@@ -46,7 +63,9 @@ export interface InputOptions extends StepOptions {
 /**
  * Shows the extension's lists and input boxes, which are the steps of the wizard.
  *
- * Every step ends with an answer, or with `undefined` if the user closed it.
+ * Every step ends in one of three ways: with an answer, with `BACK`, or with `undefined`
+ * if the user closed it. What to do about `BACK` is up to the wizard, which knows the
+ * earlier step.
  *
  * VS Code has a single place for all lists and input boxes. If a step is shown while the one
  * before is still open, only the content changes. If that one closes first, VS Code closes
@@ -58,14 +77,19 @@ export class Panel {
   /**
    * Shows a list to pick from.
    */
-  async pick<Item extends QuickPickItem>(options: PickOptions<Item>): Promise<Item | undefined> {
-    const { placeholder, items } = options;
+  async pick<Item extends QuickPickItem>(options: PickOptions<Item>): Promise<Item | Back | undefined> {
+    const { placeholder, items, active } = options;
     const picker = window.createQuickPick<Item>();
     picker.placeholder = placeholder;
     picker.matchOnDescription = true;
 
     const fill = (loaded: readonly Item[]): void => {
       picker.items = loaded;
+
+      // An empty list would take away the highlight of the first row, and Enter with it.
+      if (active !== undefined) {
+        picker.activeItems = [active];
+      }
     };
 
     // There is no selected row if the filter leaves none.
@@ -76,7 +100,7 @@ export class Panel {
    * Asks for a text. Unlike a list, the input box stays open when the user clicks
    * elsewhere, for example to copy the text from a terminal.
    */
-  async input(options: InputOptions): Promise<string | undefined> {
+  async input(options: InputOptions): Promise<string | Back | undefined> {
     const { prompt, value = "", password = false, validate } = options;
     const box = window.createInputBox();
     box.prompt = prompt;
@@ -111,15 +135,17 @@ export class Panel {
    */
   private async show<Content, Answer>(
     input: QuickPick<QuickPickItem> | InputBox,
-    { title }: StepOptions,
+    { title, canGoBack = false }: StepOptions,
     content: Content | Promise<Content>,
     fill: (content: Content) => void,
     read: () => Answer | undefined,
-  ): Promise<Answer | undefined> {
+  ): Promise<Answer | Back | undefined> {
     input.title = title;
+    input.buttons = canGoBack ? [QuickInputButtons.Back] : [];
 
     try {
-      return await new Promise<Answer | undefined>((resolve, reject) => {
+      return await new Promise<Answer | Back | undefined>((resolve, reject) => {
+        input.onDidTriggerButton(() => resolve(BACK));
         input.onDidAccept(() => {
           const answer = input.busy ? undefined : read();
 
