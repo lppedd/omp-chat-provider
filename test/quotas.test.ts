@@ -11,6 +11,13 @@ import { scriptedUser } from "./support/user.ts";
 
 const HOUR = 60 * 60_000;
 
+/**
+ * The time at which every test here starts. With the real one, a test could fail because a
+ * minute ends while it runs, or because daylight saving time is about to begin or end, which
+ * adds the time zone to some texts.
+ */
+const NOW = Date.parse("2026-12-24T12:53:00Z");
+
 const limit = (label: string, amount: object, extra: object = {}) => ({
   id: label,
   label: label,
@@ -24,11 +31,7 @@ const REPORT = {
   fetchedAt: 1,
   metadata: { email: "me_too@example.com", subscriptionPlan: "Max 20x" },
   limits: [
-    limit(
-      "Claude 5 Hour",
-      { usedFraction: 0.62 },
-      { window: { id: "5h", label: "5 Hour", resetsAt: Date.now() + HOUR } },
-    ),
+    limit("Claude 5 Hour", { usedFraction: 0.62 }, { window: { id: "5h", label: "5 Hour", resetsAt: NOW + HOUR } }),
     limit("Claude", { used: 995, limit: 1000, unit: "requests" }, { window: { id: "7d", label: "7 Day" } }),
   ],
 };
@@ -38,6 +41,8 @@ describe("quotas and the status bar", () => {
   let client: ReturnType<typeof createClient>;
 
   beforeEach(async () => {
+    // This replaces only the date. Timers stay real, because the connection needs them.
+    vi.setSystemTime(NOW);
     gateway = await startGateway();
     gateway.reports = [REPORT];
     client = createClient(gateway.url, TOKEN);
@@ -171,7 +176,7 @@ describe("quotas and the status bar", () => {
     });
 
     it("shows saved resets below the limits of their account", async () => {
-      const expiresAt = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
+      const expiresAt = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
       gateway.reports = [
         {
           ...REPORT,
@@ -191,7 +196,7 @@ describe("quotas and the status bar", () => {
         },
       ];
       await connect();
-      const next = moment(Date.now() + 2 * HOUR);
+      const next = moment(NOW + 2 * HOUR);
       expect(rows().map(([first]) => first?.trim())).toEqual([
         "anthropic · me_too@example.com · Max 20x",
         "Claude 5 Hour",
@@ -454,8 +459,6 @@ describe("quotas and the status bar", () => {
   });
 
   describe("moment", () => {
-    const now = Date.parse("2026-12-24T12:53:00Z");
-
     // The time zone of `vitest.config.mts` is Berlin's.
     it.each([
       ["2026-12-24T14:05:00Z", "Dec 24, 15:05"],
@@ -463,11 +466,11 @@ describe("quotas and the status bar", () => {
       ["2027-01-01T20:53:00Z", "Jan 1, 21:53"],
       ["2027-03-30T07:00:00Z", "Mar 30, 09:00 GMT+2"],
     ])("writes %s as %s", (time, text) => {
-      expect(moment(Date.parse(time), now)).toBe(text);
+      expect(moment(Date.parse(time), NOW)).toBe(text);
     });
 
     it("knows the time zone in winter and in summer", () => {
-      expect(timeZone(now)).toBe("GMT+1");
+      expect(timeZone(NOW)).toBe("GMT+1");
       expect(timeZone(Date.parse("2026-07-01T00:00:00Z"))).toBe("GMT+2");
     });
   });
@@ -514,7 +517,7 @@ describe("quotas and the status bar", () => {
       await vi.waitFor(() => expect(client.quotas.updatedAt).toBeDefined());
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: Date.now(),
+        now: NOW,
       });
 
       for (let turn = 0; turn < 2; turn++) {
@@ -536,7 +539,7 @@ describe("quotas and the status bar", () => {
       await vi.waitFor(() => expect(client.quotas.state).toBe("outdated"));
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: Date.now(),
+        now: NOW,
       });
 
       for (let turn = 0; turn < 3; turn++) {
@@ -553,7 +556,7 @@ describe("quotas and the status bar", () => {
     it("are read again five minutes after a failure, even if nobody chats", async () => {
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: Date.now(),
+        now: NOW,
       });
       gateway.reports = undefined as never;
       await client.connection.refresh();
@@ -578,7 +581,7 @@ describe("quotas and the status bar", () => {
     it("are only asked for with a reason if the token can't read them", async () => {
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: Date.now(),
+        now: NOW,
       });
       gateway.limited = true;
       const [model] = await client.models();
