@@ -8,7 +8,8 @@ export const TOKEN = "test-token";
 
 /**
  * An answer of the mock gateway to a chat request: either `status` and `body`, or a
- * stream of `events` followed by `raw` text. `hang` leaves the stream open.
+ * stream of `events` followed by `raw` text. `hang` leaves the stream open, `drop` breaks
+ * the connection.
  */
 export interface Reply {
   readonly status?: number;
@@ -17,6 +18,7 @@ export interface Reply {
   readonly events?: unknown[];
   readonly raw?: string;
   readonly hang?: boolean;
+  readonly drop?: boolean;
 }
 
 /**
@@ -140,7 +142,10 @@ export async function startGateway(): Promise<MockGateway> {
       response.write(reply.raw);
     }
 
-    if (!reply.hang) {
+    if (reply.drop) {
+      // Not before what was written has arrived.
+      setTimeout(() => response.destroy(), 20);
+    } else if (!reply.hang) {
       response.end();
     }
   });

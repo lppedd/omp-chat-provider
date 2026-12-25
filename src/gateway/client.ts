@@ -1,6 +1,12 @@
 import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
-import { errorMessage, finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
-import { GatewayError, GatewayProtocolError, GatewayTokenError } from "./errors.ts";
+import { finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
+import {
+  GatewayConnectionLostError,
+  GatewayError,
+  GatewayProtocolError,
+  GatewayTokenError,
+  networkReason,
+} from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
 import { MIN_GATEWAY_VERSION } from "./protocol.ts";
 import { parseUsage } from "./usage.ts";
@@ -127,7 +133,7 @@ export class GatewayClient {
       }
     }
 
-    throw new GatewayError("The connection to the OMP gateway ended before the reply was complete.");
+    throw new GatewayConnectionLostError();
   }
 
   /**
@@ -171,10 +177,8 @@ export class GatewayClient {
         throw error;
       }
 
-      const cause =
-        error instanceof Error && error.cause !== undefined ? errorMessage(error.cause) : errorMessage(error);
       throw new GatewayError(
-        `Cannot reach the OMP gateway at ${this.baseUrl}. Is \`omp auth-gateway serve\` running? (${cause})`,
+        `Cannot reach the OMP gateway at ${this.baseUrl}. Is \`omp auth-gateway serve\` running? (${networkReason(error)})`,
       );
     }
 
@@ -195,8 +199,12 @@ function withTimeout(signal: AbortSignal | undefined, milliseconds: number): Abo
 }
 
 async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text().catch((error: unknown) => {
+    throw new GatewayConnectionLostError(error);
+  });
+
   try {
-    return await response.json();
+    return JSON.parse(text);
   } catch {
     throw new GatewayProtocolError("The OMP gateway sent a reply that is not valid JSON.");
   }

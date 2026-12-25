@@ -604,6 +604,14 @@ describe("the chat provider", () => {
         "ended before the reply was complete",
       ],
       ["an event cut in half", { raw: 'data: {"type":"do' }, "ended before the reply was complete"],
+      [
+        "a lost connection",
+        {
+          events: replyEvents([{ type: "text", text: "half" }]).slice(0, -2),
+          drop: true,
+        },
+        "ended before the reply was complete. (other side closed)",
+      ],
       ["invalid JSON", { raw: "data: nope\n\n" }, "not valid JSON"],
       [
         "an unknown message format",

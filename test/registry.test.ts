@@ -1,4 +1,6 @@
+import type { AddressInfo } from "node:net";
 import type { MockGateway } from "./support/gateway.ts";
+import { createServer } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
@@ -25,6 +27,23 @@ describe("the model registry", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
   };
+
+  it("tells a lost connection from an answer it does not understand", async () => {
+    const server = createServer((_request, response) => {
+      response
+        .writeHead(200, {
+          "content-type": "application/json",
+          "content-length": 100,
+        })
+        .write('{"ok":');
+      setTimeout(() => response.destroy(), 20);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    client.connection.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await client.registry.refresh();
+    expect(client.registry.error).toMatchObject({ name: "GatewayConnectionLostError" });
+    server.close();
+  });
 
   describe("a refresh that is running", () => {
     it("doesn't hold up the connection to another gateway", async () => {

@@ -1,6 +1,6 @@
 import type { AssistantMessage, StreamEvent, WireBlock } from "./protocol.ts";
 import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
-import { GatewayError, GatewayProtocolError } from "./errors.ts";
+import { GatewayConnectionLostError, GatewayError, GatewayProtocolError } from "./errors.ts";
 
 /**
  * Reads a stream of server-sent events and yields the data of each one.
@@ -9,7 +9,7 @@ import { GatewayError, GatewayProtocolError } from "./errors.ts";
  * document into each. In between, it sends `: keepalive` comments so that nobody closes
  * the connection while a model thinks for minutes. They are skipped.
  *
- * The network can cut the stream anywhere, even inside a line, so incomplete lines wait
+ * The network can split the stream anywhere, even inside a line, so incomplete lines wait
  * for the next chunk.
  */
 export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -22,7 +22,9 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
 
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        throw new GatewayConnectionLostError(error);
+      });
 
       // An event is complete only at its blank line, so a cut-off tail is dropped.
       if (done) {
