@@ -8,7 +8,7 @@ import { formatEffort } from "../chat/models.ts";
 import { ModelRegistry } from "../chat/registry.ts";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
-import { checkUrl, ConnectionSettings } from "../extension/settings.ts";
+import { checkUrl, ConnectionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { timeZone } from "../quota/format.ts";
 import { Quotas } from "../quota/quotas.ts";
@@ -262,6 +262,8 @@ export class ManagementWizard {
     const token = await this.panel.input({
       title: "OMP Gateway Token",
       prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
+      // Hidden like a password. Enter keeps it.
+      value: this.settings.token(normalizeUrl(url ?? this.settings.url)).then((stored) => stored ?? ""),
       password: true,
       canGoBack: state.back !== undefined,
     });

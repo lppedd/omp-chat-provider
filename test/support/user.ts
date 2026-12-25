@@ -26,11 +26,12 @@ export function scriptedUser() {
   const answer = async (input: QuickInput): Promise<void> => {
     steps.push(input.buttons.length > 0 ? `← ${input.title}` : input.title);
     shown.push(input);
-    values.push(input.value);
 
     do {
       await new Promise((resolve) => setImmediate(resolve));
     } while (input.busy);
+
+    values.push(input.value);
 
     const next = answers.shift();
 

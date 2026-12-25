@@ -108,6 +108,27 @@ describe("a panel", () => {
     expect(QuickInput.visible).toBeUndefined();
   });
 
+  it("fills in a text once it is loaded, unless the user was faster", async () => {
+    const ask = async () =>
+      panel.input({
+        title: "Token",
+        prompt: "",
+        value: Promise.resolve("old"),
+      });
+    const first = ask();
+    const box = QuickInput.visible!;
+    box.accepted.fire();
+    expect(box.busy).toBe(true);
+    await Promise.resolve();
+    expect(box).toMatchObject({ busy: false, value: "old", valueSelection: [0, 3] });
+    box.accepted.fire();
+    expect(await first).toBe("old");
+    void ask();
+    QuickInput.visible!.value = "new";
+    await Promise.resolve();
+    expect(QuickInput.visible).toMatchObject({ busy: false, value: "new" });
+  });
+
   it("accepts a text with a warning, but not one with an error", async () => {
     const answer = panel.input({
       title: "Address",

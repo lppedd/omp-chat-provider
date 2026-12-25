@@ -50,9 +50,10 @@ export interface InputOptions extends StepOptions {
   readonly prompt: string;
 
   /**
-   * The text that is already there.
+   * The text that is already there, and selected. While a promise is pending, the box is
+   * empty and shows a progress bar.
    */
-  readonly value?: string;
+  readonly value?: string | Promise<string>;
 
   /**
    * Shows dots instead of the text.
@@ -126,8 +127,12 @@ export class Panel {
     };
 
     const fill = (text: string): void => {
-      box.value = text;
-      check();
+      // Whoever was faster keeps the text.
+      if (box.value === "") {
+        box.value = text;
+        box.valueSelection = [0, text.length];
+        check();
+      }
     };
 
     box.onDidChangeValue(check);

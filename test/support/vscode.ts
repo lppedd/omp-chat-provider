@@ -120,6 +120,7 @@ export class QuickInput {
   placeholder = "";
   value = "";
   password = false;
+  valueSelection: unknown;
   busy = false;
   buttons: unknown[] = [];
   items: any[] = [];

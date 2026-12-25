@@ -82,6 +82,13 @@ describe("the connection to the gateway", () => {
       expect(refresh).not.toHaveBeenCalled();
     });
 
+    it("keeps the token on Enter, but only offers it for its own gateway", async () => {
+      await connection.setToken("old");
+      const { values, shown } = await configure(`${OLD}/v1`, GO_BACK, NEW, undefined);
+      expect(values).toEqual([OLD, "old", `${OLD}/v1`, ""]);
+      expect(shown[1]!.password).toBe(true);
+    });
+
     it("runs a command from the button of an error message", async () => {
       const setup = createSetup();
       const run = vi.spyOn(commands, "executeCommand");
