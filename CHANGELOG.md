@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - An image that OMP doesn't accept, such as a BMP, no longer makes the request fail. The model is told that it was left out, and SVG
   images are sent as text. PNG, JPEG, GIF and WebP work as before.
