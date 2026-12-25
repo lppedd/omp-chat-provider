@@ -535,6 +535,17 @@ describe("the chat provider", () => {
       expect(calls(parts)).toMatchObject([{ callId: CALL.id, input: CALL.arguments }]);
     });
 
+    it("waits for the whole input of a tool call, although the next one has begun", async () => {
+      const calls = [CALL, { ...CALL, id: "b" }];
+      const early = replyEvents([{ ...CALL, arguments: {} }, calls[1]!]).slice(0, -1);
+      gateway.replies = [{ events: [...early, ...replyEvents(calls).slice(-1)] }];
+      const parts = await client.chat(model, [user("x")]);
+      expect(parts.filter((part) => part instanceof LanguageModelToolCallPart)).toMatchObject([
+        { callId: CALL.id, input: CALL.arguments },
+        { callId: "b", input: CALL.arguments },
+      ]);
+    });
+
     it("ignores events it does not know", async () => {
       const events = replyEvents([{ type: "text", text: "ok" }]);
       gateway.replies = [{ events: [{ type: "something_new", value: 1 }, ...events] }];

@@ -352,14 +352,21 @@ async function startKimi(): Promise<ScriptedApi> {
 }
 
 /**
- * OMP's own pass, which OMP calls "stencil". Here too, an API key and an address are enough,
- * which makes it the simplest provider for two things: saved resets, of which it has two and
- * one can be used now, and OpenAI's models, which it serves over OpenAI's Responses API.
+ * OMP's own pass, which OMP calls "stencil". Here too, an API key and an address are
+ * enough, which makes it the simplest provider for three things: saved resets, of which
+ * it has two and one can be used now, OpenAI's models, which it serves over OpenAI's
+ * Responses API, and other models over the older Chat Completions API.
  */
 async function startOmpPass(): Promise<ScriptedApi & { requests: OpenAiRequest[] }> {
   const requests: OpenAiRequest[] = [];
   const inHours = (count: number) => Math.floor(Date.now() / 1000) + count * 3600;
   const server = createServer(async (request, response) => {
+    if (request.method === "POST" && request.url!.endsWith("/chat/completions")) {
+      request.resume();
+      respondWithParallelCalls(response);
+      return;
+    }
+
     if (request.method === "POST" && request.url!.endsWith("/v1/responses")) {
       let text = "";
 
@@ -413,6 +420,48 @@ async function startOmpPass(): Promise<ScriptedApi & { requests: OpenAiRequest[]
     requests: requests,
     url: await listen(server),
   };
+}
+
+/**
+ * The input of the calls that the model behind the Chat Completions API makes.
+ */
+export const PARALLEL_INPUTS = ["Rome", "Oslo"].map((city) => ({ city: city, note: "Please be exact. ".repeat(5) }));
+
+/**
+ * Answers over the Chat Completions API with two tool calls, whose input arrives in small
+ * pieces. In this API nothing marks the end of a call, so OMP finishes both only at the
+ * end of the reply.
+ */
+function respondWithParallelCalls(response: ServerResponse): void {
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  const send = (delta: object, reason: string | null = null) =>
+    response.write(
+      `data: ${JSON.stringify({
+        id: "chat_1",
+        object: "chat.completion.chunk",
+        model: "scripted",
+        choices: [{ index: 0, delta: delta, finish_reason: reason }],
+      })}\n\n`,
+    );
+
+  for (const [index, input] of PARALLEL_INPUTS.entries()) {
+    const call = { index: index, id: `call_${index}`, type: "function" };
+    send({
+      tool_calls: [
+        {
+          ...call,
+          function: { name: TOOL_CALLS[0]![0], arguments: "" },
+        },
+      ],
+    });
+
+    for (const piece of JSON.stringify(input).match(/.{1,7}/g)!) {
+      send({ tool_calls: [{ index: index, function: { arguments: piece } }] });
+    }
+  }
+
+  send({}, "tool_calls");
+  response.end("data: [DONE]\n\n");
 }
 
 /**

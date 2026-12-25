@@ -12,9 +12,9 @@ import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./r
 /**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
- * Text and thinking are passed on as they arrive, tool calls and images when they are
- * complete. The reply's reasoning state is hidden in extra parts, so that it comes back
- * with the next request. `replay.ts` explains how.
+ * Text and thinking are passed on as they arrive, images when they are complete and tool
+ * calls at the end. The reply's reasoning state is hidden in extra parts, so that it
+ * comes back with the next request. `replay.ts` explains how.
  */
 export class ResponseWriter {
   /**
@@ -27,7 +27,6 @@ export class ResponseWriter {
    */
   private readonly shown = new Map<number, number>();
 
-  private readonly reportedCalls = new Set<number>();
   private readonly reportedImages = new Set<number>();
 
   /**
@@ -86,19 +85,38 @@ export class ResponseWriter {
    * It goes through all of them each time, because some blocks have no events of their
    * own, such as redacted thinking. They only appear in the message that the other events
    * carry. The same goes for a provider that sends its whole reply at once.
+   *
+   * Tool calls are left for `finish`. A later block doesn't mean that the calls before it
+   * are complete: in the Chat Completions API, the input of several calls can arrive
+   * mixed, so OMP completes all of them only at the end.
    */
   private finishBlocks(message: AssistantMessage, end: number): void {
     for (const [index, block] of message.content.slice(0, end).entries()) {
+      if (block.type === "toolCall") {
+        continue;
+      }
+
       if (block.type === "text" || block.type === "thinking") {
         this.show(block.type, index, String(block[block.type]).slice(this.shown.get(index) ?? 0));
       }
 
-      // Attached before the tool call is reported, because the Agent Host replays parts
-      // in this order.
       this.carry(message, block, index);
 
-      if (block.type === "toolCall" && !this.reportedCalls.has(index)) {
-        this.reportedCalls.add(index);
+      if (block.type === "image" && !this.reportedImages.has(index)) {
+        this.reportedImages.add(index);
+        this.reportImage(block);
+      }
+    }
+  }
+
+  /**
+   * Passes on all tool calls of the finished reply.
+   */
+  private reportCalls(message: AssistantMessage): void {
+    for (const [index, block] of message.content.entries()) {
+      if (block.type === "toolCall") {
+        // The state comes first, because the Agent Host replays parts in this order.
+        this.carry(message, block, index);
         this.report(
           new LanguageModelToolCallPart(
             String(block["id"]),
@@ -106,11 +124,6 @@ export class ResponseWriter {
             isRecord(block["arguments"]) ? block["arguments"] : {},
           ),
         );
-      }
-
-      if (block.type === "image" && !this.reportedImages.has(index)) {
-        this.reportedImages.add(index);
-        this.reportImage(block);
       }
     }
   }
@@ -122,6 +135,7 @@ export class ResponseWriter {
    */
   private finish(message: AssistantMessage): void {
     this.finishBlocks(message, message.content.length);
+    this.reportCalls(message);
     const refusal = isRecord(message["stopDetails"])
       ? nonEmptyString(message["stopDetails"]["explanation"])
       : undefined;

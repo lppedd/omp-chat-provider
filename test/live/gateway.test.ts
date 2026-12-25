@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
-import { ANSWER, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
+import { ANSWER, PARALLEL_INPUTS, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
 
 describe("the extension with a real gateway", () => {
   let stack: Awaited<ReturnType<typeof startStack>>;
@@ -92,6 +92,14 @@ describe("the extension with a real gateway", () => {
       await rm(storage, { recursive: true, force: true });
     });
   }
+
+  it("passes on parallel tool calls with their whole input", async () => {
+    const client = createClient(stack.url, stack.token);
+    const model = (await client.models()).find((candidate) => candidate.id === "stencil/deepseek/deepseek-v4.1-flash")!;
+    const parts = await client.chat(model, [user("Weather?")], { tools: TOOLS });
+    expect(calls(parts).map(({ input }) => input)).toEqual(PARALLEL_INPUTS);
+    client.dispose();
+  });
 
   it("reads the quotas that OMP got from a provider", async () => {
     const client = createClient(stack.url, stack.token);
