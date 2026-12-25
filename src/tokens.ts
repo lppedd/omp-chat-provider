@@ -2,7 +2,7 @@
  * Tokens for what the container cannot create itself. Classes are their own tokens.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
-import type { Connection } from "./chat/registry.ts";
+import type { Connection } from "./gateway/connection.ts";
 import { createType } from "@lppedd/di-wise-neo";
 
 /**

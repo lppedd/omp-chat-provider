@@ -8,9 +8,9 @@ import type {
   Progress,
   ProvideLanguageModelChatResponseOptions,
 } from "vscode";
+import type { Connection } from "../gateway/connection.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
-import type { Connection } from "./registry.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter, LanguageModelError } from "vscode";
 import { ConnectionFlow } from "../extension/connectionFlow.ts";

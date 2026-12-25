@@ -1,4 +1,5 @@
 import type { LogOutputChannel } from "vscode";
+import type { Connection } from "../gateway/connection.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
@@ -25,19 +26,6 @@ const FIRST_RETRY_MS = 10_000;
  * The longest wait between two attempts: 5 minutes.
  */
 const MAX_RETRY_MS = 5 * 60_000;
-
-/**
- * Where the gateway is and how to sign in to it. Both can change while VS Code runs, so
- * they are read anew for every request.
- */
-export interface Connection {
-  readonly url: string;
-
-  /**
-   * The token for the gateway at `url`, or `undefined` if none was entered for it.
-   */
-  readonly token: (url: string) => Promise<string | undefined>;
-}
 
 /**
  * Keeps the list of chat models that the gateway offers.

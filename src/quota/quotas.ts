@@ -1,5 +1,5 @@
 import type { Disposable, LogOutputChannel } from "vscode";
-import type { Connection } from "../chat/registry.ts";
+import type { Connection } from "../gateway/connection.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";

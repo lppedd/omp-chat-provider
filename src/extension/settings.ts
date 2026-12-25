@@ -1,5 +1,5 @@
 import type { ExtensionContext, SecretStorage } from "vscode";
-import type { Connection } from "../chat/registry.ts";
+import type { Connection } from "../gateway/connection.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, InputBoxValidationSeverity, window, workspace } from "vscode";
 import { isRecord } from "../shared.ts";
