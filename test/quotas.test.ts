@@ -92,7 +92,7 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("Reading the quotas");
       await connect();
       expect(client.statusBar["item"]).toMatchObject({
-        text: "OMP Chat Provider",
+        text: "$(omp-chat-provider) OMP Chat Provider",
         command: "ompChatProvider.showQuotas",
       });
       expect(rows()).toEqual([

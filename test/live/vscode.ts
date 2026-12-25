@@ -100,6 +100,17 @@ try {
   assert.equal(imageTokens["omp/anthropic/claude-haiku-4-5"], 1560 + 7);
   pass("image tokens by size and model");
 
+  // The class exists only if VS Code accepted the icon, and the font only loads if the
+  // extension contains it.
+  await until("the glyph in the status bar", () =>
+    window.page.evaluate(`(async () => {
+      const glyph = document.querySelector('.statusbar-item .codicon-omp-chat-provider');
+      const { fontFamily, content } = glyph ? getComputedStyle(glyph, '::before') : {};
+      return content === '"\\uE000"' && (await document.fonts.load('16px ' + fontFamily, '\\uE000')).length === 1;
+    })()`),
+  );
+  pass("glyph in the status bar");
+
   const shows = (selector: string, ...texts: string[]) =>
     window.page.evaluate(
       `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].map(node => node.innerText).join(' ').replaceAll('\\u00A0', ' '); return ${JSON.stringify(texts)}.every(text => all.includes(text)) })()`,

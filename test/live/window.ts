@@ -220,12 +220,12 @@ async function connectPage(port: number) {
     ).result.value;
 
   /**
-   * Uses the mouse on the first visible element with exactly this text. Returns its
-   * position if there is one.
+   * Uses the mouse on the first visible element with exactly this text, which may have
+   * icons next to it. Returns its position if there is one.
    */
   const mouse = async (text: string, types: string[]) => {
     const point: { x: number; y: number } | undefined = await evaluate(`(() => {
-      const element = [...document.querySelectorAll('.monaco-workbench *')].find(node => node.childElementCount === 0 && node.textContent.trim() === ${JSON.stringify(text)} && node.getClientRects().length > 0)
+      const element = [...document.querySelectorAll('.monaco-workbench *')].find(node => [...node.children].every(child => child.matches('.codicon')) && node.textContent.trim() === ${JSON.stringify(text)} && node.getClientRects().length > 0)
       const box = element?.getBoundingClientRect()
       return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     })()`);

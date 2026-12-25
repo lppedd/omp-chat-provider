@@ -10,6 +10,11 @@ import { Quotas } from "./quotas.ts";
  * What the item is called, both in the status bar and in the menu that hides its items.
  */
 const NAME = "OMP Chat Provider";
+
+/**
+ * The glyph from `media/glyph.svg`. `package.json` defines it under `icons`.
+ */
+const ICON = "$(omp-chat-provider)";
 const NO_QUOTAS = "OMP reports no quotas for your accounts.";
 
 /**
@@ -23,7 +28,7 @@ export class QuotaStatusBar {
   constructor(@Inject(Quotas) private readonly quotas: Quotas) {
     this.item = window.createStatusBarItem("ompChatProvider.quotas", StatusBarAlignment.Right, 100);
     this.item.name = NAME;
-    this.item.text = NAME;
+    this.item.text = `${ICON} ${NAME}`;
     this.item.command = "ompChatProvider.showQuotas";
     this.subscriptions = [this.item, quotas.onDidChange(() => this.render())];
     this.render();

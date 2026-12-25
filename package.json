@@ -84,6 +84,15 @@
         "category": "OMP Chat Provider"
       }
     ],
+    "icons": {
+      "omp-chat-provider": {
+        "description": "OMP Chat Provider",
+        "default": {
+          "fontPath": "./media/icons.woff",
+          "fontCharacter": "\\E000"
+        }
+      }
+    },
     "configuration": {
       "title": "OMP Chat Provider",
       "properties": {
@@ -124,7 +133,10 @@
     "eslint-plugin-jsdoc": "^65.9.3",
     "prettier": "^3.10.3",
     "prettier-plugin-curly": "^0.4.3",
+    "svg2ttf": "^6.1.0",
+    "svgpath": "^2.7.3",
     "tokenx": "^2.4.0",
+    "ttf2woff": "^3.0.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
