@@ -5,7 +5,11 @@ import { ConfigurationTarget, InputBoxValidationSeverity, window, workspace } fr
 import { isRecord } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
 
-const TOKEN_KEY = "omp.gatewayToken";
+/**
+ * The name of the token in VS Code's SecretStorage.
+ */
+export const TOKEN_KEY = "omp.gatewayToken";
+
 /**
  * Where `omp auth-gateway serve` listens unless it is told otherwise. It is also the
  * default of the setting `ompChatProvider.gatewayUrl` in `package.json`.

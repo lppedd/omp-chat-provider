@@ -64,11 +64,10 @@ export class ConnectionFlow {
   }
 
   /**
-   * Removes the token and the models that were read with it.
+   * Removes the token. `activate` notices it and reconnects without one, in all windows.
    */
   async clearToken(): Promise<void> {
     await this.settings.clearToken();
-    this.registry.reset();
     void window.showInformationMessage("The OMP gateway token was removed.");
   }
 
