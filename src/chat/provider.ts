@@ -22,13 +22,14 @@ import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../injectionTokens.ts";
-import { lacksEarlierMessages, restoreStates } from "./convert.ts";
+import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
-import { ReplyStore, visibleReplies } from "./replyStore.ts";
+import { ReplyStore } from "./replyStore.ts";
 import { buildRequest, conversationId, localChatName } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
+import { restoreStates, saveState } from "./savedStates.ts";
 import { estimateTokens } from "./tokens.ts";
 
 /**
@@ -125,10 +126,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       }
 
       if (conversation !== undefined && writer.finished !== undefined) {
-        const { message, state } = writer.finished;
-        const earlier = request.context.messages.filter((item) => item.role === "assistant");
-        const visible = visibleReplies([...earlier, message].map(({ content }) => content)).at(-1)!;
-        await this.store.save(conversation, visible, state);
+        await saveState(writer.finished, request.context.messages, conversation, this.store);
       }
 
       this.quotas.requestUpdate();

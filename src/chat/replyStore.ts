@@ -7,7 +7,6 @@
  * history always shows: the reply's text and tool calls, or the tool call before it.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
-import type { WireBlock } from "../gateway/protocol.ts";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
@@ -21,20 +20,6 @@ import { decodeState, encodeState } from "./replay.ts";
  * How long the reasoning of an unused conversation is kept: 30 days.
  */
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-
-/**
- * What is left of a reply in a history without reasoning. A reply is recognized by this.
- */
-export interface VisibleReply {
-  readonly text: string;
-  readonly calls: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-
-  /**
-   * The id of the last tool call before the reply. It tells short answers such as "Done."
-   * apart, which have no id of their own.
-   */
-  readonly previousCall: string | undefined;
-}
 
 /**
  * Files the state of finished replies on disk, and finds it again when Copilot sends the
@@ -58,12 +43,13 @@ export class ReplyStore {
   /**
    * Saves the state of a reply, next to those of replies that look the same. Every finished
    * request does this once, so it also marks the conversation as used for `prune`.
+   * `key` comes from `replyKey` in `savedStates.ts`.
    */
-  async save(conversation: string, reply: VisibleReply, state: ReplayState): Promise<void> {
+  async save(conversation: string, key: string, state: ReplayState): Promise<void> {
     try {
       const directory = this.directory(conversation);
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      await appendFile(join(directory, replyKey(reply)), `${encodeState(state)}\n`, { mode: 0o600 });
+      await appendFile(join(directory, key), `${encodeState(state)}\n`, { mode: 0o600 });
       const now = new Date();
       await utimes(directory, now, now);
     } catch (error) {
@@ -74,7 +60,7 @@ export class ReplyStore {
   /**
    * Finds the states of all replies that look the same, in the order in which they were
    * written. One that can't be read is `undefined`, so that their number stays right.
-   * `key` comes from `replyKey`.
+   * `key` comes from `replyKey` in `savedStates.ts`.
    */
   async find(conversation: string, key: string): Promise<Array<ReplayState | undefined>> {
     try {
@@ -127,48 +113,9 @@ export class ReplyStore {
 }
 
 /**
- * What the history shows of each of these replies once their reasoning is gone. They must be
- * all replies of the chat so far, in order, because some are only recognized by the tool
- * call before them.
- *
- * Both `save` and `find` depend on this, once with the reply that OMP sent and once with
- * what VS Code made of it. If the two differ, the reasoning is not found.
- */
-export function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleReply[] {
-  let previousCall: string | undefined;
-
-  return replies.map((blocks) => {
-    const calls = blocks
-      .filter((block) => block.type === "toolCall")
-      .map((block) => ({ id: String(block["id"]), name: String(block["name"]) }));
-    const reply = {
-      text: blocks
-        .filter((block) => block.type === "text")
-        .map((block) => String(block["text"]))
-        .join(""),
-      calls: calls,
-      previousCall: previousCall,
-    };
-    previousCall = calls.at(-1)?.id ?? previousCall;
-    return reply;
-  });
-}
-
-/**
- * The name of the file for a reply and all that look the same. Whitespace is ignored,
- * because VS Code may trim or wrap the text, which doesn't make it another reply.
- */
-export function replyKey({ text, calls, previousCall }: VisibleReply): string {
-  return digest([
-    text.replace(/\s+/g, ""),
-    calls.length > 0 ? calls.map(({ id, name }) => [id, name]) : (previousCall ?? null),
-  ]);
-}
-
-/**
  * A short name for any value, safe to use as a file name.
  */
-function digest(value: unknown): string {
+export function digest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 40);
 }
 

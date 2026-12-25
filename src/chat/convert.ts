@@ -1,7 +1,7 @@
 import type { LanguageModelChatRequestMessage } from "vscode";
 import type { WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
 import type { ReplayState, ReplayTurn } from "./replay.ts";
-import type { ReplyStore } from "./replyStore.ts";
+import type { RestoredStates } from "./savedStates.ts";
 import { Buffer } from "node:buffer";
 import {
   LanguageModelChatMessageRole,
@@ -14,7 +14,6 @@ import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
-import { replyKey, visibleReplies } from "./replyStore.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -51,90 +50,6 @@ const EMPTY_USAGE = {
     total: 0,
   },
 };
-
-/**
- * States that were found on disk, by the message they belong to.
- */
-export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
-
-/**
- * Looks up the saved states of all replies, except those that arrive with a marker, which
- * already is the whole state.
- *
- * Only the Copilot harness drops the markers. In an open chat, it still sends the
- * reasoning, but not the signatures of text. In a chat that it has reopened, it sends
- * neither. If a message carries the reasoning of several replies, no saved state
- * describes it, so there is no lookup and `inPartOrder` uses what is there.
- */
-export async function restoreStates(
-  messages: readonly LanguageModelChatRequestMessage[],
-  conversation: string,
-  store: ReplyStore,
-): Promise<RestoredStates> {
-  const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
-  const visible = visibleReplies(replies.map(({ content }) => content.flatMap(visibleBlock)));
-  const alike = new Map<string, LanguageModelChatRequestMessage[]>();
-
-  for (const [index, message] of replies.entries()) {
-    const key = replyKey(visible[index]!);
-    alike.set(key, [...(alike.get(key) ?? []), message]);
-  }
-
-  const restored = await Promise.all(
-    [...alike].map(async ([key, group]) => {
-      const states = group.some(needsState) ? await store.find(conversation, key) : [];
-      return matchStates(group, states);
-    }),
-  );
-  return new Map(restored.flat());
-}
-
-/**
- * The ids of all replies whose reasoning a message carries.
- */
-function replyIds(message: LanguageModelChatRequestMessage): ReadonlySet<string> {
-  return new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
-}
-
-/**
- * Whether a message lacks a state that describes all of it, and one from disk could help.
- */
-function needsState(message: LanguageModelChatRequestMessage): boolean {
-  return replyIds(message).size <= 1 && !message.content.some((part) => markerState(part) !== undefined);
-}
-
-/**
- * Finds out which saved state belongs to which message, for messages that look the same.
- *
- * While a chat is open, a message carries the id of its reply with its reasoning, so the
- * right state is certain. The messages without an id get the remaining states in order,
- * because states are saved in the order of the chat.
- *
- * If there are more or fewer states than messages, those without an id get none. This
- * happens when a reply was not saved, because another provider wrote it or the disk was
- * full, or when a request was repeated. Wrong reasoning would be worse than none.
- */
-function matchStates(
-  messages: readonly LanguageModelChatRequestMessage[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Array<[LanguageModelChatRequestMessage, ReplayState]> {
-  const carried = new Set(messages.flatMap((message) => [...replyIds(message)]));
-  const unnamed = messages.filter((message) => replyIds(message).size === 0);
-  const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
-  const matches: Array<[LanguageModelChatRequestMessage, ReplayState]> = [];
-
-  for (const message of messages.filter(needsState)) {
-    const [id] = replyIds(message);
-    const inOrder = unnamed.length === remaining.length ? remaining[unnamed.indexOf(message)] : undefined;
-    const state = id === undefined ? inOrder : states.find((candidate) => candidate?.reply === id);
-
-    if (state !== undefined) {
-      matches.push([message, state]);
-    }
-  }
-
-  return matches;
-}
 
 /**
  * Converts VS Code's chat history into OMP's messages.
@@ -309,7 +224,7 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Wire
 /**
  * The block for a text or tool call, and nothing for other parts.
  */
-function visibleBlock(part: unknown): WireBlock[] {
+export function visibleBlock(part: unknown): WireBlock[] {
   if (part instanceof LanguageModelTextPart && part.value.length > 0) {
     return [{ type: "text", text: part.value }];
   }

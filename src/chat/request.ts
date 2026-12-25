@@ -1,8 +1,8 @@
 import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { StreamRequest } from "../gateway/protocol.ts";
-import type { RestoredStates } from "./convert.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
+import type { RestoredStates } from "./savedStates.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { LanguageModelChatMessageRole, LanguageModelChatToolMode } from "vscode";
 import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
