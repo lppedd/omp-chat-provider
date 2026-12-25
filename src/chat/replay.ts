@@ -87,6 +87,11 @@ export interface ReplayState {
    */
   readonly reply: string;
 
+  /**
+   * The name of the chat in the Local harness, see `localChatName`.
+   */
+  readonly chat?: string;
+
   readonly turn: ReplayTurn;
   readonly entries: ReplayEntry[];
 }
@@ -172,6 +177,7 @@ function isReplayState(value: unknown): value is ReplayState {
   return (
     isRecord(value) &&
     typeof value["reply"] === "string" &&
+    ["string", "undefined"].includes(typeof value["chat"]) &&
     isRecord(value["turn"]) &&
     typeof value["turn"]["api"] === "string" &&
     typeof value["turn"]["provider"] === "string" &&

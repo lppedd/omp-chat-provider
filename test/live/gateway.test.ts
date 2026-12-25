@@ -93,6 +93,26 @@ describe("the extension with a real gateway", () => {
     });
   }
 
+  it("gives each chat in the Local harness its own name at the provider", async () => {
+    const client = createClient(stack.url, stack.token);
+    const model = (await client.models()).find((candidate) => candidate.id === "stencil/openai/gpt-6.1-terra")!;
+    const before = stack.openAiRequests.length;
+
+    for (let chat = 0; chat < 2; chat++) {
+      const messages = [system("Be helpful"), user("The same question")];
+
+      for (let request = 0; request < 3; request++) {
+        messages.push(localHistory(await client.chat(model, messages)), user("And tomorrow?"));
+      }
+    }
+
+    const names = stack.openAiRequests.slice(before).map(({ prompt_cache_key }) => prompt_cache_key);
+    expect(names[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(names).toEqual([0, 0, 0, 3, 3, 3].map((index) => names[index]));
+    expect(names[0]).not.toBe(names[3]);
+    client.dispose();
+  });
+
   it("passes on parallel tool calls with their whole input", async () => {
     const client = createClient(stack.url, stack.token);
     const model = (await client.models()).find((candidate) => candidate.id === "stencil/deepseek/deepseek-v4.1-flash")!;

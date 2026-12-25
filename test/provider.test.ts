@@ -529,13 +529,35 @@ describe("the chat provider", () => {
       }
     });
 
+    it("tells Local chats apart that start the same, and keeps their name", async () => {
+      const names = [];
+
+      for (let chat = 0; chat < 2; chat++) {
+        const history = [user("Go")];
+
+        for (let turn = 0; turn < 3; turn++) {
+          gateway.replies = [{ events: replyEvents([{ type: "text", text: "Done." }]) }];
+          history.push(localHistory(await client.chat(model, history)), user("Again"));
+          names.push(sent().at(-1).options.sessionId);
+        }
+
+        // The chat keeps its name when VS Code replaces the earlier messages by a summary.
+        names.push((await ask([user("Summary"), ...history.slice(-2)])).options.sessionId);
+      }
+
+      expect(new Set(names.slice(0, 4)).size).toBe(1);
+      expect(new Set(names.slice(4)).size).toBe(1);
+      expect(names[0]).not.toBe(names[4]);
+    });
+
     it("names a conversation by the id of the host, else by how it starts", async () => {
       const id = async (messages: Parameters<typeof ask>[0], options?: object) =>
         (await ask(messages, options)).options.sessionId as string;
 
-      const first = await id([user("a")]);
-      expect(await id([user("a"), assistant(...user("b").content), user("c")], { tools: [TOOL] })).toBe(first);
-      expect(await id([user("other")])).not.toBe(first);
+      const foreign = assistant(...user("b").content);
+      const first = await id([user("a"), foreign, user("c")]);
+      expect(await id([user("a"), foreign, user("c"), foreign, user("d")], { tools: [TOOL] })).toBe(first);
+      expect(await id([user("other"), foreign, user("c")])).not.toBe(first);
       const named = await id([user("a")], { modelOptions: { _conversationId: "chat-1" } });
       expect(named).not.toBe(first);
       expect(await id([user("other")], { modelOptions: { _conversationId: "chat-1" } })).toBe(named);

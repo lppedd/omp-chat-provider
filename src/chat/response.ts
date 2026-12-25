@@ -48,11 +48,15 @@ export class ResponseWriter {
   private readonly carried = new Map<number, string>();
 
   /**
+   * `chat` is the name of the chat, which the marker keeps for the next requests, see
+   * `localChatName`.
+   *
    * `ownLimit` tells that the caller asked for an output limit of its own. An answer that
    * ends there is what it wanted.
    */
   constructor(
     private readonly report: (part: LanguageModelResponsePart) => void,
+    private readonly chat: string | undefined,
     private readonly ownLimit: boolean,
     private readonly onFinished: (message: AssistantMessage, state: ReplayState) => void,
   ) {}
@@ -176,6 +180,7 @@ export class ResponseWriter {
 
     const state: ReplayState = {
       reply: this.reply,
+      ...(this.chat === undefined ? {} : { chat: this.chat }),
       turn: replayTurn(message),
       entries: message.content.filter((block) => block.type !== "image").map(toEntry),
     };

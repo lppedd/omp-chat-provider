@@ -207,6 +207,26 @@ try {
   assert.deepEqual(phaseProblems(gptRequests), []);
   pass("Copilot harness: ids and phases of an OpenAI model's messages intact over two turns");
 
+  const names: Array<Array<string | undefined>> = [];
+
+  for (const chat of ["first", "second"]) {
+    const start = stack.openAiRequests.length;
+    const twin = await openChat("Local GPT", "local", {
+      mode: "agent",
+      modelSelector: { vendor: "omp", id: OPENAI_MODEL },
+    });
+    await twin.ask("Look around.");
+    const requests = await until(`the requests of the ${chat} chat`, () => {
+      const chatRequests = stack.openAiRequests.slice(start).filter((body) => body.tools?.length);
+      return chatRequests.length === 3 && chatRequests;
+    });
+    names.push(requests.map((body) => body.prompt_cache_key));
+  }
+
+  assert(names.every((chat) => chat[0] !== undefined && new Set(chat).size === 1));
+  assert.notEqual(names[0]?.[0], names[1]?.[0]);
+  pass("Local harness: two chats that start the same have names of their own");
+
   const before = stack.requests.length;
   await until("the changed file", () => run("changes"));
   await run("github.copilot.git.generateCommitMessage");

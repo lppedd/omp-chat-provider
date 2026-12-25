@@ -27,7 +27,7 @@ import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
 import { ReplyStore } from "./replyStore.ts";
-import { buildRequest, conversationId } from "./request.ts";
+import { buildRequest, conversationId, localChatName } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { estimateTokens } from "./tokens.ts";
 
@@ -112,11 +112,13 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         return;
       }
 
-      const request = await buildRequest(model, messages, options, this.store);
       const conversation = conversationId(options);
+      const chat = conversation === undefined ? localChatName(messages) : undefined;
+      const request = await buildRequest(model, messages, options, this.store, chat);
       let saved: Promise<void> | undefined;
       const writer = new ResponseWriter(
         (part) => progress.report(part),
+        chat,
         request.options.maxTokens !== undefined,
         (message, state) => {
           if (conversation !== undefined) {

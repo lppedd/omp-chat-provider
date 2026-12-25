@@ -46,6 +46,7 @@ export interface OpenAiRequest {
   readonly model: string;
   readonly input: OpenAiItem[];
   readonly tools?: Array<{ readonly name: string }>;
+  readonly prompt_cache_key?: string;
 }
 
 /**
