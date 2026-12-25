@@ -177,6 +177,9 @@ export interface WireTool {
  *   cache and to stay on the same account.
  * - `options.reasoning` is one of the model's thinking levels. `disableReasoning` turns
  *   thinking off. If both are missing, OMP decides.
+ * - `options.cacheRetention` set to `"none"` keeps the request out of the provider's
+ *   prompt cache. If it is missing, OMP stores the prompt for as long as it thinks best.
+ *   The gateway ignores it if the token belongs to a client with limited rights.
  */
 export interface StreamRequest {
   readonly modelId: string;
@@ -191,6 +194,7 @@ export interface StreamRequest {
     readonly disableReasoning?: boolean;
     readonly maxTokens?: number;
     readonly toolChoice?: "auto" | "required";
+    readonly cacheRetention?: "none";
   };
   readonly stream: true;
 }

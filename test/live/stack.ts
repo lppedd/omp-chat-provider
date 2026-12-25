@@ -22,12 +22,14 @@ import { setTimeout as sleep } from "node:timers/promises";
  */
 export interface AnthropicRequest {
   readonly model: string;
+  readonly system?: unknown;
   readonly messages: Array<{
     readonly role: string;
     readonly content: string | AnthropicBlock[];
   }>;
   readonly tools?: Array<{ readonly name: string }>;
   readonly thinking?: { readonly type: string };
+  readonly output_config?: unknown;
 }
 
 interface AnthropicBlock {
@@ -78,6 +80,14 @@ export const UTILITY_ANSWER = "Scripted utility answer";
  * `reasoningProblems` works out the signature.
  */
 export const THOUGHT = "Scripted thought";
+
+/**
+ * How the instruction starts in each of Copilot's requests for a summary.
+ */
+export const SUMMARY_REQUESTS = {
+  local: "Summarize the conversation history so far",
+  copilot: "Please create a detailed summary of the conversation so far. The history is being compacted",
+};
 
 /**
  * The tools that the scripted model may call. The first one that the request offers is
@@ -318,9 +328,22 @@ async function startKimi(): Promise<ScriptedApi> {
 
 /**
  * Decides what the scripted model answers: two rounds with thinking and a tool call, then
- * the final text. Requests without a known tool get text only.
+ * the final text. Requests without a known tool get text only. Requests for a summary get
+ * one, although they may offer tools.
  */
 function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock[]; stopReason: string } {
+  if (Object.values(SUMMARY_REQUESTS).some((start) => lastText(body).includes(start))) {
+    return {
+      blocks: [
+        {
+          type: "text",
+          text: "<summary>Scripted summary</summary>",
+        },
+      ],
+      stopReason: "end_turn",
+    };
+  }
+
   const known = TOOL_CALLS.find(([name]) => body.tools?.some((tool) => tool.name.toLowerCase() === name));
 
   if (known === undefined) {
@@ -370,6 +393,15 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
     ],
     stopReason: "tool_use",
   };
+}
+
+/**
+ * The text of the last user message. When the tools have changed, OMP adds a system
+ * message about them after it.
+ */
+export function lastText(body: AnthropicRequest): string {
+  const { content } = body.messages.findLast((message) => message.role === "user")!;
+  return typeof content === "string" ? content : content.map((block) => block.text ?? "").join("\n");
 }
 
 /**

@@ -367,6 +367,36 @@ describe("the chat provider", () => {
       ]);
     });
 
+    it("keeps only summaries with a system prompt of their own out of the prompt cache", async () => {
+      const summaryPrompt = system(
+        "Your task is to create a comprehensive, detailed summary of the entire conversation that captures all details.",
+      );
+      const instruction = user(
+        "Summarize the conversation history so far, paying special attention to the most recent.",
+      );
+      const options = {
+        tools: [TOOL],
+        modelConfiguration: { reasoningEffort: "max" },
+      };
+      const separate = await ask([summaryPrompt, user("Go"), instruction], options);
+      expect(separate.options).toMatchObject({
+        cacheRetention: "none",
+        reasoning: "max",
+        toolChoice: "auto",
+      });
+      expect(separate.modelId).toBe("anthropic/claude-test");
+      expect(separate.context.tools).toHaveLength(1);
+
+      for (const messages of [
+        [system("Be brief"), user("Go"), user("The conversation has grown too large for the context window")],
+        [system("Be brief"), user("Go"), user("The history is being compacted so moving forward")],
+        [system("Be brief"), instruction],
+        [summaryPrompt, instruction, user("Go on")],
+      ]) {
+        expect((await ask(messages, options)).options).not.toHaveProperty("cacheRetention");
+      }
+    });
+
     it("names a conversation by the id of the host, else by how it starts", async () => {
       const id = async (messages: Parameters<typeof ask>[0], options?: object) =>
         (await ask(messages, options)).options.sessionId as string;

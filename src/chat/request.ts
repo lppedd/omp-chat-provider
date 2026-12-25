@@ -6,6 +6,7 @@ import type { ReplyStore } from "./replyStore.ts";
 import { createHash } from "node:crypto";
 import { LanguageModelChatToolMode } from "vscode";
 import { nonEmptyString, positiveInteger } from "../shared.ts";
+import { isSeparateSummary } from "./compaction.ts";
 import { convertMessages, restoreStates } from "./convert.ts";
 import { NO_THINKING } from "./models.ts";
 
@@ -15,6 +16,10 @@ import { NO_THINKING } from "./models.ts";
  * The thinking effort is the one chosen in the model picker, or the model's default. An
  * output limit is only passed on if the caller asks for less than the model allows.
  * Otherwise OMP chooses one that fits.
+ *
+ * Copilot's requests for a summary keep their model, tools and effort, because a change
+ * would make the prompt cache useless. Only those that cannot use the cache anyway are
+ * kept out of it.
  */
 export async function buildRequest(
   model: OmpModel,
@@ -50,6 +55,8 @@ export async function buildRequest(
       ...(maxTokens !== undefined && maxTokens < model.maxOutputTokens && !model.omitMaxOutputTokens
         ? { maxTokens: maxTokens }
         : {}),
+      // Anthropic charges extra for storing a prompt, and nothing would read this one again.
+      ...(isSeparateSummary(context) ? { cacheRetention: "none" as const } : {}),
       ...(tools.length > 0
         ? {
             toolChoice:

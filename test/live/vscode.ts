@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ANSWER, reasoningProblems, startStack, UTILITY_ANSWER } from "./stack.ts";
+import { ANSWER, lastText, reasoningProblems, startStack, SUMMARY_REQUESTS, UTILITY_ANSWER } from "./stack.ts";
 import { startWindow, until } from "./window.ts";
 
 const MODEL = "anthropic/claude-opus-5-6";
@@ -141,6 +141,9 @@ try {
       `document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`,
     ),
   );
+  // VS Code is still registering tools. If some came between the next turn and the
+  // request for a summary, that request would rightly differ from the turn.
+  await sleep(5000);
   const drops = await droppedReasoning(window);
   await copilot.turn("Look around after the restart.");
   assert(
@@ -149,6 +152,13 @@ try {
   );
   pass("Copilot harness: reasoning of all turns intact after a restart of VS Code");
 
+  const copilotSummary = await copilot.compact(SUMMARY_REQUESTS.copilot);
+  assert.deepEqual(copilotSummary.body.system, copilotSummary.previous.system);
+  assert.deepEqual(copilotSummary.body.tools, copilotSummary.previous.tools);
+  assert.deepEqual(copilotSummary.body.output_config, copilotSummary.previous.output_config);
+  assert(JSON.stringify(copilotSummary.body).includes('"cache_control"'));
+  pass("Copilot harness: the request for a summary repeats the chat and uses the prompt cache");
+
   const local = await openChat("Local", "local", {
     mode: "agent",
     modelSelector: { vendor: "omp", id: MODEL },
@@ -156,6 +166,13 @@ try {
   await local.turn("Look around.");
   await local.turn("Look around again.");
   pass("Local harness: reasoning intact over two turns");
+
+  const localSummary = await local.compact(SUMMARY_REQUESTS.local);
+  assert.notDeepEqual(localSummary.body.system, localSummary.previous.system);
+  assert.deepEqual(localSummary.body.output_config, localSummary.previous.output_config);
+  assert(JSON.stringify(localSummary.previous).includes('"cache_control"'));
+  assert(!JSON.stringify(localSummary.body).includes('"cache_control"'), "The summary was stored in the prompt cache.");
+  pass("Local harness: the request for a summary stays out of the prompt cache");
 
   const before = stack.requests.length;
   await until("the changed file", () => run("changes"));
@@ -166,7 +183,8 @@ try {
 
   /**
    * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the
-   * answer and checks that every request returned the reasoning unchanged.
+   * answer and checks that every request returned the reasoning unchanged. `compact` has
+   * the chat summarized, and returns that request and the one before it.
    */
   async function openChat(name: string, type: string, options: object) {
     await run(`workbench.action.chat.openNewChatSessionInPlace.${type}`, "sidebar");
@@ -202,6 +220,19 @@ try {
         assert.equal(replies.length, 3 * turns - 1, `${name} lost part of the history`);
         assert.deepEqual(reasoningProblems(requests()), []);
         await screenshot(name);
+      },
+      compact: async (instruction: string) => {
+        const previous = stack.requests.findLast((body) => body.model === MODEL.split("/")[1])!;
+        const first = stack.requests.length;
+        await deadline(
+          `${name} summary`,
+          run("workbench.action.chat.open", { query: "/compact", blockOnResponse: true }),
+        );
+        const body = await until(`the request for a summary in ${name}`, () =>
+          stack.requests.slice(first).find((candidate) => lastText(candidate).includes(instruction)),
+        );
+        assert.equal(body.model, previous.model);
+        return { previous: previous, body: body };
       },
     };
   }
