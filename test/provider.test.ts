@@ -13,6 +13,7 @@ import {
   LanguageModelThinkingPart,
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
+  settings,
 } from "./support/vscode.ts";
 
 describe("the chat provider", () => {
@@ -29,6 +30,7 @@ describe("the chat provider", () => {
   });
 
   afterEach(async () => {
+    settings.clear();
     client.registry.dispose();
     await gateway.stop();
     await rm(storage, { recursive: true, force: true });
@@ -270,15 +272,15 @@ describe("the chat provider", () => {
 
     it("leave nothing on disk after 30 days, nor for chats that never need it", async () => {
       await reply(DONE);
-      expect(await readdir(storage)).toHaveLength(1);
+      expect(await readdir(join(storage, "replies"))).toHaveLength(1);
       const day = 24 * 60 * 60 * 1000;
       await client.store.prune(Date.now() + 29 * day);
-      expect(await readdir(storage)).toHaveLength(1);
+      expect(await readdir(join(storage, "replies"))).toHaveLength(1);
       await client.store.prune(Date.now() + 31 * day);
-      expect(await readdir(storage)).toHaveLength(0);
+      expect(await readdir(join(storage, "replies"))).toHaveLength(0);
       gateway.replies = [{ events: replyEvents(DONE) }];
       await client.chat(model, [user("Go")]);
-      expect(await readdir(storage)).toHaveLength(0);
+      expect(await readdir(join(storage, "replies"))).toHaveLength(0);
     });
 
     it("work without reasoning when the disk cannot be used", async () => {
@@ -582,7 +584,7 @@ describe("the chat provider", () => {
     });
 
     it("publishes the configured utility model with its fixed effort", async () => {
-      client.utilityIds.add("anthropic/claude-test:utility-none");
+      settings.set("chat.utilitySmallModel", "omp/anthropic/claude-test:utility-none");
       const alias = (await client.models()).find(({ id }) => id.endsWith(":utility-none"))!;
       expect(alias).toMatchObject({
         isUserSelectable: false,

@@ -7,6 +7,7 @@
     "types": ["node", "vscode"],
     "noEmit": true,
     "strict": true,
+    "experimentalDecorators": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,

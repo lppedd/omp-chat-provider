@@ -1,5 +1,8 @@
-import type { SecretStorage } from "vscode";
+import type { ExtensionContext, SecretStorage } from "vscode";
+import type { Connection } from "../chat/registry.ts";
+import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, InputBoxValidationSeverity, window, workspace } from "vscode";
+import { IExtensionContext } from "../tokens.ts";
 
 const TOKEN_KEY = "omp.gatewayToken";
 /**
@@ -13,8 +16,12 @@ const DEFAULT_URL = "http://127.0.0.1:4000";
  * `ompChatProvider.gatewayUrl`. The token is a password, so it is kept in VS Code's
  * SecretStorage and never in a settings file.
  */
-export class ConnectionSettings {
-  constructor(private readonly secrets: SecretStorage) {}
+export class ConnectionSettings implements Connection {
+  private readonly secrets: SecretStorage;
+
+  constructor(@Inject(IExtensionContext) context: ExtensionContext) {
+    this.secrets = context.secrets;
+  }
 
   get url(): string {
     return normalizeUrl(workspace.getConfiguration("ompChatProvider").get<string>("gatewayUrl", DEFAULT_URL));

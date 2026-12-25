@@ -109,6 +109,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@lppedd/di-wise-neo": "^0.31.1",
     "@stylistic/eslint-plugin": "^6.1.1",
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.125.0",

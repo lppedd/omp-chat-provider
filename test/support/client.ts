@@ -1,13 +1,18 @@
 import type { ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { OmpModel } from "../../src/chat/models.ts";
 import type { Message, Part } from "./harness.ts";
+import { createContainer } from "@lppedd/di-wise-neo";
 import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
+import { ConnectionFlow } from "../../src/extension/connectionFlow.ts";
+import { UtilityModels } from "../../src/extension/utilityModels.ts";
+import { IConnection, IExtensionContext, ILog } from "../../src/tokens.ts";
 
 /**
- * Connects the extension's own classes to a gateway, without VS Code. Tests use it to
- * list models and to chat as VS Code would.
+ * Connects the extension's components to a gateway, without VS Code. Tests use it to list
+ * models and to chat as VS Code would. It uses the same container as `activate`, but
+ * replaces everything that would ask the user.
  */
 export function createClient(url: string, token: string | undefined, storage = "/nonexistent") {
   const logs: string[] = [];
@@ -16,16 +21,19 @@ export function createClient(url: string, token: string | undefined, storage = "
     warn: (line: string) => logs.push(line),
     error: (line: string) => logs.push(line),
   } as never;
-  const connection = { url: url, token: async () => token };
-  const registry = new ModelRegistry(connection, log);
-  const store = new ReplyStore(storage, log);
   const rejected = { count: 0 };
-  const utilityIds = new Set<string>();
-  const provider = new OmpChatProvider(connection, registry, store, log, {
-    connect: async () => {},
-    onTokenRejected: () => rejected.count++,
-    configuredUtilityIds: () => utilityIds,
-  });
+  const container = createContainer({ defaultScope: "Container" })
+    .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
+    .register(ILog, { useValue: log })
+    .register(IConnection, { useValue: { url: url, token: async () => token } })
+    .register(ConnectionFlow, { useValue: { offerFix: async () => void rejected.count++ } as never })
+    .register(ModelRegistry)
+    .register(ReplyStore)
+    .register(UtilityModels)
+    .register(OmpChatProvider);
+  const registry = container.resolve(ModelRegistry);
+  const store = container.resolve(ReplyStore);
+  const provider = container.resolve(OmpChatProvider);
   const never = {
     isCancellationRequested: false,
     onCancellationRequested: () => ({ dispose() {} }),
@@ -36,7 +44,6 @@ export function createClient(url: string, token: string | undefined, storage = "
     store: store,
     provider: provider,
     rejected: rejected,
-    utilityIds: utilityIds,
     models: async (): Promise<OmpModel[]> =>
       provider.provideLanguageModelChatInformation({ silent: true }, never as never),
     async chat(

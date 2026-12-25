@@ -1,9 +1,11 @@
 import type { LogOutputChannel } from "vscode";
 import type { OmpModel } from "./models.ts";
+import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { errorMessage } from "../shared.ts";
+import { IConnection, ILog } from "../tokens.ts";
 import { toOmpModels } from "./models.ts";
 
 /**
@@ -66,8 +68,8 @@ export class ModelRegistry {
   readonly onDidChange = this.changed.event;
 
   constructor(
-    private readonly connection: Connection,
-    private readonly log: LogOutputChannel,
+    @Inject(IConnection) private readonly connection: Connection,
+    @Inject(ILog) private readonly log: LogOutputChannel,
   ) {}
 
   get models(): readonly OmpModel[] {

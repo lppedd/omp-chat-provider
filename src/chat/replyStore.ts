@@ -6,12 +6,14 @@
  * under the conversation's id and what the history still shows: the reply's text and tool
  * calls, or the tool call before it.
  */
-import type { LogOutputChannel } from "vscode";
+import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Inject } from "@lppedd/di-wise-neo";
 import { errorMessage } from "../shared.ts";
+import { IExtensionContext, ILog } from "../tokens.ts";
 import { decodeState, encodeState } from "./replay.ts";
 
 /**
@@ -48,10 +50,14 @@ export interface VisibleReply {
  * logged but never thrown, because a chat works without this, only with less reasoning.
  */
 export class ReplyStore {
+  private readonly root: string;
+
   constructor(
-    private readonly root: string,
-    private readonly log: Pick<LogOutputChannel, "warn">,
-  ) {}
+    @Inject(IExtensionContext) context: ExtensionContext,
+    @Inject(ILog) private readonly log: LogOutputChannel,
+  ) {
+    this.root = join(context.globalStorageUri.fsPath, "replies");
+  }
 
   /**
    * Saves the state of a reply. If the conversation already has a reply that looks the

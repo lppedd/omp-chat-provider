@@ -11,38 +11,24 @@ import type {
 import type { AssistantMessage, WireBlock, WireMessage } from "../gateway/protocol.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
-import type { Connection, ModelRegistry } from "./registry.ts";
-import type { ReplyStore, VisibleReply } from "./replyStore.ts";
+import type { Connection } from "./registry.ts";
+import type { VisibleReply } from "./replyStore.ts";
+import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter, LanguageModelError } from "vscode";
+import { ConnectionFlow } from "../extension/connectionFlow.ts";
+import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage } from "../shared.ts";
+import { IConnection, ILog } from "../tokens.ts";
 import { lacksEarlierMessages } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
+import { ModelRegistry } from "./registry.ts";
+import { ReplyStore } from "./replyStore.ts";
 import { buildRequest, conversationId } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { estimateTokens } from "./tokens.ts";
-
-/**
- * What the provider needs from the rest of the extension.
- */
-export interface ProviderHooks {
-  /**
-   * Runs when the user adds this provider in VS Code's model management.
-   */
-  readonly connect: () => Promise<void>;
-
-  /**
-   * Runs when the gateway refuses the token during a chat.
-   */
-  readonly onTokenRejected: () => void;
-
-  /**
-   * The ids of the hidden model copies that VS Code's settings name.
-   */
-  readonly configuredUtilityIds: () => ReadonlySet<string>;
-}
 
 /**
  * Offers OMP's models to VS Code. This is the interface between VS Code's chat and
@@ -57,11 +43,12 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   readonly onDidChangeLanguageModelChatInformation = this.changed.event;
 
   constructor(
-    private readonly connection: Connection,
-    private readonly registry: ModelRegistry,
-    private readonly store: ReplyStore,
-    private readonly log: LogOutputChannel,
-    private readonly hooks: ProviderHooks,
+    @Inject(IConnection) private readonly connection: Connection,
+    @Inject(ModelRegistry) private readonly registry: ModelRegistry,
+    @Inject(ReplyStore) private readonly store: ReplyStore,
+    @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
+    @Inject(ConnectionFlow) private readonly connectionFlow: ConnectionFlow,
+    @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
     registry.onDidChange(() => this.changed.fire());
   }
@@ -88,11 +75,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     token: CancellationToken,
   ): Promise<OmpModel[]> {
     if (!options.silent && this.registry.models.length === 0) {
-      await this.hooks.connect();
+      await this.connectionFlow.configure();
     }
 
     const models = await this.registry.refresh();
-    return token.isCancellationRequested ? [] : withUtilityAliases(models, this.hooks.configuredUtilityIds());
+    return token.isCancellationRequested ? [] : withUtilityAliases(models, this.utilityModels.configuredIds());
   }
 
   /**
@@ -149,7 +136,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
 
       if (error instanceof GatewayTokenError) {
-        this.hooks.onTokenRejected();
+        void this.connectionFlow.offerFix(error);
       }
 
       throw hostError(error, (options as HostRequestOptions).requestInitiator);
