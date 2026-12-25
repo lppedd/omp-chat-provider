@@ -6,7 +6,6 @@ import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
-import { QuietLog } from "../quietLog.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 import { toOmpModels } from "./models.ts";
@@ -39,7 +38,6 @@ export class ModelRegistry {
   private readonly refreshed = new EventEmitter<void>();
   private readonly wasReset = new EventEmitter<void>();
   private readonly latest = new LatestRun();
-  private readonly log: QuietLog;
   private known: OmpModel[] = [];
 
   /**
@@ -76,10 +74,8 @@ export class ModelRegistry {
 
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
-    @Inject(ILog) log: LogOutputChannel,
-  ) {
-    this.log = new QuietLog(log);
-  }
+    @Inject(ILog) private readonly log: LogOutputChannel,
+  ) {}
 
   get models(): readonly OmpModel[] {
     return this.known;

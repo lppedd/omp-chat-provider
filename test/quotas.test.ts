@@ -371,6 +371,13 @@ describe("quotas and the status bar", () => {
       await other.stop();
     });
 
+    it("log every failure, also if it is the same as the one before", async () => {
+      gateway.reports = undefined as never;
+      await connect();
+      await client.quotas.refresh();
+      expect(client.logs.filter((line) => line.startsWith("Cannot read the quotas"))).toHaveLength(2);
+    });
+
     it("do not break the chat when the gateway cannot report them", async () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();

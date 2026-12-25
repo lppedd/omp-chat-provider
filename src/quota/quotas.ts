@@ -6,7 +6,6 @@ import { EventEmitter } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { LatestRun } from "../latestRun.ts";
-import { QuietLog } from "../quietLog.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
 
@@ -33,7 +32,6 @@ export class Quotas {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
   private readonly latest = new LatestRun();
-  private readonly log: QuietLog;
   private known: readonly AccountQuota[] = [];
 
   /**
@@ -58,9 +56,8 @@ export class Quotas {
   constructor(
     @Inject(IConnection) private readonly connection: Connection,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
-    @Inject(ILog) log: LogOutputChannel,
+    @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
-    this.log = new QuietLog(log);
     this.subscriptions = [
       registry.onDidReset(() => this.clear()),
       registry.onDidRefresh(() => {
