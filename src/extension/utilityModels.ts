@@ -13,7 +13,7 @@ const PREFIX = "omp/";
  * VS Code's settings for utility models. `utilityModel` is for titles and summaries,
  * `utilitySmallModel` for commit messages and other quick jobs.
  */
-const SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
+const UTILITY_MODEL_SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
 
 /**
  * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and
@@ -30,23 +30,20 @@ export class UtilityModels {
 
   constructor() {
     this.subscription = workspace.onDidChangeConfiguration((event) => {
-      if (SETTINGS.some((setting) => event.affectsConfiguration(`chat.${setting}`))) {
+      if (UTILITY_MODEL_SETTINGS.some((setting) => event.affectsConfiguration(`chat.${setting}`))) {
         this.changed.fire();
       }
     });
   }
 
   /**
-   * The ids of the hidden model copies that the settings name. The provider has to
-   * publish them, or VS Code won't find them. `withUtilityAliases` explains these copies.
+   * The ids of our models that the settings name. Some may be hidden copies, which the
+   * provider has to publish, or VS Code won't find them. `withUtilityAliases` explains them.
    */
-  getConfiguredIds(): Set<string> {
+  getConfiguredModelIds(): Set<string> {
     const chat = workspace.getConfiguration("chat");
-    return new Set(
-      SETTINGS.map((setting) => chat.get<string>(setting, "").trim())
-        .filter((value) => value.startsWith(PREFIX) && value.includes(":utility-"))
-        .map((value) => value.slice(PREFIX.length)),
-    );
+    const ids = UTILITY_MODEL_SETTINGS.map((setting) => toModelId(chat.get<unknown>(setting)));
+    return new Set(ids.filter((id) => id !== undefined));
   }
 
   /**
@@ -56,7 +53,7 @@ export class UtilityModels {
     const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
     const chat = workspace.getConfiguration("chat");
 
-    for (const setting of SETTINGS) {
+    for (const setting of UTILITY_MODEL_SETTINGS) {
       await chat.update(setting, PREFIX + id, ConfigurationTarget.Global);
     }
 
@@ -69,4 +66,12 @@ export class UtilityModels {
     this.subscription.dispose();
     this.changed.dispose();
   }
+}
+
+/**
+ * The id of the model that a setting names, or `undefined` if it isn't one of ours. The value
+ * can be anything, because VS Code doesn't check what is in `settings.json`.
+ */
+function toModelId(value: unknown): string | undefined {
+  return typeof value === "string" && value.startsWith(PREFIX) ? value.slice(PREFIX.length) : undefined;
 }

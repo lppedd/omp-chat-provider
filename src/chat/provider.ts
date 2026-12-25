@@ -88,7 +88,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
     return token.isCancellationRequested
       ? []
-      : withUtilityAliases(this.registry.models, this.utilityModels.getConfiguredIds());
+      : withUtilityAliases(this.registry.models, this.utilityModels.getConfiguredModelIds());
   }
 
   /**
