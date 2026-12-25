@@ -159,6 +159,7 @@ export const window = {
   createInputBox: () => new QuickInput(),
   showWarningMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
   showInformationMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
+  withProgress: async (_options: object, task: () => Promise<unknown>): Promise<unknown> => task(),
   showErrorMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
 };
 
@@ -166,6 +167,7 @@ export class MarkdownString {
   constructor(readonly value: string) {}
 }
 
+export const ProgressLocation = { Window: 10 };
 export const StatusBarAlignment = { Left: 1, Right: 2 };
 export const QuickPickItemKind = { Separator: -1, Default: 0 };
 export const commands = {

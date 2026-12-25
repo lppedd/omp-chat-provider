@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
-import { commands, window } from "vscode";
+import { commands, ProgressLocation, window } from "vscode";
 import { ModelRegistry } from "../chat/registry.ts";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
@@ -61,10 +61,17 @@ export class GatewaySetup {
   }
 
   /**
-   * Reads the models again and tells the user how it went.
+   * Reads the models again and tells the user how it went. Until then, the status bar shows
+   * that something is going on. A gateway that doesn't answer is given up after 15 seconds.
    */
   async refresh(): Promise<void> {
-    const models = await this.registry.refresh(true);
+    const models = await window.withProgress(
+      {
+        location: ProgressLocation.Window,
+        title: "Connecting to the OMP gateway…",
+      },
+      async () => this.registry.refresh(true),
+    );
 
     if (this.registry.error !== undefined) {
       void this.offerFix(this.registry.error);
