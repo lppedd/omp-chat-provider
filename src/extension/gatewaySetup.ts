@@ -56,8 +56,10 @@ export class GatewaySetup {
    * Removes the token. `activate` notices it and reconnects without one, in all windows.
    */
   async clearToken(): Promise<void> {
-    await this.settings.clearToken();
-    void window.showInformationMessage("The OMP gateway token was removed.");
+    const wasStored = await this.settings.clearToken();
+    void window.showInformationMessage(
+      wasStored ? "The OMP gateway token was removed." : "There is no stored OMP gateway token.",
+    );
   }
 
   /**

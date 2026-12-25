@@ -89,6 +89,19 @@ describe("the connection to the gateway", () => {
       expect(shown[1]!.password).toBe(true);
     });
 
+    it("tells whether there was a token to remove", async () => {
+      await connection.setToken("secret");
+      const show = vi.spyOn(window, "showInformationMessage");
+      const setup = createSetup();
+      await setup.clearToken();
+      await setup.clearToken();
+      expect(stored.size).toBe(0);
+      expect(show.mock.calls).toEqual([
+        ["The OMP gateway token was removed."],
+        ["There is no stored OMP gateway token."],
+      ]);
+    });
+
     it("runs a command from the button of an error message", async () => {
       const setup = createSetup();
       const run = vi.spyOn(commands, "executeCommand");

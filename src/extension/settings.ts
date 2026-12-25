@@ -41,8 +41,13 @@ export class ConnectionSettings implements Connection {
     return entry?.url === url ? entry.token : undefined;
   }
 
-  async clearToken(): Promise<void> {
+  /**
+   * Removes the token. Returns whether there was one.
+   */
+  async clearToken(): Promise<boolean> {
+    const stored = await this.secrets.get(TOKEN_KEY);
     await this.secrets.delete(TOKEN_KEY);
+    return stored !== undefined;
   }
 
   /**
