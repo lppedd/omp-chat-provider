@@ -11,7 +11,7 @@
 
 ## 0.5.0
 
-- **You now need VS Code 1.151 or newer.**
+- **You now need VS Code 1.151.0 or newer.**
 - If a provider limits how fast you can send requests, the message tells you when you can try again.
 - If the gateway's address in your settings is missing or not valid, the extension tells you what is wrong with it. An address that
   contains a password is refused, so that the password can't show up in messages or in the log.

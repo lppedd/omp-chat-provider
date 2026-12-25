@@ -9,6 +9,13 @@
   Works in both the Local and the Copilot harness.
 </p>
 
+<div align="center">
+
+[![Build status](https://img.shields.io/github/actions/workflow/status/lppedd/omp-chat-provider/ci.yml.svg?branch=main)](https://github.com/lppedd/omp-chat-provider/actions/workflows/ci.yml)
+[![VS Code 1.151.0 or newer](https://img.shields.io/badge/vscode-1.151.0_%2B-blue)](https://code.visualstudio.com/updates/v1_151)
+
+</div>
+
 <p align="center">
   <img src="docs/images/modelPicker.png" width="528" alt="The chat panel with the model picker open, showing models from DeepSeek, Google and OpenAI">
 </p>
@@ -63,7 +70,7 @@ changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user se
 
 ## Set up
 
-You need VS Code 1.151 or newer and OMP 19.1.1 or newer.
+You need VS Code 1.151.0 or newer and OMP 19.1.1 or newer.
 
 ### 1. Install the extension
 
