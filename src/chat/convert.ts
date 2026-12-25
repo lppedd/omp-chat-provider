@@ -13,6 +13,7 @@ import {
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { isMarker, markerState, thinkingState } from "./replay.ts";
+import { replyKey } from "./replyStore.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -69,7 +70,7 @@ export async function restoreStates(
   conversation: string,
   store: ReplyStore,
 ): Promise<RestoredStates> {
-  const lookups: Array<Promise<[LanguageModelChatRequestMessage, ReplayState | undefined]>> = [];
+  const alike = new Map<string, LanguageModelChatRequestMessage[]>();
   let previousCall: string | undefined;
 
   for (const message of messages) {
@@ -80,33 +81,65 @@ export async function restoreStates(
     const calls = message.content
       .filter((part) => part instanceof LanguageModelToolCallPart)
       .map(({ callId, name }) => ({ id: callId, name: name }));
-
-    const ids = new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
-
-    if (ids.size <= 1 && !message.content.some((part) => markerState(part) !== undefined)) {
-      lookups.push(
-        store
-          .find(
-            conversation,
-            {
-              text: textOf(message.content),
-              calls: calls,
-              previousCall: previousCall,
-            },
-            [...ids][0],
-          )
-          .then((state) => [message, state]),
-      );
-    }
-
+    const key = replyKey({
+      text: textOf(message.content),
+      calls: calls,
+      previousCall: previousCall,
+    });
+    alike.set(key, [...(alike.get(key) ?? []), message]);
     previousCall = calls.at(-1)?.id ?? previousCall;
   }
 
-  return new Map(
-    (await Promise.all(lookups)).filter(
-      (entry): entry is [LanguageModelChatRequestMessage, ReplayState] => entry[1] !== undefined,
-    ),
+  const restored = await Promise.all(
+    [...alike].map(async ([key, group]) => {
+      const states = group.some(needsState) ? await store.find(conversation, key) : [];
+      return group.map((message) => [message, savedState(message, group, states)] as const);
+    }),
   );
+  return new Map(
+    restored.flat().filter((entry): entry is [LanguageModelChatRequestMessage, ReplayState] => entry[1] !== undefined),
+  );
+}
+
+/**
+ * The ids of all replies whose reasoning a message carries.
+ */
+function replyIds(message: LanguageModelChatRequestMessage): ReadonlySet<string> {
+  return new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
+}
+
+/**
+ * Whether a message lacks a state that describes all of it, and one from disk could help.
+ */
+function needsState(message: LanguageModelChatRequestMessage): boolean {
+  return replyIds(message).size <= 1 && !message.content.some((part) => markerState(part) !== undefined);
+}
+
+/**
+ * Picks the state of a message from the saved ones of all replies that look like it.
+ *
+ * While a chat is open, a message carries the id of its reply with its reasoning, so the
+ * right state is certain. Without an id, it must be the only message of its kind and have
+ * the only state. Wrong reasoning would be worse than none. Comparing both matters: a
+ * reply that looks the same may never have been saved, because another provider wrote it
+ * or the disk was full.
+ */
+function savedState(
+  message: LanguageModelChatRequestMessage,
+  alike: readonly LanguageModelChatRequestMessage[],
+  states: ReadonlyArray<ReplayState | undefined>,
+): ReplayState | undefined {
+  if (!needsState(message)) {
+    return undefined;
+  }
+
+  const [id] = replyIds(message);
+
+  if (id !== undefined) {
+    return states.find((state) => state?.reply === id);
+  }
+
+  return alike.length === 1 && states.length === 1 ? states[0] : undefined;
 }
 
 /**

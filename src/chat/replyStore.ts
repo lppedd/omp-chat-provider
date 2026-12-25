@@ -55,54 +55,41 @@ export class ReplyStore {
   }
 
   /**
-   * Saves the state of a reply, next to those of replies that look the same.
+   * Saves the state of a reply, next to those of replies that look the same. Every finished
+   * request does this once, so it also marks the conversation as used for `prune`.
    */
   async save(conversation: string, reply: VisibleReply, state: ReplayState): Promise<void> {
     try {
-      await mkdir(this.directory(conversation), { recursive: true, mode: 0o700 });
-      await appendFile(this.path(conversation, reply), `${encodeState(state)}\n`, { mode: 0o600 });
+      const directory = this.directory(conversation);
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      await appendFile(join(directory, replyKey(reply)), `${encodeState(state)}\n`, { mode: 0o600 });
+      const now = new Date();
+      await utimes(directory, now, now);
     } catch (error) {
       this.log.warn(`Could not save the reasoning of a reply: ${errorMessage(error)}`);
     }
   }
 
   /**
-   * Finds the state of a reply, or returns `undefined` if there is none or it isn't clear
-   * which one belongs to it. Marks the conversation as used, so that `prune` keeps it.
-   *
-   * While a chat is open, its thinking parts carry the `id` of their reply
-   * (`ReplayState.reply`), and only the state with that id is returned. Without an id,
-   * there must be no other reply that looks the same, because wrong reasoning would be
-   * worse than none.
+   * Finds the states of all replies that look the same, in the order in which they were
+   * written. One that can't be read is `undefined`, so that their number stays right.
+   * `key` comes from `replyKey`.
    */
-  async find(conversation: string, reply: VisibleReply, id: string | undefined): Promise<ReplayState | undefined> {
+  async find(conversation: string, key: string): Promise<Array<ReplayState | undefined>> {
     try {
-      const lines = (await readFile(this.path(conversation, reply), "utf8")).trimEnd().split("\n");
-      const states = lines.map(decodeState);
-      const state =
-        id !== undefined
-          ? states.find((candidate) => candidate?.reply === id)
-          : states.length === 1
-            ? states[0]
-            : undefined;
-
-      if (state !== undefined) {
-        const now = new Date();
-        await utimes(this.directory(conversation), now, now);
-      }
-
-      return state;
+      const lines = await readFile(join(this.directory(conversation), key), "utf8");
+      return lines.trimEnd().split("\n").map(decodeState);
     } catch (error) {
       if (!hasCode(error, "ENOENT")) {
         this.log.warn(`Could not read the saved reasoning of a reply: ${errorMessage(error)}`);
       }
 
-      return undefined;
+      return [];
     }
   }
 
   /**
-   * Deletes conversations that were neither continued nor restored for 30 days.
+   * Deletes conversations that were not continued for 30 days.
    */
   async prune(now = Date.now()): Promise<void> {
     try {
@@ -123,21 +110,17 @@ export class ReplyStore {
   private directory(conversation: string): string {
     return join(this.root, digest(conversation));
   }
+}
 
-  /**
-   * The file of a reply. Whitespace is ignored, because VS Code may trim or wrap the
-   * text, which doesn't make it another reply.
-   */
-  private path(conversation: string, { text, calls, previousCall }: VisibleReply): string {
-    // Hosts may trim or reflow text, which does not make it another reply.
-    return join(
-      this.directory(conversation),
-      digest([
-        text.replace(/\s+/g, ""),
-        calls.length > 0 ? calls.map(({ id, name }) => [id, name]) : (previousCall ?? null),
-      ]),
-    );
-  }
+/**
+ * The name of the file for a reply and all that look the same. Whitespace is ignored,
+ * because VS Code may trim or wrap the text, which doesn't make it another reply.
+ */
+export function replyKey({ text, calls, previousCall }: VisibleReply): string {
+  return digest([
+    text.replace(/\s+/g, ""),
+    calls.length > 0 ? calls.map(({ id, name }) => [id, name]) : (previousCall ?? null),
+  ]);
 }
 
 /**

@@ -257,6 +257,15 @@ describe("the chat provider", () => {
       ]);
     });
 
+    it("get none if one that looks the same was never saved", async () => {
+      const foreign = assistant(...user("Done.").content);
+      const own = await reply([THINKING, ...DONE]);
+      expect(await replayed([user("Go"), foreign, user("Go"), own, user("Again")])).toMatchObject([
+        { content: DONE },
+        { content: DONE },
+      ]);
+    });
+
     it("tell apart equal answers by the tool call before them", async () => {
       const history = [user("Go")];
 
