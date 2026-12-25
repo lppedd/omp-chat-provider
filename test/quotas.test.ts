@@ -156,6 +156,20 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("70%&nbsp;used");
     });
 
+    it("waits for the new gateway if the connection changes while it loads", async () => {
+      await connect();
+      let release = () => {};
+      gateway.hold = new Promise((resolve) => (release = resolve));
+      const before = reads();
+      const loading = list();
+      await vi.waitFor(() => expect(reads()).toBe(before + 1));
+      client.registry.reset();
+      void client.registry.refresh(true);
+      release();
+      expect((await loading)[0]).toMatchObject({ label: "anthropic · me_too@example.com · Max 20x" });
+      expect(reads()).toBe(before + 2);
+    });
+
     it("shows saved resets below the limits of their account", async () => {
       const expiresAt = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
       gateway.reports = [
@@ -345,11 +359,16 @@ describe("quotas and the status bar", () => {
 
     it("are forgotten together with the gateway they came from", async () => {
       await connect();
+      const other = await startGateway();
       const late = client.quotas.refresh();
+      client.connection.url = other.url;
       client.registry.reset();
-      await late;
       expect(client.quotas.accounts).toEqual([]);
       expect(client.quotas.updatedAt).toBeUndefined();
+      await late;
+      expect(client.quotas.accounts).toEqual([]);
+      expect(client.quotas.updatedAt).toBeDefined();
+      await other.stop();
     });
 
     it("do not break the chat when the gateway cannot report them", async () => {

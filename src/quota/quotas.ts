@@ -135,9 +135,11 @@ export class Quotas {
   }
 
   /**
-   * Forgets everything about the gateway.
+   * Forgets everything about the gateway. Whoever is waiting for the quotas gets those of the
+   * new one.
    */
   private clear(): void {
+    const wasRunning = this.latest.isRunning;
     this.latest.abandon();
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -146,17 +148,21 @@ export class Quotas {
     this.dueAt = 0;
     this.lastError = undefined;
     this.changed.fire();
+
+    if (wasRunning) {
+      void this.refresh();
+    }
   }
 
   /**
    * Reads the quotas once and records the outcome, unless `signal` was aborted in the
-   * meantime. If the gateway was unreachable before, it is tried again first, so that
-   * opening the list also helps right after starting it.
+   * meantime. It first waits until the gateway is connected. If that failed before, it is
+   * tried again, so that opening the list also helps right after starting the gateway.
    */
   private async fetch(signal: AbortSignal): Promise<void> {
     try {
-      if (this.registry.error !== undefined) {
-        await this.registry.refresh(true);
+      if (this.registry.isConnecting || this.registry.error !== undefined) {
+        await this.registry.refresh(!this.registry.isConnecting);
 
         if (this.registry.error !== undefined) {
           return;
