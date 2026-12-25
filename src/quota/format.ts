@@ -9,7 +9,10 @@ const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD"
 /**
  * What the tooltip and the list show instead of quotas if there are none.
  */
-export const NO_QUOTAS = "OMP reports no quotas for your accounts.";
+export const NO_QUOTAS = {
+  title: "OMP reports no quotas for your accounts",
+  hint: "Run `omp usage` in a terminal to see what OMP knows about them.",
+};
 
 /**
  * 1 day.

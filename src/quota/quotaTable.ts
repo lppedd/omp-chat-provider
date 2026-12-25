@@ -1,32 +1,65 @@
 import type { AccountQuota } from "../gateway/protocol.ts";
-import { escapeHtml } from "../html.ts";
-import { accountTitle, bar, limitTitle, resetText, savedResetsRows, usedText } from "./format.ts";
+import type { Quotas } from "./quotas.ts";
+import { escapeHtml, htmlText } from "../html.ts";
+import { errorMessage } from "../shared.ts";
+import { accountTitle, bar, limitTitle, moment, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
 
 /**
- * Writes the quotas as a table. All accounts share it, which keeps the columns aligned.
+ * Writes the quotas as an HTML table, which a tooltip in Markdown may contain. All
+ * accounts share it, which keeps the columns aligned. Everything else is a row of it too,
+ * because VS Code puts other text a few pixels further left than the cells.
  *
- * It is HTML, because a cell can't span several columns in Markdown. An account's name is
- * usually longer than those of its limits. In the first column alone, it would take the
- * room of the others, as VS Code makes a tooltip at most 500 pixels wide.
- *
- * Only the names of accounts and limits may wrap. VS Code allows no styles here, so the
- * other texts get non-breaking spaces, which also separate the columns.
+ * It isn't a Markdown table, because a cell can't span several columns there. An account's
+ * name is usually longer than those of its limits. In the first column alone, it would take
+ * the room of the others, as VS Code makes a tooltip at most 500 pixels wide.
  */
-export function quotaTable(accounts: readonly AccountQuota[]): string {
-  const wide = (content: string): string => `<tr><td colspan="4">${content}</td></tr>`;
-  const fixed = (text: string): string => escapeHtml(text).replaceAll(" ", "&nbsp;");
+export function quotaTable({ accounts, updatedAt, error }: Quotas): string {
+  const rows = accounts.flatMap(accountRows);
 
-  const row = (title: string, bar: string, amount: string, time = ""): string =>
-    `<tr><td>${escapeHtml(title)}&nbsp;&nbsp;</td><td>${fixed(bar)}&nbsp;&nbsp;</td>` +
-    `<td align="right">${fixed(amount)}&nbsp;&nbsp;</td><td>${fixed(time)}</td></tr>`;
+  if (error !== undefined) {
+    rows.unshift(wideRow(htmlText(`Error: ${errorMessage(error)}`)));
+  } else if (updatedAt === undefined) {
+    rows.push(wideRow("Reading the quotas…"));
+  } else if (accounts.length === 0) {
+    rows.push(wideRow(`<strong>${NO_QUOTAS.title}</strong>`), wideRow(htmlText(NO_QUOTAS.hint)));
+  }
 
-  const rows = accounts.flatMap((account) => [
-    wide(`<strong>${escapeHtml(accountTitle(account))}</strong>`),
-    ...account.limits.map((limit) =>
-      row(limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit)),
-    ),
-    ...(account.limits.length === 0 ? [wide("No limits reported")] : []),
-    ...savedResetsRows(account).map(({ title, usable, expiry }) => row(title, "", usable, expiry)),
-  ]);
+  if (updatedAt !== undefined) {
+    rows.push(wideRow(`Updated ${moment(updatedAt)}`));
+  }
+
   return ["<table>", ...rows, "</table>"].join("\n");
+}
+
+/**
+ * The rows of one account: its name, its limits, then its saved resets.
+ */
+function accountRows(account: AccountQuota): string[] {
+  return [
+    wideRow(`<strong>${escapeHtml(accountTitle(account))}</strong>`),
+    ...account.limits.map((limit) =>
+      quotaRow(limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit)),
+    ),
+    ...(account.limits.length === 0 ? [wideRow("No limits reported")] : []),
+    ...savedResetsRows(account).map(({ title, usable, expiry }) => quotaRow(title, "", usable, expiry)),
+  ];
+}
+
+/**
+ * A row with one cell across all columns. `content` is HTML.
+ */
+function wideRow(content: string): string {
+  return `<tr><td colspan="4">${content}</td></tr>`;
+}
+
+/**
+ * A row with a cell in each column. Only the title may wrap. VS Code allows no styles here,
+ * so the other texts get non-breaking spaces, which also separate the columns.
+ */
+function quotaRow(title: string, bar: string, amount: string, time = ""): string {
+  const fixed = (text: string): string => escapeHtml(text).replaceAll(" ", "&nbsp;");
+  return (
+    `<tr><td>${escapeHtml(title)}&nbsp;&nbsp;</td><td>${fixed(bar)}&nbsp;&nbsp;</td>` +
+    `<td align="right">${fixed(amount)}&nbsp;&nbsp;</td><td>${fixed(time)}</td></tr>`
+  );
 }

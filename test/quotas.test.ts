@@ -112,6 +112,7 @@ describe("quotas and the status bar", () => {
           expect.stringMatching(/^resets\u00A0[^ ]+$/),
         ],
         ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
+        [expect.stringMatching(/^Updated /)],
       ]);
     });
 
@@ -128,7 +129,7 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain('<td colspan="4"><strong>anthropic · A &amp; B &lt;img src=x></strong></td>');
       expect(tooltip()).toContain("<td>&lt;b>Extra&lt;/b> usage&nbsp;&nbsp;</td>");
       expect(tooltip()).toContain('<td align="right">$1,234.50&nbsp;left&nbsp;&nbsp;</td>');
-      expect(rows().at(-1)).toEqual(["No limits reported"]);
+      expect(rows().at(-2)).toEqual(["No limits reported"]);
     });
 
     it("lists the same on request, with fresh numbers and a way to the other commands", async () => {
@@ -187,6 +188,7 @@ describe("quotas and the status bar", () => {
         "Claude 5 Hour",
         "Claude (7 Day)",
         "2 saved resets",
+        expect.stringMatching(/^Updated /),
       ]);
       expect(rows()[3]?.[2]?.trim()).toBe("1\u00A0usable\u00A0now");
       expect(rows()[3]?.[3]).toContain("next\u00A0expires");
@@ -215,8 +217,15 @@ describe("quotas and the status bar", () => {
     it("says when there is nothing to show", async () => {
       gateway.reports = [];
       await connect();
-      expect(tooltip()).toContain("OMP reports no quotas for your accounts.");
-      expect((await list())[0].label).toBe("OMP reports no quotas for your accounts.");
+      expect(rows()).toEqual([
+        ["OMP reports no quotas for your accounts"],
+        ["Run <code>omp usage</code> in a terminal to see what OMP knows about them."],
+        [expect.stringMatching(/^Updated /)],
+      ]);
+      expect((await list())[0]).toMatchObject({
+        label: "OMP reports no quotas for your accounts",
+        detail: 'Run "omp usage" in a terminal to see what OMP knows about them.',
+      });
     });
 
     it("explains why the quotas are missing, and keeps the last ones", async () => {
@@ -225,6 +234,12 @@ describe("quotas and the status bar", () => {
       const items = await list();
       expect(items[0]).toMatchObject({ label: "$(warning) Quotas are not up to date" });
       expect(items[0].detail).toContain('Is "omp auth-gateway serve" running?');
+      expect(rows()[0]).toEqual([
+        expect.stringMatching(
+          /^Error: Cannot reach the OMP gateway .* Is <code>omp auth-gateway serve<\/code> running\?/,
+        ),
+      ]);
+      expect(rows()).toHaveLength(5);
       expect(tooltip()).toContain("62%&nbsp;used");
     });
   });

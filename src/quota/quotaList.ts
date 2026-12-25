@@ -55,7 +55,14 @@ function listItems({ accounts, error }: Quotas): ListItem[] {
             detail: plainText(errorMessage(error)),
           },
         ]),
-    ...(accounts.length === 0 && error === undefined ? [{ label: NO_QUOTAS }] : []),
+    ...(accounts.length === 0 && error === undefined
+      ? [
+          {
+            label: NO_QUOTAS.title,
+            detail: plainText(NO_QUOTAS.hint),
+          },
+        ]
+      : []),
     ...accounts.flatMap((account) => [
       {
         label: accountTitle(account),
