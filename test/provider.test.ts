@@ -311,7 +311,9 @@ describe("the chat provider", () => {
       }
 
       // It is listed, but reading its age fails as for a folder that was just deleted.
-      await symlink(join(storage, "gone"), join(root, "b"));
+      // On Windows, a junction needs no special rights, unlike a symbolic link. Other systems
+      // ignore the type.
+      await symlink(join(storage, "gone"), join(root, "b"), "junction");
       await client.store.prune();
       expect(await readdir(root)).toEqual(["b"]);
       expect(client.logs.join()).not.toContain("saved reasoning");
