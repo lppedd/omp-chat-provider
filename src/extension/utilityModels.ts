@@ -40,7 +40,7 @@ export class UtilityModels {
    * The ids of the hidden model copies that the settings name. The provider has to
    * publish them, or VS Code won't find them. `withUtilityAliases` explains these copies.
    */
-  configuredIds(): Set<string> {
+  getConfiguredIds(): Set<string> {
     const chat = workspace.getConfiguration("chat");
     return new Set(
       SETTINGS.map((setting) => chat.get<string>(setting, "").trim())

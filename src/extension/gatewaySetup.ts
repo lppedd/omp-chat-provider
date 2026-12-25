@@ -6,7 +6,8 @@ import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../injectionTokens.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewayConnection } from "./gatewayConnection.ts";
-import { ConnectionSettings } from "./settings.ts";
+import { ExtensionSettings } from "./settings.ts";
+import { StoredGatewayEndpoint } from "./storedGatewayEndpoint.ts";
 
 /**
  * Remembers that the extension has started before, whether or not it could connect.
@@ -19,7 +20,8 @@ const WELCOMED_KEY = "omp.welcomed";
 export class GatewaySetup {
   constructor(
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
-    @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
+    @Inject(ExtensionSettings) private readonly settings: ExtensionSettings,
+    @Inject(StoredGatewayEndpoint) private readonly endpoint: StoredGatewayEndpoint,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
   ) {}
 
@@ -43,15 +45,11 @@ export class GatewaySetup {
   }
 
   /**
-   * Saves the token, and the address if there is a new one, and connects.
+   * Saves the address and the token for it, and connects.
    */
-  async connect(token: string, url?: string): Promise<void> {
-    if (url !== undefined) {
-      // The token is stored for the current address, so the address comes first.
-      await this.settings.setUrl(url);
-    }
-
-    await this.settings.setToken(token);
+  async connect(token: string, url: string): Promise<void> {
+    await this.settings.setGatewayUrl(url);
+    await this.endpoint.setToken(token, url);
     await this.refresh();
   }
 
@@ -59,7 +57,7 @@ export class GatewaySetup {
    * Removes the token. The connection notices it and reconnects without one, in all windows.
    */
   async clearToken(): Promise<void> {
-    const wasStored = await this.settings.clearToken();
+    const wasStored = await this.endpoint.clearToken();
     void window.showInformationMessage(
       wasStored ? "The OMP gateway token was removed." : "There is no stored OMP gateway token.",
     );

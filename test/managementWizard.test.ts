@@ -8,7 +8,8 @@ import { Commands } from "../src/extension/commands.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
 import { BACK, Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
-import { checkUrl, ConnectionSettings } from "../src/extension/settings.ts";
+import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
+import { checkUrl, ExtensionSettings } from "../src/extension/settings.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
@@ -160,27 +161,32 @@ describe("the commands", () => {
     gateway = await startGateway();
     client = createClient(gateway.url, TOKEN);
     await client.models();
-    const connection = new ConnectionSettings({
-      secrets: {
-        onDidChange: () => ({ dispose() {} }),
-        get: async () => undefined,
-        store: async () => {
-          await closing();
-          openWhileSaving.push(QuickInput.visible);
-          throw new Error("The keyring is locked.");
+    const extensionSettings = new ExtensionSettings();
+    const endpoint = new StoredGatewayEndpoint(
+      {
+        secrets: {
+          onDidChange: () => ({ dispose() {} }),
+          get: async () => undefined,
+          store: async () => {
+            await closing();
+            openWhileSaving.push(QuickInput.visible);
+            throw new Error("The keyring is locked.");
+          },
         },
-      },
-    } as never);
+      } as never,
+      extensionSettings,
+    );
     registered = new Map();
     vi.spyOn(commands, "registerCommand").mockImplementation((id, callback) => {
       registered.set(id, callback);
       return { dispose() {} };
     });
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id) => registered.get(id)!());
-    const setup = new GatewaySetup({} as never, connection, client.connection);
+    const setup = new GatewaySetup({} as never, extensionSettings, endpoint, client.connection);
     const wizard = new ManagementWizard(
       new Panel(),
-      connection,
+      extensionSettings,
+      endpoint,
       setup,
       client.connection,
       client.registry,

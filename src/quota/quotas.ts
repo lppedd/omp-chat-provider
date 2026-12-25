@@ -210,8 +210,8 @@ export class Quotas implements NoticeSource {
         }
       }
 
-      const url = this.endpoint.url;
-      const client = new GatewayClient(url, await this.endpoint.token(url));
+      const url = this.endpoint.getUrl();
+      const client = new GatewayClient(url, await this.endpoint.getToken(url));
       const { accounts, malformed } = await client.usage(signal);
 
       if (signal.aborted) {

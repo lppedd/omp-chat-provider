@@ -1,5 +1,6 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
+import type { Setting } from "../extension/settings.ts";
 import type { Back } from "./panel.ts";
 import type { ModelRow } from "./rows.ts";
 import { Inject } from "@lppedd/di-wise-neo";
@@ -9,7 +10,8 @@ import { ModelRegistry } from "../chat/registry.ts";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
-import { checkUrl, ConnectionSettings, normalizeUrl } from "../extension/settings.ts";
+import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
+import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { timeZone } from "../quota/format.ts";
 import { Quotas } from "../quota/quotas.ts";
@@ -141,7 +143,8 @@ const MENU: readonly MenuEntry[] = [
 export class ManagementWizard {
   constructor(
     @Inject(Panel) private readonly panel: Panel,
-    @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
+    @Inject(ExtensionSettings) private readonly settings: ExtensionSettings,
+    @Inject(StoredGatewayEndpoint) private readonly endpoint: StoredGatewayEndpoint,
     @Inject(GatewaySetup) private readonly gatewaySetup: GatewaySetup,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
@@ -240,7 +243,7 @@ export class ManagementWizard {
     const url = await this.panel.input({
       title: "OMP Gateway URL",
       prompt: 'Address of the gateway started with "omp auth-gateway serve".',
-      value: state.url ?? this.settings.url,
+      value: state.url ?? enteredText(this.settings.getGatewayUrl()),
       validate: checkUrl,
       canGoBack: state.back !== undefined,
     });
@@ -260,12 +263,17 @@ export class ManagementWizard {
    * Asks for the token, which is empty if the gateway runs without one. Then connects.
    */
   private async askToken(state: TokenState): Promise<Next> {
-    const { url } = state;
+    // A token belongs to an address, so a valid one has to be there first.
+    if (state.url === undefined && this.settings.getGatewayUrl().status !== "ok") {
+      return { step: Step.Url, back: state.back };
+    }
+
+    const url = state.url ?? this.endpoint.getUrl();
     const token = await this.panel.input({
       title: "OMP Gateway Token",
       prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
       // Hidden like a password. Enter keeps it.
-      value: this.settings.token(normalizeUrl(url ?? this.settings.url)).then((stored) => stored ?? ""),
+      value: this.endpoint.getToken(normalizeUrl(url)).then((stored) => stored ?? ""),
       password: true,
       canGoBack: state.back !== undefined,
     });
@@ -346,12 +354,26 @@ export class ManagementWizard {
   private connectionStatus(): string {
     const { error, state } = this.connection;
 
+    // This also covers an address that isn't valid, so `getUrl` doesn't throw below.
     if (error !== undefined) {
       return plainText(`Error: ${errorMessage(error)}`);
     }
 
-    return state === "connecting"
-      ? `Connecting to ${this.settings.url}…`
-      : `${this.registry.models.length} chat models from ${this.settings.url}`;
+    const url = this.endpoint.getUrl();
+    return state === "connecting" ? `Connecting to ${url}…` : `${this.registry.models.length} chat models from ${url}`;
+  }
+}
+
+/**
+ * What the user finds in the box for a setting. A wrong entry is there to be corrected.
+ */
+function enteredText(setting: Setting<string>): string {
+  switch (setting.status) {
+    case "ok":
+      return setting.value;
+    case "missing":
+      return "";
+    case "error":
+      return setting.entered;
   }
 }

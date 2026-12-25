@@ -88,7 +88,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
     return token.isCancellationRequested
       ? []
-      : withUtilityAliases(this.registry.models, this.utilityModels.configuredIds());
+      : withUtilityAliases(this.registry.models, this.utilityModels.getConfiguredIds());
   }
 
   /**
@@ -124,8 +124,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       const restored = conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store);
       const request = buildRequest(model, messages, options, conversation ?? chat, restored);
       const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
-      const url = this.endpoint.url;
-      const client = new GatewayClient(url, await this.endpoint.token(url));
+      const url = this.endpoint.getUrl();
+      const client = new GatewayClient(url, await this.endpoint.getToken(url));
 
       for await (const event of client.stream(request, abort.signal)) {
         writer.handle(event);

@@ -1,14 +1,10 @@
-import type { Disposable, ExtensionContext, SecretStorage } from "vscode";
-import type { GatewayEndpoint } from "../gateway/endpoint.ts";
-import { Inject } from "@lppedd/di-wise-neo";
+import type { Disposable } from "vscode";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
-import { isRecord } from "../shared.ts";
-import { IExtensionContext } from "../injectionTokens.ts";
 
 /**
- * The name of the token in VS Code's SecretStorage.
+ * What the names of this extension's settings start with.
  */
-const TOKEN_KEY = "omp.gatewayToken";
+const SECTION = "ompChatProvider";
 
 /**
  * Where `omp auth-gateway serve` listens unless it is told otherwise. It is also the
@@ -17,96 +13,84 @@ const TOKEN_KEY = "omp.gatewayToken";
 const DEFAULT_URL = "http://127.0.0.1:4000";
 
 /**
- * The gateway's address and token. The address is an ordinary setting,
- * `ompChatProvider.gatewayUrl`. The token is a password, so it is kept in VS Code's
- * SecretStorage and never in a settings file.
- *
- * The token is stored together with the address it was entered for. After a change of the
- * address, the old token is therefore not sent to the new one.
+ * What the user has entered for a setting.
  */
-export class ConnectionSettings implements GatewayEndpoint {
-  private readonly changed = new EventEmitter<void>();
-  private readonly secrets: SecretStorage;
-  private readonly subscriptions: readonly Disposable[];
-  readonly onDidChange = this.changed.event;
+export type Setting<Value> =
+  | { readonly status: "ok"; readonly value: Value }
+  | { readonly status: "missing" }
+  | {
+      readonly status: "error";
 
-  constructor(@Inject(IExtensionContext) context: ExtensionContext) {
-    this.secrets = context.secrets;
-    this.subscriptions = [
-      workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration("ompChatProvider.gatewayUrl")) {
-          this.changed.fire();
-        }
-      }),
-      // Also fires in the other windows, which share the token.
-      this.secrets.onDidChange(({ key }) => {
-        if (key === TOKEN_KEY) {
-          this.changed.fire();
-        }
-      }),
-    ];
-  }
+      /**
+       * What was entered, as text. Show it only in the box where the user corrects it, because
+       * it may contain a password.
+       */
+      readonly entered: string;
 
-  get url(): string {
-    return normalizeUrl(workspace.getConfiguration("ompChatProvider").get<string>("gatewayUrl", DEFAULT_URL));
-  }
+      /**
+       * What is wrong with it, for the user. It never repeats what was entered.
+       */
+      readonly reason: string;
+    };
 
-  async token(url: string): Promise<string | undefined> {
-    const stored = await this.secrets.get(TOKEN_KEY);
-    const entry = stored === undefined ? undefined : parseEntry(stored);
-    return entry?.url === url ? entry.token : undefined;
-  }
+/**
+ * This extension's own settings, as listed in `package.json`.
+ *
+ * VS Code doesn't check what is in `settings.json`. Every setting is therefore checked here,
+ * and TypeScript lets nobody use the value without asking for the outcome.
+ */
+export class ExtensionSettings {
+  private readonly gatewayUrlChanged = new EventEmitter<void>();
+  private readonly subscription: Disposable;
+  readonly onDidChangeGatewayUrl = this.gatewayUrlChanged.event;
 
-  /**
-   * Removes the token. Returns whether there was one.
-   */
-  async clearToken(): Promise<boolean> {
-    const stored = await this.secrets.get(TOKEN_KEY);
-    await this.secrets.delete(TOKEN_KEY);
-    return stored !== undefined;
+  constructor() {
+    this.subscription = workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(`${SECTION}.gatewayUrl`)) {
+        this.gatewayUrlChanged.fire();
+      }
+    });
   }
 
   /**
-   * Saves the address in the user's settings.
+   * The gateway's address. Without an entry in the settings, it is the default. If the entry
+   * is empty or wrong, the default is not used, because the user would not notice that it is
+   * another gateway.
    */
-  async setUrl(url: string): Promise<void> {
-    await workspace
-      .getConfiguration("ompChatProvider")
-      .update("gatewayUrl", normalizeUrl(url), ConfigurationTarget.Global);
-  }
+  getGatewayUrl(): Setting<string> {
+    const entry = workspace.getConfiguration(SECTION).get<unknown>("gatewayUrl", DEFAULT_URL);
 
-  /**
-   * Saves the token for the current address. An empty one removes the stored token, for
-   * gateways that run without one.
-   */
-  async setToken(token: string): Promise<void> {
-    if (token.trim() === "") {
-      await this.clearToken();
-    } else {
-      await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: this.url, token: token.trim() }));
+    if (entry === null || (typeof entry === "string" && entry.trim() === "")) {
+      return { status: "missing" };
     }
+
+    const entered = typeof entry === "string" ? entry : JSON.stringify(entry);
+    const problem = checkUrl(entered);
+    return typeof problem === "string"
+      ? {
+          status: "error",
+          entered: entered,
+          reason: problem,
+        }
+      : { status: "ok", value: normalizeUrl(entered) };
+  }
+
+  /**
+   * Saves the address in the user's settings, unless it is the current one.
+   */
+  async setGatewayUrl(url: string): Promise<void> {
+    const current = this.getGatewayUrl();
+
+    if (current.status === "ok" && current.value === normalizeUrl(url)) {
+      return;
+    }
+
+    await workspace.getConfiguration(SECTION).update("gatewayUrl", normalizeUrl(url), ConfigurationTarget.Global);
   }
 
   dispose(): void {
-    for (const subscription of this.subscriptions) {
-      subscription.dispose();
-    }
-
-    this.changed.dispose();
-  }
-}
-
-/**
- * Reads a stored token and its address. Returns `undefined` if it is anything else.
- */
-function parseEntry(stored: string): { url: string; token: string } | undefined {
-  try {
-    const entry: unknown = JSON.parse(stored);
-    return isRecord(entry) && typeof entry["url"] === "string" && typeof entry["token"] === "string"
-      ? { url: entry["url"], token: entry["token"] }
-      : undefined;
-  } catch {
-    return undefined;
+    this.subscription.dispose();
+    this.gatewayUrlChanged.dispose();
   }
 }
 

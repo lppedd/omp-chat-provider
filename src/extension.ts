@@ -7,7 +7,8 @@ import { ReplyStore } from "./chat/replyStore.ts";
 import { Commands } from "./extension/commands.ts";
 import { GatewayConnection } from "./extension/gatewayConnection.ts";
 import { GatewaySetup } from "./extension/gatewaySetup.ts";
-import { ConnectionSettings } from "./extension/settings.ts";
+import { StoredGatewayEndpoint } from "./extension/storedGatewayEndpoint.ts";
+import { ExtensionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
@@ -27,8 +28,9 @@ export function activate(context: ExtensionContext): void {
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: context })
     .register(ILog, { useValue: log })
-    .register(IGatewayEndpoint, { useExisting: ConnectionSettings })
-    .register(ConnectionSettings)
+    .register(IGatewayEndpoint, { useExisting: StoredGatewayEndpoint })
+    .register(ExtensionSettings)
+    .register(StoredGatewayEndpoint)
     .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)

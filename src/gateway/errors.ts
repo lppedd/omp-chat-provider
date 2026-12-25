@@ -40,6 +40,22 @@ export class GatewayError extends Error {
 }
 
 /**
+ * There is no address to connect to. `reason` says what is wrong with the one in the
+ * settings, and is missing if none is set.
+ */
+export class GatewayUrlError extends GatewayError {
+  constructor(reason?: string) {
+    super(
+      reason === undefined
+        ? "No address of the OMP gateway is set."
+        : "The address of the OMP gateway in the settings is not valid.",
+      { detail: reason ?? 'Run "OMP Chat Provider: Configure Gateway Connection" to enter it.' },
+    );
+    this.name = "GatewayUrlError";
+  }
+}
+
+/**
  * The gateway refused our own token. This is different from a provider refusing OMP's
  * login: only this error can be fixed by entering another gateway token.
  */

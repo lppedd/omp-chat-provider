@@ -10,11 +10,13 @@ export interface GatewayEndpoint {
 
   /**
    * The address without a slash or `/v1` at the end, so that a path can follow.
+   *
+   * @throws {GatewayUrlError} if the settings have none, or one that isn't valid.
    */
-  readonly url: string;
+  getUrl(): string;
 
   /**
    * The token for the gateway at `url`, or `undefined` if none was entered for it.
    */
-  readonly token: (url: string) => Promise<string | undefined>;
+  getToken(url: string): Promise<string | undefined>;
 }

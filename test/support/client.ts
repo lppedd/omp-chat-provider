@@ -29,7 +29,9 @@ export function createClient(url: string, token: string | undefined, storage = "
   const connectionChanged = new EventEmitter<void>();
   const endpoint = {
     url: url,
-    token: async () => token,
+    token: token,
+    getUrl: () => endpoint.url,
+    getToken: async () => endpoint.token,
     onDidChange: connectionChanged.event,
   };
   const rejected = { count: 0 };

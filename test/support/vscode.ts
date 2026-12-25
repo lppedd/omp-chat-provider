@@ -98,7 +98,11 @@ const settingChanged = new EventEmitter<{ affectsConfiguration: (section: string
 
 export const workspace = {
   getConfiguration: (section: string) => ({
-    get: (key: string, fallback: unknown) => settings.get(`${section}.${key}`) ?? fallback,
+    // Like VS Code, it passes on `null`.
+    get: (key: string, fallback: unknown) => {
+      const value = settings.get(`${section}.${key}`);
+      return value === undefined ? fallback : value;
+    },
     update: async (key: string, value: unknown) => {
       settings.set(`${section}.${key}`, value);
       settingChanged.fire({ affectsConfiguration: (other) => other === `${section}.${key}` });

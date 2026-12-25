@@ -5,7 +5,7 @@ import type { Notice, NoticeSource } from "../notices.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
-import { GatewayError, GatewayTokenError, isConnectionError } from "../gateway/errors.ts";
+import { GatewayError, GatewayTokenError, GatewayUrlError, isConnectionError } from "../gateway/errors.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
@@ -173,10 +173,10 @@ export class GatewayConnection implements NoticeSource {
    */
   private async discover(signal: AbortSignal): Promise<void> {
     clearTimeout(this.retry);
-    const url = this.endpoint.url;
 
     try {
-      const client = new GatewayClient(url, await this.endpoint.token(url));
+      const url = this.endpoint.getUrl();
+      const client = new GatewayClient(url, await this.endpoint.getToken(url));
       const discovery = await client.discover(signal);
 
       if (signal.aborted) {
@@ -205,7 +205,11 @@ export class GatewayConnection implements NoticeSource {
 
       this.lastError = error;
       this.log.error(errorMessage(error));
-      this.scheduleRetry();
+
+      // Only a change of the settings can help here, and that is noticed anyway.
+      if (!(error instanceof GatewayUrlError)) {
+        this.scheduleRetry();
+      }
     }
 
     this.refreshedAt = Date.now();

@@ -18,7 +18,7 @@ export const IExtensionContext = createType<ExtensionContext>("ExtensionContext"
 export const ILog = createType<LogOutputChannel>("Log");
 
 /**
- * Where the gateway is and how to sign in to it. `ConnectionSettings` provides it, and
+ * Where the gateway is and how to sign in to it. `StoredGatewayEndpoint` provides it, and
  * tests replace it.
  */
 export const IGatewayEndpoint = createType<GatewayEndpoint>("GatewayEndpoint");

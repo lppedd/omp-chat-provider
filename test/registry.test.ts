@@ -86,7 +86,7 @@ describe("the model registry", () => {
     it("brings no models back once the token is gone", async () => {
       const running = client.models();
       await reached();
-      client.endpoint.token = async () => undefined;
+      client.endpoint.token = undefined;
       client.reconnect();
       release();
       expect(await running).toEqual([]);

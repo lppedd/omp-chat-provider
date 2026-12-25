@@ -76,7 +76,7 @@ describe("quotas and the status bar", () => {
   const list = async () => {
     const { shown } = scriptedUser();
     const none = {} as never;
-    await new ManagementWizard(new Panel(), none, none, none, none, none, client.quotas).showQuotas();
+    await new ManagementWizard(new Panel(), none, none, none, none, none, none, client.quotas).showQuotas();
     return shown[0]!.items;
   };
 
@@ -254,7 +254,7 @@ describe("quotas and the status bar", () => {
     it("are errors if there is no connection, but not while it is still being made", async () => {
       await connect();
       client.endpoint.url = gateway.url.replace("127.0.0.1", "localhost");
-      client.endpoint.token = async () => undefined;
+      client.endpoint.token = undefined;
       client.reconnect();
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(rows()).toEqual([["Reading the quotas…"]]);
@@ -269,7 +269,7 @@ describe("quotas and the status bar", () => {
         [expect.stringMatching(/codicon-error.*The OMP gateway at http:\/\/localhost:\d+ needs a token\.$/)],
         ["Click to open the menu, then choose Set Gateway Token."],
       ]);
-      client.endpoint.token = async () => TOKEN;
+      client.endpoint.token = TOKEN;
       await client.connection.refresh(true);
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(tooltip()).not.toContain("codicon");
@@ -354,7 +354,7 @@ describe("quotas and the status bar", () => {
       expect(failures).toHaveLength(2);
       expect(client.levels.at(-1)).toBe("warn");
 
-      client.endpoint.token = async () => undefined;
+      client.endpoint.token = undefined;
       await client.connection.refresh(true);
       logged("error");
       expect(client.logs.at(-1)).toContain('Run "OMP Chat Provider: Set Gateway Token"');

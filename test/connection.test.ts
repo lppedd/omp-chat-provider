@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "./support/user.ts";
+import { GatewayConnection } from "../src/extension/gatewayConnection.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
 import { CommandId } from "../src/extension/commandId.ts";
 import { GatewayTokenError } from "../src/gateway/errors.ts";
-import { ConnectionSettings } from "../src/extension/settings.ts";
+import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
+import { ExtensionSettings } from "../src/extension/settings.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { createClient } from "./support/client.ts";
@@ -16,34 +18,39 @@ const NEW = "http://example.com:4000";
 describe("the connection to the gateway", () => {
   let stored: Map<string, string>;
   let secretChanged: EventEmitter<{ key: string }>;
-  let connection: ConnectionSettings;
+  let extensionSettings: ExtensionSettings;
+  let endpoint: StoredGatewayEndpoint;
 
   beforeEach(() => {
     settings.clear();
     stored = new Map();
     secretChanged = new EventEmitter();
-    connection = new ConnectionSettings({
-      secrets: {
-        onDidChange: secretChanged.event,
-        get: async (key: string) => stored.get(key),
-        store: async (key: string, value: string) => void stored.set(key, value),
-        delete: async (key: string) => void stored.delete(key),
-      },
-    } as never);
+    extensionSettings = new ExtensionSettings();
+    endpoint = new StoredGatewayEndpoint(
+      {
+        secrets: {
+          onDidChange: secretChanged.event,
+          get: async (key: string) => stored.get(key),
+          store: async (key: string, value: string) => void stored.set(key, value),
+          delete: async (key: string) => void stored.delete(key),
+        },
+      } as never,
+      extensionSettings,
+    );
   });
 
   describe("a change of the settings", () => {
     it("is reported if it concerns the connection, also when another window made it", async () => {
       const changed = vi.fn();
-      connection.onDidChange(changed);
-      await connection.setUrl(NEW);
+      endpoint.onDidChange(changed);
+      await extensionSettings.setGatewayUrl(NEW);
       secretChanged.fire({ key: "omp.gatewayToken" });
       expect(changed).toHaveBeenCalledTimes(2);
       secretChanged.fire({ key: "other" });
       await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
       expect(changed).toHaveBeenCalledTimes(2);
-      connection.dispose();
-      await connection.setUrl(OLD);
+      endpoint.dispose();
+      await extensionSettings.setGatewayUrl(OLD);
       expect(changed).toHaveBeenCalledTimes(2);
     });
 
@@ -53,31 +60,73 @@ describe("the connection to the gateway", () => {
       client.provider.onDidChangeLanguageModelChatInformation(changed);
       await workspace.getConfiguration("chat").update("utilitySmallModel", "omp/x");
       expect(changed).toHaveBeenCalledOnce();
-      await connection.setUrl(NEW);
+      await extensionSettings.setGatewayUrl(NEW);
       client.dispose();
       await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
       expect(changed).toHaveBeenCalledOnce();
     });
   });
 
+  describe("the address", () => {
+    /**
+     * The error that everyone gets who wants to use the address.
+     */
+    const refusal = () => {
+      try {
+        return endpoint.getUrl();
+      } catch (error) {
+        return error;
+      }
+    };
+
+    it.each([undefined, OLD, ` ${OLD}/v1/ `])("is valid if the settings have %j", (value) => {
+      settings.set("ompChatProvider.gatewayUrl", value);
+      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "ok", value: OLD });
+      expect(endpoint.getUrl()).toBe(OLD);
+    });
+
+    it.each([null, "", "  "])("is missing if the settings have %j", (value) => {
+      settings.set("ompChatProvider.gatewayUrl", value);
+      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "missing" });
+      expect(refusal()).toMatchObject({ title: "No address of the OMP gateway is set." });
+    });
+
+    it.each([
+      [4000, "4000", "Enter a valid URL."],
+      [[OLD], `["${OLD}"]`, "Enter a valid URL."],
+      ["localhost:4000", "localhost:4000", "Use an http:// or https:// URL."],
+      [
+        "http://me:hunter2@host",
+        "http://me:hunter2@host",
+        "Enter only the address. The token is asked for separately.",
+      ],
+    ])("is refused with the reason if the settings have %j", (value, entered, reason) => {
+      settings.set("ompChatProvider.gatewayUrl", value);
+      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "error", entered: entered, reason: reason });
+      const error = refusal();
+      expect(error).toMatchObject({ detail: reason });
+      expect(String(error)).not.toContain(entered);
+    });
+  });
+
   describe("the token", () => {
     it("is only for the gateway it was entered for", async () => {
-      await connection.setToken(" secret ");
-      expect(await connection.token(connection.url)).toBe("secret");
+      await endpoint.setToken(" secret ", OLD);
+      expect(await endpoint.getToken(endpoint.getUrl())).toBe("secret");
       settings.set("ompChatProvider.gatewayUrl", NEW);
-      expect(await connection.token(connection.url)).toBeUndefined();
+      expect(await endpoint.getToken(endpoint.getUrl())).toBeUndefined();
       settings.set("ompChatProvider.gatewayUrl", `${OLD}/v1/`);
-      expect(await connection.token(connection.url)).toBe("secret");
+      expect(await endpoint.getToken(endpoint.getUrl())).toBe("secret");
     });
 
     it("doesn't count if it was stored without an address", async () => {
       stored.set("omp.gatewayToken", "secret");
-      expect(await connection.token(OLD)).toBeUndefined();
+      expect(await endpoint.getToken(OLD)).toBeUndefined();
     });
 
     it("is removed by an empty one", async () => {
-      await connection.setToken("secret");
-      await connection.setToken("");
+      await endpoint.setToken("secret", OLD);
+      await endpoint.setToken("", OLD);
       expect(stored.size).toBe(0);
     });
   });
@@ -85,7 +134,21 @@ describe("the connection to the gateway", () => {
   describe("the setup", () => {
     const refresh = vi.fn(async () => []);
 
-    const createSetup = () => new GatewaySetup({} as never, connection, { refresh: refresh } as never);
+    const createSetup = () => new GatewaySetup({} as never, extensionSettings, endpoint, { refresh: refresh } as never);
+
+    const createWizard = (connection = {} as GatewayConnection) => {
+      const none = {} as never;
+      return new ManagementWizard(
+        new Panel(),
+        extensionSettings,
+        endpoint,
+        createSetup(),
+        connection,
+        none,
+        none,
+        none,
+      );
+    };
 
     /**
      * Runs the setup with these answers, and returns its steps.
@@ -94,31 +157,64 @@ describe("the connection to the gateway", () => {
       refresh.mockClear();
       const user = scriptedUser();
       user.answers.push(...answers);
-      const none = {} as never;
-      await new ManagementWizard(new Panel(), connection, createSetup(), none, none, none, none).configure();
+      await createWizard().configure();
       return user;
     };
 
     it("saves the address and the token, and connects", async () => {
       await configure(`${NEW}/v1`, "secret");
-      expect(connection.url).toBe(NEW);
-      expect(await connection.token(NEW)).toBe("secret");
+      expect(endpoint.getUrl()).toBe(NEW);
+      expect(await endpoint.getToken(NEW)).toBe("secret");
       expect(refresh).toHaveBeenCalledOnce();
     });
 
     it("changes nothing if it is cancelled at the token", async () => {
-      await connection.setToken("old");
+      await endpoint.setToken("old", OLD);
       await configure(NEW, undefined);
-      expect(connection.url).toBe(OLD);
-      expect(await connection.token(OLD)).toBe("old");
+      expect(endpoint.getUrl()).toBe(OLD);
+      expect(await endpoint.getToken(OLD)).toBe("old");
       expect(refresh).not.toHaveBeenCalled();
     });
 
     it("keeps the token on Enter, but only offers it for its own gateway", async () => {
-      await connection.setToken("old");
+      await endpoint.setToken("old", OLD);
       const { values, shown } = await configure(`${OLD}/v1`, GO_BACK, NEW, undefined);
       expect(values).toEqual([OLD, "old", `${OLD}/v1`, ""]);
       expect(shown[1]!.password).toBe(true);
+    });
+
+    it("asks for the address first if there is no valid one", async () => {
+      settings.set("ompChatProvider.gatewayUrl", 4000);
+      const user = scriptedUser();
+      user.answers.push(NEW, "secret");
+      await createWizard().setToken();
+      expect(user.values).toEqual(["4000", ""]);
+      expect(await endpoint.getToken(NEW)).toBe("secret");
+    });
+
+    it("doesn't write an address that is already set", async () => {
+      await configure(OLD, "secret");
+      expect(settings.has("ompChatProvider.gatewayUrl")).toBe(false);
+    });
+
+    it("says in the menu that the address isn't valid, and doesn't try to connect again", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      settings.set("ompChatProvider.gatewayUrl", 4000);
+      const log = { error: vi.fn() };
+      const connection = new GatewayConnection(endpoint, log as never);
+      await connection.refresh();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.useRealTimers();
+      expect(connection.state).toBe("failed");
+      expect(connection.notices).toMatchObject([{ severity: "error", detail: "Enter a valid URL." }]);
+      expect(log.error).toHaveBeenCalledOnce();
+
+      const { shown } = scriptedUser();
+      await createWizard(connection).manage();
+      expect(shown[0]!.placeholder).toBe(
+        "Error: The address of the OMP gateway in the settings is not valid. Enter a valid URL.",
+      );
+      connection.dispose();
     });
 
     it("shows a connection error only if it happens at the very first start", async () => {
@@ -138,7 +234,12 @@ describe("the connection to the gateway", () => {
         for (const error of errors) {
           show.mockClear();
           const gateway = { refresh: refresh, error: error };
-          await new GatewaySetup({ globalState: globalState } as never, connection, gateway as never).welcome();
+          await new GatewaySetup(
+            { globalState: globalState } as never,
+            extensionSettings,
+            endpoint,
+            gateway as never,
+          ).welcome();
           messages.push(show.mock.calls.length);
         }
 
@@ -151,7 +252,7 @@ describe("the connection to the gateway", () => {
     });
 
     it("tells whether there was a token to remove", async () => {
-      await connection.setToken("secret");
+      await endpoint.setToken("secret", OLD);
       const show = vi.spyOn(window, "showInformationMessage");
       const setup = createSetup();
       await setup.clearToken();
