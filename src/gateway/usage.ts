@@ -32,8 +32,6 @@ export function parseUsage(body: unknown): QuotaReport {
     }
 
     const limits: QuotaLimit[] = [];
-    // One quota that covers several kinds of models is listed once per kind, with the
-    // same group.
     const groups = new Set<string>();
 
     for (const row of report["limits"] as unknown[]) {
@@ -44,9 +42,7 @@ export function parseUsage(body: unknown): QuotaReport {
         continue;
       }
 
-      const group = nonEmptyString(
-        ((row as Record<string, unknown>)["scope"] as Record<string, unknown>)["sharedGroup"],
-      );
+      const group = sharedGroup(row);
 
       if (group === undefined || !groups.has(group)) {
         limits.push(limit);
@@ -83,39 +79,34 @@ function parseLimit(row: unknown): QuotaLimit | undefined {
     return undefined;
   }
 
+  const { scope, amount } = row;
   const label = nonEmptyString(row["label"]);
-  const unit = nonEmptyString(row["amount"]["unit"]);
+  const unit = nonEmptyString(amount["unit"]);
 
   if (label === undefined || unit === undefined) {
     return undefined;
   }
 
   const window = isRecord(row["window"]) ? row["window"] : {};
-  const [used, limit, remaining, usedFraction, remainingFraction] = [
-    "used",
-    "limit",
-    "remaining",
-    "usedFraction",
-    "remainingFraction",
-  ].map((key) => finiteNumber((row["amount"] as Record<string, unknown>)[key]));
   return {
     label: label,
-    tier: nonEmptyString(row["scope"]["tier"]),
+    tier: nonEmptyString(scope["tier"]),
     window: nonEmptyString(window["label"]),
     resetsAt: finiteNumber(window["resetsAt"]),
     resetLabel: nonEmptyString(window["resetLabel"]),
     unit: unit,
-    used: used,
-    remaining: remaining,
-    usedFraction: usedShare({
-      unit: unit,
-      used: used,
-      limit: limit,
-      usedFraction: usedFraction,
-      remainingFraction: remainingFraction,
-    }),
+    used: finiteNumber(amount["used"]),
+    remaining: finiteNumber(amount["remaining"]),
+    usedFraction: usedShare(amount),
     notes: strings(row["notes"]),
   };
+}
+
+/**
+ * The name that a limit shares with its copies for other kinds of models, if it has any.
+ */
+function sharedGroup(row: unknown): string | undefined {
+  return isRecord(row) && isRecord(row["scope"]) ? nonEmptyString(row["scope"]["sharedGroup"]) : undefined;
 }
 
 /**
@@ -160,14 +151,11 @@ function wholeNumber(value: unknown): number | undefined {
  * so several are tried. The order is the one OMP uses itself (`resolveUsedFraction`), so
  * that both show the same numbers.
  */
-function usedShare(amount: {
-  unit: string;
-  used: number | undefined;
-  limit: number | undefined;
-  usedFraction: number | undefined;
-  remainingFraction: number | undefined;
-}): number | undefined {
-  const { unit, used, limit, usedFraction, remainingFraction } = amount;
+function usedShare(amount: Record<string, unknown>): number | undefined {
+  const used = finiteNumber(amount["used"]);
+  const limit = finiteNumber(amount["limit"]);
+  const usedFraction = finiteNumber(amount["usedFraction"]);
+  const remainingFraction = finiteNumber(amount["remainingFraction"]);
 
   if (usedFraction !== undefined) {
     return usedFraction;
@@ -177,7 +165,7 @@ function usedShare(amount: {
     return used / limit;
   }
 
-  if (used !== undefined && unit === "percent") {
+  if (used !== undefined && amount["unit"] === "percent") {
     return used / 100;
   }
 
