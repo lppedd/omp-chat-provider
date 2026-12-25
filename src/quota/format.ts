@@ -79,14 +79,15 @@ export function savedResetsText(
 }
 
 /**
- * A point in time, as short as possible: only the time for today, with the weekday for
- * the next days, otherwise with the date.
+ * A point in time, as short as possible: only the time for today, with the weekday if it is
+ * less than 6 days away, otherwise with the date. After 6 days, the weekday could mean two
+ * different dates. Times can be in the past, such as when the quotas were read.
  */
 export function moment(time: number, now = Date.now()): string {
   const sameDay = new Date(time).toDateString() === new Date(now).toDateString();
   const clock = { hour: "2-digit", minute: "2-digit" } as const;
   return new Intl.DateTimeFormat(undefined, {
-    ...(sameDay ? {} : time - now < 6 * DAY_MS ? { weekday: "short" } : { month: "short", day: "numeric" }),
+    ...(sameDay ? {} : Math.abs(time - now) < 6 * DAY_MS ? { weekday: "short" } : { month: "short", day: "numeric" }),
     ...clock,
   }).format(time);
 }

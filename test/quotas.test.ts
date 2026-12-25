@@ -229,6 +229,25 @@ describe("quotas and the status bar", () => {
     });
   });
 
+  describe("moment", () => {
+    it.each([
+      [1, "short"],
+      [5, "short"],
+      [7, undefined],
+      [40, undefined],
+    ] as const)("names the weekday or the date %i days before and after", (days, weekday) => {
+      const now = new Date(2026, 5, 17, 12).getTime();
+      const date = weekday === undefined ? ({ month: "short", day: "numeric" } as const) : { weekday: weekday };
+
+      for (const time of [now - days * 24 * HOUR, now + days * 24 * HOUR]) {
+        const expected = new Intl.DateTimeFormat(undefined, { ...date, hour: "2-digit", minute: "2-digit" }).format(
+          time,
+        );
+        expect(moment(time, now)).toBe(expected);
+      }
+    });
+  });
+
   describe("quotas", () => {
     it.each([
       [{ usedFraction: 1.2 }, "120% used"],
