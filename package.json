@@ -127,26 +127,26 @@
     "compare:omp": "node scripts/compareOmp.mjs"
   },
   "dependencies": {
-    "@lppedd/di-wise-neo": "^0.31.1",
-    "tokenx": "^2.4.0"
+    "@lppedd/di-wise-neo": "0.31.1",
+    "tokenx": "2.4.0"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@resvg/resvg-js": "^2.6.2",
-    "@stylistic/eslint-plugin": "^6.1.1",
-    "@types/node": "^22.0.0",
-    "@types/vscode": "~1.150.0",
-    "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.28.2",
-    "eslint": "^10.17.0",
-    "eslint-plugin-jsdoc": "^65.9.3",
-    "prettier": "^3.10.3",
-    "prettier-plugin-curly": "^0.4.3",
-    "svg2ttf": "^6.1.0",
-    "svgpath": "^2.7.3",
-    "ttf2woff": "^3.0.0",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "@eslint/js": "10.0.1",
+    "@resvg/resvg-js": "2.6.2",
+    "@stylistic/eslint-plugin": "6.1.1",
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.150.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-jsdoc": "65.10.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-curly": "0.4.3",
+    "svg2ttf": "6.1.0",
+    "svgpath": "2.7.3",
+    "ttf2woff": "3.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
   }
 }
