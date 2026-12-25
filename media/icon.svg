@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="pi" gradientUnits="userSpaceOnUse" x1="19" y1="19" x2="109" y2="109">
+      <stop offset="0" stop-color="#F84FCC" />
+      <stop offset="0.5" stop-color="#9362F4" />
+      <stop offset="1" stop-color="#00DBE4" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="128" height="128" rx="18" fill="#0F0A14" />
+
+  <g fill="url(#pi)">
+    <!-- Top bar -->
+    <rect x="19" y="19" width="90" height="18" />
+
+    <!-- Left leg -->
+    <rect x="34" y="43" width="18" height="18" />
+    <rect x="34" y="67" width="18" height="18" />
+
+    <!-- Right leg -->
+    <rect x="76" y="43" width="18" height="18" />
+    <rect x="76" y="67" width="18" height="18" />
+  </g>
+
+  <!-- Last block of the right leg -->
+  <rect x="76" y="91" width="18" height="18" fill="#FFFFFF" />
+</svg>
