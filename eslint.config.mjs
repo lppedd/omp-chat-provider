@@ -11,7 +11,20 @@ import tseslint from "typescript-eslint";
 /**
  * Statements with a blank line before and after them.
  */
-const SPACED = ["if", "for", "while", "do", "switch", "try", "function", "class", "interface"];
+const SPACED = [
+  "if",
+  "for",
+  "while",
+  "do",
+  "switch",
+  "try",
+  "function",
+  "class",
+  "interface",
+  "multiline-type",
+  // The names above don't match declarations that start with `export`.
+  "multiline-export",
+];
 
 const FULL_PROPERTIES = {
   selector: "ObjectExpression > Property[shorthand=true]",
@@ -83,7 +96,9 @@ export default defineConfig(
   {
     files: ["**/*.ts"],
     rules: {
+      "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
       "@typescript-eslint/member-ordering": ["error", { default: ["private-field", "field", "constructor"] }],
+      "@typescript-eslint/no-import-type-side-effects": "error",
       // A leading underscore marks what is left out on purpose.
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -101,30 +116,25 @@ export default defineConfig(
       "local": { rules: { "multiline-objects": multilineObjects } },
     },
     rules: {
+      "no-empty": ["error", { allowEmptyCatch: true }],
+      "no-restricted-syntax": ["error", FULL_PROPERTIES],
       // TypeScript finds unknown names itself, and the scripts run in Node, whose globals
       // ESLint doesn't know.
       "no-undef": "off",
-      "no-empty": ["error", { allowEmptyCatch: true }],
-      "curly": "error",
-      "no-restricted-syntax": ["error", FULL_PROPERTIES],
-      "local/multiline-objects": "error",
-      // Comments wrap at 90 columns, but may be a bit longer if the last line would be a
-      // single word.
-      "@stylistic/max-len": ["error", { code: 1000, comments: 95, ignoreUrls: true }],
+      "@stylistic/lines-between-class-members": ["error", "always", { exceptAfterSingleLine: true }],
       "@stylistic/padding-line-between-statements": [
         "error",
         { blankLine: "always", prev: SPACED, next: "*" },
         { blankLine: "always", prev: "*", next: SPACED },
       ],
-      "@stylistic/lines-between-class-members": ["error", "always", { exceptAfterSingleLine: true }],
       "jsdoc/multiline-blocks": ["error", { noSingleLineBlocks: true }],
+      "local/multiline-objects": "error",
     },
   },
   {
     // Comes last, because it replaces the setting above.
     files: ["src/**/*.ts"],
     rules: {
-      "no-restricted-syntax": ["error", FULL_PROPERTIES, READONLY_PROPERTIES],
       "no-restricted-globals": [
         "error",
         {
@@ -132,6 +142,7 @@ export default defineConfig(
           message: "In VS Code it can hang. Use `sendRequest`, which says why.",
         },
       ],
+      "no-restricted-syntax": ["error", FULL_PROPERTIES, READONLY_PROPERTIES],
     },
   },
 );

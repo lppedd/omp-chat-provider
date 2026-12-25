@@ -191,9 +191,11 @@ export const LogLevel = {
   Warning: 4,
   Error: 5,
 };
+
 export const ProgressLocation = { Window: 10 };
 export const StatusBarAlignment = { Left: 1, Right: 2 };
 export const QuickPickItemKind = { Separator: -1, Default: 0 };
+
 export const commands = {
   registerCommand: (_command: string, _callback: () => unknown) => ({ dispose() {} }),
   executeCommand: async (_command: string): Promise<unknown> => undefined,

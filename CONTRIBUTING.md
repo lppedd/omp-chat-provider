@@ -83,6 +83,7 @@ Prettier formats everything (`.prettierrc.json`), and ESLint checks most of the 
 - Always use braces for `if`, `else`, `for`, `while` and `do`, even around one line. `prettier-plugin-curly` adds them.
 - File names are in camelCase, such as `replyStore.ts`.
 - Write object properties in full: `{ prop: prop }`, never `{ prop }`. Destructuring and imports keep their short form.
+- Mark imports that are only used as types: `import type { A }` if all of them are, otherwise `import { type A, b }`.
 - An object with several properties that is longer than 60 characters has each property on its own line, because they are easy to
   miss otherwise.
 - Put a blank line before and after every `if`, `for`, `while`, `switch` and `try`, and around functions and other declarations that
