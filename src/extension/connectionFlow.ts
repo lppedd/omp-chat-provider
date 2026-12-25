@@ -17,11 +17,6 @@ const WELCOMED_KEY = "omp.welcomed";
  * whether it worked and offers help if it didn't.
  */
 export class ConnectionFlow {
-  /**
-   * Whether a message with a connection error is open.
-   */
-  private offering = false;
-
   constructor(
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
     @Inject(ConnectionSettings) private readonly settings: ConnectionSettings,
@@ -85,25 +80,17 @@ export class ConnectionFlow {
   }
 
   /**
-   * Shows a connection error with a button that opens the matching prompt. While one such
-   * message is open, further errors are not shown, because every failing request would
-   * add another.
+   * Shows a connection error with a button that opens the matching prompt.
+   *
+   * Many failing requests don't pile up messages, because VS Code replaces a message by a
+   * new one that is the same. Don't keep back errors while an earlier message is
+   * unanswered: VS Code hides it after a while, but never reports that, so the user would
+   * see nothing any more.
    */
   async offerFix(error: unknown): Promise<void> {
-    if (this.offering) {
-      return;
-    }
-
-    this.offering = true;
     const rejected = error instanceof GatewayTokenError;
     const label = rejected ? "Set Token" : "Configure";
-    let picked: string | undefined;
-
-    try {
-      picked = await window.showWarningMessage(errorMessage(error), label);
-    } finally {
-      this.offering = false;
-    }
+    const picked = await window.showWarningMessage(errorMessage(error), label);
 
     if (picked === label) {
       await (rejected ? this.setToken() : this.configure());
