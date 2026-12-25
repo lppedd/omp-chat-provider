@@ -1,6 +1,8 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
+import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -10,6 +12,7 @@ import {
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
 } from "vscode";
+import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
@@ -995,6 +998,21 @@ describe("the chat provider", () => {
       gateway.version = version;
       await client.connection.refresh(true);
       expect(String(client.connection.error)).toContain(message);
+    });
+
+    it.each([
+      [404, "Not Found"],
+      [404, '{"error":{"message":"Unknown route"}}'],
+      [200, "<html></html>"],
+      [200, "{}"],
+    ])("says that a server isn't an OMP gateway if it answers with %d and %s", async (status, body) => {
+      const server = createServer((_request, response) => void response.writeHead(status).end(body));
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      await expect(new GatewayClient(url, TOKEN).discover()).rejects.toThrow(
+        `The server at ${url} is not an OMP gateway.`,
+      );
+      server.close();
     });
 
     it("accepts a newer major version with a warning", async () => {

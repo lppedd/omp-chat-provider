@@ -162,8 +162,16 @@ export class GatewayClient {
    * missing gateway, or some other server, apart from a wrong token.
    */
   private async version(signal: AbortSignal): Promise<string> {
-    const response = await this.request("/healthz", { signal: signal });
-    const body = await readJson(response);
+    const body = await this.request("/healthz", { signal: signal })
+      .then(readJson)
+      .catch((error: unknown) => {
+        // Every supported gateway has this route and answers with JSON.
+        if (error instanceof GatewayProtocolError || (error instanceof GatewayError && error.status === 404)) {
+          return undefined;
+        }
+
+        throw error;
+      });
     const version = isRecord(body) && body["ok"] === true ? nonEmptyString(body["version"]) : undefined;
 
     if (version === undefined || !/^\d+\.\d+\.\d+/.test(version)) {
