@@ -1023,7 +1023,7 @@ describe("the chat provider", () => {
       server.close();
     });
 
-    it("accepts a newer major version with a warning", async () => {
+    it("accepts a newer major version, but mentions it", async () => {
       gateway.version = "20.0.0";
       await client.connection.refresh(true);
       expect(client.connection.error).toBeUndefined();

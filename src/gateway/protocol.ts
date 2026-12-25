@@ -12,7 +12,7 @@ export const MIN_GATEWAY_VERSION = "19.1.1";
 
 /**
  * The newest major version this extension was tested with. A newer gateway is still used,
- * but a warning is logged.
+ * but the log and the status bar's tooltip mention it.
  */
 export const TESTED_GATEWAY_MAJOR = 19;
 
