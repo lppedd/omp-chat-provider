@@ -5,8 +5,8 @@
  * scripted. Nobody signs in to GitHub.
  *
  * Needs OMP_BIN (the omp binary), VSCODE_BIN (VS Code's own executable, not the `code`
- * script) and a display, such as `xvfb-run`. Run `npm run package` first. Set SCREENSHOTS
- * to a folder to keep pictures.
+ * script) and a display, such as `xvfb-run`. `npm run test:vscode` packages the extension
+ * first. Set SCREENSHOTS to a folder to keep pictures.
  */
 import type { Window } from "./window.ts";
 import assert from "node:assert/strict";
@@ -38,11 +38,8 @@ if (!binary) {
   throw new Error("Set VSCODE_BIN to the VS Code executable.");
 }
 
-const vsix = (await readdir(ROOT)).find((name) => name.endsWith(".vsix"));
-
-if (!vsix) {
-  throw new Error("Run `npm run package` first.");
-}
+const { name, version } = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+const vsix = join(ROOT, `${name}-${version}.vsix`);
 
 const workspace = await mkdtemp(join(tmpdir(), "omp-workspace-"));
 process.env.LIVE_WORKSPACE = workspace;
@@ -66,7 +63,7 @@ let opened: Window | undefined;
 try {
   const window = await startWindow({
     binary: binary,
-    vsix: join(ROOT, vsix),
+    vsix: vsix,
     workspace: workspace,
     settings: {
       "ompChatProvider.gatewayUrl": stack.url,
