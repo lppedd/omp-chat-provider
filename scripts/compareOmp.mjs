@@ -1,6 +1,7 @@
 /**
  * Compares `src/imageTokens/` with an OMP release: `npm run compare:omp`, or
- * `npm run compare:omp -- <version>` for a certain version.
+ * `npm run compare:omp -- <version>` for a certain version. `docs/updateImageTokens.md`
+ * explains what to do with the result.
  *
  * It downloads OMP's model catalog from npm into a temporary folder. For every chat model
  * in it that accepts images, it calculates the tokens of several image sizes with OMP's

@@ -82,15 +82,16 @@ function outputLimit(model: OmpModel, options: ProvideLanguageModelChatResponseO
 }
 
 /**
- * The id of the conversation, which stays the same when a chat is reopened. Only the
- * Copilot harness sends one.
+ * The id of the conversation, which stays the same when a chat is reopened. Both
+ * harnesses send one, as seen with VS Code 1.151.1. Copilot Chat's requests for a separate
+ * summary, titles and commit messages have none.
  */
 export function conversationId(options: ProvideLanguageModelChatResponseOptions): string | undefined {
   return nonEmptyString(options.modelOptions?.["_conversationId"]);
 }
 
 /**
- * The name of a chat in the Local harness, which sends no id for it.
+ * The name of a chat in the Local harness if it sends no id for it.
  *
  * A chat gets a random name with its first request. The marker of each reply carries it,
  * so the later requests find it there. Returns `undefined` if the history has replies but

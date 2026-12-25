@@ -3,6 +3,8 @@
  *
  * Ported from oh-my-pi (MIT, see THIRD_PARTY_NOTICES.md), version 19.8.14:
  * https://github.com/can1357/oh-my-pi/blob/v19.8.14/packages/catalog/src/compat/image-tokenization.ts
+ *
+ * `docs/updateImageTokens.md` explains how to bring this file up to date with a newer OMP.
  */
 
 /**

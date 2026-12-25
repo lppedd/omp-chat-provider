@@ -1,5 +1,6 @@
 /**
- * Checks for mistakes, and for those style rules that Prettier can't check.
+ * Checks for mistakes, and for those rules of "Code style" in CONTRIBUTING.md that
+ * Prettier can't check.
  */
 import eslint from "@eslint/js";
 import stylistic from "@stylistic/eslint-plugin";

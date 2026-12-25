@@ -1,0 +1,174 @@
+# Architecture
+
+How the extension is organized, and why it works the way it does. Facts about undocumented behaviour were found with VS Code 1.151.1 and
+OMP 19.8.14.
+
+VS Code has two ways to run a chat, and both use this extension's models. In the **Local harness**, the built-in Copilot Chat extension
+runs the chat. In the **Copilot harness**, a separate process does (the Agent Host). They treat the chat's history differently, which
+explains much of what follows.
+
+## Scope
+
+- The extension offers the models of a gateway that the user already runs. It never talks to a provider itself, and never sees a provider's
+  login.
+- It uses OMP's own routes, `/v1/pi/models` and `/v1/pi/stream`, because only they carry every detail of the models and return reasoning
+  without loss. This protocol may change, so the gateway's version is checked and every answer is validated.
+- Only chat models are shown.
+- The token is kept in VS Code's SecretStorage.
+- Reasoning goes back to the model unchanged, including Claude's thinking signatures, in both harnesses.
+
+## Layout
+
+- `src/extension.ts`: composition root. It registers every component in a di-wise-neo container and starts them.
+- `src/injectionTokens.ts`: injection tokens for what the container cannot create, such as VS Code's `ExtensionContext`.
+- `src/notices.ts`: what components tell the user in the status bar's tooltip.
+- `src/time.ts`: how times are written for the user, always with the date.
+- `src/shared.ts`, `src/html.ts`: small functions that several of these use, such as checks of unknown data.
+- `src/log.ts`: how messages look in the log, and how errors are described there. See [Log](#log).
+- `src/latestRun.ts`: what the models and the quotas share for reading them in the background.
+- `src/extension/`: settings, the connection and its setup, commands, the utility model, and the status bar item with its notices.
+  `gatewayConnection.ts` connects, tries again after a failure and knows the state. `settings.ts` checks the extension's own settings, and
+  `storedGatewayEndpoint.ts` has the address and the token.
+- `src/wizard/`: everything that asks the user in a list or an input box. `managementWizard.ts` has the steps, `panel.ts` shows them, and
+  `rows.ts` has the rows of the longer lists.
+- `src/gateway/`: address and token, HTTP client, SSE events, validation, errors. No `vscode` import.
+- `src/chat/provider.ts`: the interface between VS Code's chat and everything else.
+- `src/chat/models.ts`, `registry.ts`: OMP catalog rows to VS Code models, and the current list of them.
+- `src/chat/convert.ts`, `request.ts`: VS Code history to OMP messages. `response.ts`: OMP events to VS Code parts.
+- `src/chat/compaction.ts`: recognizes the one kind of summary request that needs special treatment.
+- `src/chat/replay.ts`: carries reasoning state through VS Code's history. Read its header first.
+- `src/chat/savedStates.ts`: saves that state for Copilot chats too and finds it again. `replyStore.ts` keeps the files.
+- `src/chat/requestLog.ts`: what the log says about a request.
+- `src/chat/host.ts`: VS Code features that exist at runtime but not in the published typings.
+- `src/chat/tokens.ts`: estimates how many tokens a message has.
+- `src/imageTokens/`: how many tokens an image costs, copied from OMP. To update it, follow [updateImageTokens.md](updateImageTokens.md).
+- `src/quota/`: `quotas.ts` reads and keeps the quotas, `quotaTable.ts` writes the table for the tooltip, `format.ts` words them.
+- `media/`: the drawings `icon.svg` (the extension's icon) and `glyph.svg` (the one in the status bar), and the files that
+  `scripts/icons.mjs` makes from them. Only those go into the `.vsix`.
+- `test/`: see [testing.md](testing.md).
+
+## Components
+
+- A component is a class with one job, registered in `src/extension.ts` with one instance per window. It gets what it needs through its
+  constructor, with decorators: `@Inject(ModelRegistry) private readonly registry: ModelRegistry`. Don't use `inject()` in fields.
+- The compiler does not check that the token fits the parameter's type, or that a component is registered. Register new components in
+  `test/support/client.ts` too, or cover them in `test:vscode`, which starts the real container.
+- A component listens itself to what it depends on, such as settings, and disposes its listeners. It exists only once something asks for it,
+  so `src/extension.ts` must create, directly or through others, whatever has to listen from the start.
+- The container calls `dispose()` on its components when the extension stops. It does not dispose registered values.
+- Functions without state, such as those in `convert.ts`, stay plain functions.
+- Objects that live for one request, such as `GatewayClient` and `ResponseWriter`, are created where they are used.
+
+## Reasoning between turns
+
+- **There are two carriers.** The Local harness keeps one `stateful_marker` data part per reply and drops historical thinking. The Copilot
+  harness drops markers but keeps `encrypted_content` of thinking parts. Both are written.
+- The marker prefix is `omp-chat-provider`, never a model id: the Agent Host would read an id as a `previous_response_id` and leave out
+  earlier history. A history that starts at a lone marker is refused rather than answered without context.
+- Thinking part ids start with `rs_`, because the Agent Host only keeps such ids, and are unique per block, because it merges neighbours with
+  equal ids.
+- **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
+  `clientToolsChanged` and similar in `agenthost.log`), the Copilot runtime strips the reasoning of earlier turns before any extension sees the
+  request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids, or the last tool call before
+  it. Replies that match are told apart by their order. If more or fewer were saved than the history has, none is restored: wrong reasoning is
+  worse than none.
+- **The same copy returns the signatures of text in open Copilot chats**: OpenAI's message id and phase, and Gemini's `thoughtSignature`. The
+  Agent Host has no place for them. An open chat's thinking parts carry the random id of their reply, so the copy with that id is used. A reply
+  without thinking has no id and is matched by order, as in a reopened chat. The signatures can't go into an empty thinking part, as those of
+  tool calls do: they are known only after the text, so every answer would end with one.
+- `COPILOT_STRIP_REASONING_ON_RESUME=false` in VS Code's environment stops Copilot from stripping. An extension cannot set it, and it is only
+  mentioned in the runtime's type definitions, so nothing here depends on it.
+- **Replies of Local chats are saved too**, because Copilot Chat sends a `_conversationId` as well (live). They are never read again: a marker
+  already has the whole state.
+
+What the saved copy can't do:
+
+- It cannot restore equal answers with no tool call between them if one was repeated or not saved, and turns that Copilot compacted or
+  forked into another chat. They go out without reasoning.
+- It is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
+- A message that Copilot merged from several replies goes out without the signatures of its text.
+
+## Requests
+
+- **Every chat has its own `sessionId` at OMP**, because OMP keeps state under it, and for Cursor's models even the conversation. Both
+  harnesses send an id, `_conversationId` (live, VS Code 1.151.1). If the Local harness sends none, the first request makes one up, and the
+  markers of the replies carry it from then on (`localChatName`).
+- Model ids are `provider/id`, the only form the gateway resolves unambiguously.
+- Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
+- **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
+  with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.
+- **Token counts are estimates** (`src/chat/tokens.ts`). VS Code uses them to decide what fits into the context. Text is estimated with
+  `tokenx`, images with OMP's formula for the model. When in doubt, count too much: too little can make a request exceed the model's limit. Only
+  the thinking of earlier replies is left out on purpose. `estimateTokens` says why.
+
+## Connection
+
+- The minimum gateway version is 19.1.1, where `/v1/pi/models` appeared. A newer major version than the tested one is only mentioned.
+- **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
+  `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
+  else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.
+- The token is stored together with the address it was entered for, and is only sent there.
+- `fetch` is not used, because VS Code's version of it can hang while it loads the system's certificates. `src/gateway/http.ts` has the details.
+- A 401 counts as a rejected token only in the gateway's own form (`{"error":"unauthorized"}`). Provider 401s are shown as they are.
+- OMP appends the provider's wait time to an error message, as ` retry-after-ms=<number>`. `modelRequestError` turns it into a sentence with the
+  time, and VS Code gets the number. The Copilot harness repeats such a request 5 times before it shows the error.
+- **There is no `extensionKind`**, so in remote windows the extension runs on the remote machine, next to Copilot Chat. VS Code shows an extension
+  only the models that are offered in its own extension host. With `ui`, Copilot Chat finds none and Local chats never end. The price is that
+  `127.0.0.1` means the remote machine.
+- Signed out, Local chat needs the built-in Copilot Chat extension enabled, which VS Code turns off in a new profile. Without it, a Local chat
+  asks to sign in and doesn't end until that is closed.
+
+## Quotas
+
+- They come from the gateway's `/v1/usage`, never from the providers. The gateway caches each account for 5 minutes, so asking more often is
+  pointless. They are read when the gateway connects, after replies, when the list opens, and every 5 minutes after a failure.
+- If the gateway refuses our token with a 403, as it does with the tokens of `--clients`, that is only information. They are then read again
+  when the gateway connects, after replies and when the list opens, but not every 5 minutes.
+- Saved resets are only shown, because the gateway has no route to use one. That takes `omp usage reset`.
+
+## Log
+
+- **Every message starts with its section**: `[extension]`, `[connection]`, `[quotas]` or `[chat request#12]`. A chat sends several requests,
+  and the code after `chat` in their first message tells which of them belong together. VS Code adds the time and the level, and its filter finds
+  a section or a number.
+- **Levels**: `error` if something the user wants doesn't work, `warn` if it works with less, `info` for what a bug report always needs, and
+  `debug` for the course of each request. There is no `trace`, so that people only have to be asked for one level.
+- **What is done again and again goes through `OutcomeLog`** (`src/log.ts`). Failures in a row are numbered and keep their level, however many there are.
+  Only the news that everything is still fine becomes a debug message.
+- **Never log the text of a chat, thinking, names or input of tools, file paths or the token.** Errors go through `describeError`, which leaves out
+  the user's folders. Only the gateway's address and the error messages of providers are logged as they are.
+- **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
+  earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
+
+## Lists and input boxes
+
+- **One wizard asks, and others act.** `ManagementWizard` is a loop over steps, and each step returns the next one, with the step that its Back
+  arrow leads to. A step that the wizard starts with has no arrow. The answers go to `GatewaySetup` and `UtilityModels`, which don't know the
+  wizard. Two runs can overlap, so what belongs to one is in its states, never in a field.
+- **All lists and input boxes go through `Panel`**, never through `window.showQuickPick` or `showInputBox`, which have no Back arrow. A step shows
+  its successor before it closes. Otherwise VS Code closes the panel and fades in a new one, which takes a quarter of a second.
+- **Nobody closes the panel.** Each step closes itself a moment after its answer, and only itself, never what another command shows. So don't wait
+  for anything between two steps, or the panel is closed and faded in again. Give the next step a promise instead. If that fails, the step closes
+  itself too, and `Commands` shows the error.
+- **The box for the token holds the stored one**, so that Enter keeps it, and an empty box can mean that the gateway needs none. VS Code selects
+  it, so pasting replaces it. It is only filled in for the address it was entered for.
+- **Typing in the list of quotas hides nothing**, because the list is only there to be read. Every row has `alwaysShow`, and `sortByLabel`, which
+  the typings lack, keeps the account names.
+
+## Status bar and notices
+
+- **Notices** (`src/notices.ts`) tell the user what is wrong or good to know. A component that has something to tell implements `NoticeSource`, and
+  `src/extension.ts` registers it as `INoticeSource`. It keeps the state itself, so nobody has to remember to take a notice back. It stays silent
+  about consequences of a problem that another source reports. The tooltip shows all notices, the most serious first. Sources also write them to the
+  log, every time.
+- The status bar item shows only its glyph and name, on purpose: no numbers and no background colour. Only an error replaces the glyph, because then
+  no model can be used. Anything more would annoy people who start their gateway only when they need it.
+- A click opens the menu, as it is and without reading the quotas. The tooltip has the quotas already, and **Show Quotas** in the menu reads them
+  again.
+- Times always have the date, as in "Dec 25, 20:45", because VS Code doesn't say when it opens the tooltip, so a text can still be there the next
+  day. For the same reason, reset times are moments, not countdowns.
+- Times use a 24-hour clock and English names, whatever the computer's language, like the rest of the texts. The time zone is shown once, because in
+  a remote window it is the remote computer's.
+- **The glyph is drawn in whole units on a square of 16 × 16**, because VS Code shows it 16 pixels high. All edges are then sharp at a display scale
+  of 100%. In the status bar, this holds only for the horizontal ones: VS Code places the items by the width of their texts, which is rarely a whole
+  number of pixels, so the left and right edges can be a little soft.
