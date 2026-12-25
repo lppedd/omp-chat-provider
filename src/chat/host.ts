@@ -2,7 +2,12 @@
  * Host features VS Code has at runtime but not in the published typings. They work without
  * enabling API proposals, which a normally installed extension cannot do.
  */
-import type { LanguageModelChatInformation, LanguageModelChatMessageRole, LanguageModelResponsePart } from "vscode";
+import type {
+  LanguageModelChatInformation,
+  LanguageModelChatMessageRole,
+  LanguageModelResponsePart,
+  LanguageModelToolResultPart,
+} from "vscode";
 import * as vscode from "vscode";
 
 /**
@@ -49,6 +54,15 @@ interface RateLimitErrors {
 export function rateLimitError(message: string, retryAfterMs: number | undefined): Error | undefined {
   const errors = vscode.LanguageModelError as RateLimitErrors;
   return errors.RateLimited?.(message, retryAfterMs);
+}
+
+/**
+ * Whether VS Code marked a tool's result as failed. The published typings don't know the
+ * field. In VS Code 1.151.1 it exists, but neither harness sets it, so failed tools still
+ * count as successful there.
+ */
+export function isFailedResult(part: LanguageModelToolResultPart): boolean {
+  return "isError" in part && part.isError === true;
 }
 
 /**

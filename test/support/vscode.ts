@@ -25,6 +25,7 @@ export class LanguageModelToolResultPart {
   constructor(
     readonly callId: string,
     readonly content: unknown[],
+    readonly isError?: boolean,
   ) {}
 }
 

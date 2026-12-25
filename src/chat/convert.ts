@@ -11,7 +11,7 @@ import {
   LanguageModelToolResultPart,
 } from "vscode";
 import { isRecord } from "../shared.ts";
-import { SYSTEM_ROLE } from "./host.ts";
+import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { isMarker, markerState, thinkingState } from "./replay.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
@@ -172,7 +172,7 @@ function convertUser(parts: Parts, toolNames: ReadonlyMap<string, string>): Wire
         toolCallId: part.callId,
         toolName: toolNames.get(part.callId) ?? "unknown",
         content: content.length > 0 ? content : [{ type: "text", text: "(no output)" }],
-        isError: false,
+        isError: isFailedResult(part),
         timestamp: 0,
       });
     }

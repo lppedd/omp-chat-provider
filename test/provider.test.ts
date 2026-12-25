@@ -458,6 +458,18 @@ describe("the chat provider", () => {
       ]);
     });
 
+    it("marks a tool result as failed only if VS Code does", async () => {
+      for (const [isError, expected] of [
+        [undefined, false],
+        [false, false],
+        [true, true],
+      ] as const) {
+        const result = new LanguageModelToolResultPart("c", [], isError);
+        const body = await ask([user("x"), assistant(new LanguageModelToolCallPart("c", "read", {})), user(result)]);
+        expect(body.context.messages.at(-1)).toMatchObject({ role: "toolResult", isError: expected });
+      }
+    });
+
     it("keeps only summaries with a system prompt of their own out of the prompt cache", async () => {
       const summaryPrompt = system(
         "Your task is to create a comprehensive, detailed summary of the entire conversation that captures all details.",
