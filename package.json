@@ -8,7 +8,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lppedd/omp-chat-provider.git"
+    "url": "https://github.com/lppedd/omp-chat-provider.git"
   },
   "icon": "media/icon.png",
   "categories": [
