@@ -1,4 +1,7 @@
+import type { IncomingMessage } from "node:http";
+import type { HttpRequest } from "./http.ts";
 import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
+import { text } from "node:stream/consumers";
 import { finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
 import {
   GatewayConnectionLostError,
@@ -8,6 +11,7 @@ import {
   networkReason,
 } from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
+import { sendRequest } from "./http.ts";
 import { MIN_GATEWAY_VERSION } from "./protocol.ts";
 import { parseUsage } from "./usage.ts";
 
@@ -107,7 +111,6 @@ export class GatewayClient {
    */
   async *stream(request: StreamRequest, signal: AbortSignal): AsyncGenerator<StreamEvent> {
     const response = await this.request("/v1/pi/stream", {
-      method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
@@ -116,11 +119,12 @@ export class GatewayClient {
       signal: signal,
     });
 
-    if (response.body === null || !response.headers.get("content-type")?.includes("text/event-stream")) {
+    if (!response.headers["content-type"]?.includes("text/event-stream")) {
+      response.destroy();
       throw new GatewayProtocolError("The OMP gateway did not answer with an event stream.");
     }
 
-    for await (const data of readSse(response.body)) {
+    for await (const data of readSse(response)) {
       if (data === "[DONE]") {
         break;
       }
@@ -158,22 +162,21 @@ export class GatewayClient {
    *
    * `x-omp-app` tells OMP which program the usage belongs to.
    */
-  private async request(path: string, init: RequestInit): Promise<Response> {
-    let response: Response;
+  private async request(path: string, { headers, body, signal }: HttpRequest): Promise<IncomingMessage> {
+    let response: IncomingMessage;
 
     try {
-      response = await fetch(`${this.baseUrl}${path}`, {
-        ...init,
-        // A redirect could carry the token to another host.
-        redirect: "error",
+      response = await sendRequest(`${this.baseUrl}${path}`, {
         headers: {
-          ...(init.headers as Record<string, string>),
+          ...headers,
           "x-omp-app": "vscode",
           ...(this.token === undefined ? {} : { Authorization: `Bearer ${this.token}` }),
         },
+        ...(body === undefined ? {} : { body: body }),
+        signal: signal,
       });
     } catch (error) {
-      if (init.signal?.aborted && (init.signal.reason as Error | undefined)?.name !== "TimeoutError") {
+      if (signal.aborted && (signal.reason as Error | undefined)?.name !== "TimeoutError") {
         throw error;
       }
 
@@ -182,8 +185,10 @@ export class GatewayClient {
       );
     }
 
-    if (!response.ok) {
-      throw await responseError(response, path, this.token !== undefined);
+    const status = response.statusCode ?? 0;
+
+    if (status < 200 || status > 299) {
+      throw await responseError(response, status, path, this.token !== undefined);
     }
 
     return response;
@@ -198,13 +203,13 @@ function withTimeout(signal: AbortSignal | undefined, milliseconds: number): Abo
   return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text().catch((error: unknown) => {
+async function readJson(response: IncomingMessage): Promise<unknown> {
+  const body = await text(response).catch((error: unknown) => {
     throw new GatewayConnectionLostError(error);
   });
 
   try {
-    return JSON.parse(text);
+    return JSON.parse(body);
   } catch {
     throw new GatewayProtocolError("The OMP gateway sent a reply that is not valid JSON.");
   }
@@ -218,28 +223,33 @@ async function readJson(response: Response): Promise<unknown> {
  * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is the
  * problem and a new gateway token wouldn't help.
  */
-async function responseError(response: Response, path: string, hasToken: boolean): Promise<GatewayError> {
-  const text = await response.text().catch(() => "");
+async function responseError(
+  response: IncomingMessage,
+  status: number,
+  path: string,
+  hasToken: boolean,
+): Promise<GatewayError> {
+  const answer = await text(response).catch(() => "");
   let error: unknown;
 
   try {
-    const body: unknown = JSON.parse(text);
+    const body: unknown = JSON.parse(answer);
     error = isRecord(body) ? body["error"] : undefined;
   } catch {}
 
-  if (response.status === 401 && error === "unauthorized") {
+  if (status === 401 && error === "unauthorized") {
     return new GatewayTokenError(hasToken);
   }
 
-  if (response.status === 404 && !isRecord(error)) {
+  if (status === 404 && !isRecord(error)) {
     return new GatewayProtocolError(`The OMP gateway does not support ${path}.`);
   }
 
   const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
-  const retryAfter = Number(response.headers.get("retry-after") ?? Number.NaN);
+  const retryAfter = Number(response.headers["retry-after"] ?? Number.NaN);
   return new GatewayError(
-    message ?? `The OMP gateway answered with HTTP ${response.status}.`,
-    response.status,
+    message ?? `The OMP gateway answered with HTTP ${status}.`,
+    status,
     Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined,
   );
 }

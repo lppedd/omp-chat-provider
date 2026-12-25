@@ -122,6 +122,15 @@ export default defineConfig(
   {
     // Comes last, because it replaces the setting above.
     files: ["src/**/*.ts"],
-    rules: { "no-restricted-syntax": ["error", FULL_PROPERTIES, READONLY_PROPERTIES] },
+    rules: {
+      "no-restricted-syntax": ["error", FULL_PROPERTIES, READONLY_PROPERTIES],
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "fetch",
+          message: "In VS Code it can hang. Use `sendRequest`, which says why.",
+        },
+      ],
+    },
   },
 );

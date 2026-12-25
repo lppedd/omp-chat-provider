@@ -12,8 +12,7 @@ import { GatewayConnectionLostError, GatewayError, GatewayProtocolError } from "
  * The network can split the stream anywhere, even inside a line, so incomplete lines wait
  * for the next chunk.
  */
-export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.getReader();
+export async function* readSse(body: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   // Events can be megabytes long, so chunks are collected and only joined once a line
   // completes.
@@ -21,17 +20,9 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   let data: string[] = [];
 
   try {
-    while (true) {
-      const { done, value } = await reader.read().catch((error: unknown) => {
-        throw new GatewayConnectionLostError(error);
-      });
-
-      // An event is complete only at its blank line, so a cut-off tail is dropped.
-      if (done) {
-        return;
-      }
-
-      const text = decoder.decode(value, { stream: true });
+    // Leaving the loop early closes the connection.
+    for await (const chunk of body) {
+      const text = decoder.decode(chunk, { stream: true });
       let start = 0;
 
       for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n", start)) {
@@ -55,9 +46,11 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
         pending.push(text.slice(start));
       }
     }
-  } finally {
-    await reader.cancel().catch(() => {});
+  } catch (error) {
+    throw new GatewayConnectionLostError(error);
   }
+
+  // An event is complete only at its blank line, so a cut-off tail is dropped.
 }
 
 /**

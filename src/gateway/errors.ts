@@ -46,11 +46,22 @@ export class GatewayConnectionLostError extends GatewayError {
 }
 
 /**
- * Says why a request failed. `fetch` throws errors such as "fetch failed" and
- * "terminated", and only their cause tells what happened.
+ * Says why a request failed.
+ *
+ * The error of an abort only says that there was one, and its cause tells the reason, such
+ * as a timeout. Two of Node's errors need help: if the server closes the connection in the
+ * middle of an answer, the message is only "aborted". And if a name such as `localhost`
+ * stands for several addresses and none answers, there is only a code.
  */
 export function networkReason(error: unknown): string {
-  return errorMessage(error instanceof Error && error.cause !== undefined ? error.cause : error);
+  const reason = error instanceof Error && error.cause !== undefined ? error.cause : error;
+  const message = errorMessage(reason);
+
+  if (message === "aborted") {
+    return "other side closed";
+  }
+
+  return message || String((reason as NodeJS.ErrnoException).code);
 }
 
 /**
