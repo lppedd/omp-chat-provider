@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- **You now need VS Code 1.151 or newer.**
+- If a provider limits how fast you can send requests, the message tells you when you can try again.
+- If the gateway's address in your settings is missing or not valid, the extension tells you what is wrong with it. An address that
+  contains a password is refused, so that the password can't show up in messages or in the log.
+- The error icon in the status bar goes away as soon as a chat works again. It could stay for up to 5 minutes.
+- The warning that quotas can't be read goes away by itself once they are available again.
+- If your token is only allowed to chat, as with `omp auth-gateway serve --clients`, you no longer get a warning about the quotas.
+- Quotas always show the date of a reset, so you can't mistake the day.
+- If the gateway isn't running when VS Code starts, a message tells you only the very first time. After that, the status bar shows it.
+- An invalid value for `chat.utilityModel` or `chat.utilitySmallModel` in your settings no longer makes all OMP models disappear.
+- The log can now show what happens in a chat, for example whether the model gets its earlier thinking back. To see it, set the log level
+  of **OMP Chat Provider** to **Debug**. It contains no text of your chats.
+- If the gateway can't be reached, the log says which attempt it was and when the next one follows.
+- The log names models that were skipped, and a utility model in your settings that the gateway doesn't offer.
+
 ## 0.4.0
 
 - **Everything in one menu.** Click **OMP Chat Provider** in the status bar to open it. The Back arrow brings you back from any list
