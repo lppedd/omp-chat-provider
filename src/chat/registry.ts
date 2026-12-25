@@ -30,7 +30,11 @@ const MAX_RETRY_MS = 5 * 60_000;
  */
 export interface Connection {
   readonly url: string;
-  readonly token: () => Promise<string | undefined>;
+
+  /**
+   * The token for the gateway at `url`, or `undefined` if none was entered for it.
+   */
+  readonly token: (url: string) => Promise<string | undefined>;
 }
 
 /**
@@ -149,7 +153,7 @@ export class ModelRegistry {
     try {
       const { version, models, otherKinds, malformed } = await new GatewayClient(
         url,
-        await this.connection.token(),
+        await this.connection.token(url),
       ).discover();
 
       if (url !== this.connection.url) {

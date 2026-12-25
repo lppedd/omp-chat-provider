@@ -2,6 +2,7 @@ import type { ExtensionContext, SecretStorage } from "vscode";
 import type { Connection } from "../chat/registry.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { ConfigurationTarget, InputBoxValidationSeverity, window, workspace } from "vscode";
+import { isRecord } from "../shared.ts";
 import { IExtensionContext } from "../tokens.ts";
 
 const TOKEN_KEY = "omp.gatewayToken";
@@ -15,6 +16,9 @@ const DEFAULT_URL = "http://127.0.0.1:4000";
  * The gateway's address and token. The address is an ordinary setting,
  * `ompChatProvider.gatewayUrl`. The token is a password, so it is kept in VS Code's
  * SecretStorage and never in a settings file.
+ *
+ * The token is stored together with the address it was entered for. After a change of the
+ * address, the old token is therefore not sent to the new one.
  */
 export class ConnectionSettings implements Connection {
   private readonly secrets: SecretStorage;
@@ -27,8 +31,22 @@ export class ConnectionSettings implements Connection {
     return normalizeUrl(workspace.getConfiguration("ompChatProvider").get<string>("gatewayUrl", DEFAULT_URL));
   }
 
-  async token(): Promise<string | undefined> {
-    return this.secrets.get(TOKEN_KEY);
+  async token(url: string): Promise<string | undefined> {
+    const stored = await this.secrets.get(TOKEN_KEY);
+
+    if (stored === undefined) {
+      return undefined;
+    }
+
+    const entry = parseEntry(stored);
+
+    if (entry === undefined) {
+      // Up to version 0.2.0, the token was stored without an address.
+      await this.storeToken(url, stored);
+      return stored;
+    }
+
+    return entry.url === url ? entry.token : undefined;
   }
 
   async clearToken(): Promise<void> {
@@ -77,10 +95,29 @@ export class ConnectionSettings implements Connection {
     if (value.trim() === "") {
       await this.clearToken();
     } else {
-      await this.secrets.store(TOKEN_KEY, value.trim());
+      await this.storeToken(this.url, value.trim());
     }
 
     return true;
+  }
+
+  private async storeToken(url: string, token: string): Promise<void> {
+    await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: url, token: token }));
+  }
+}
+
+/**
+ * Reads a stored token and its address. Returns `undefined` if it is a token without an
+ * address.
+ */
+function parseEntry(stored: string): { url: string; token: string } | undefined {
+  try {
+    const entry: unknown = JSON.parse(stored);
+    return isRecord(entry) && typeof entry["url"] === "string" && typeof entry["token"] === "string"
+      ? { url: entry["url"], token: entry["token"] }
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

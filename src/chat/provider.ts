@@ -124,7 +124,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
           }
         },
       );
-      const client = new GatewayClient(this.connection.url, await this.connection.token());
+      const url = this.connection.url;
+      const client = new GatewayClient(url, await this.connection.token(url));
 
       for await (const event of client.stream(request, abort.signal)) {
         writer.handle(event);

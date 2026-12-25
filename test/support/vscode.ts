@@ -111,6 +111,7 @@ export const window = {
     dispose() {},
   }),
   showQuickPick: async (_items: unknown[], _options?: unknown): Promise<unknown> => undefined,
+  showInputBox: async (_options?: unknown): Promise<string | undefined> => undefined,
   showWarningMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
   showInformationMessage: async (..._items: unknown[]): Promise<unknown> => undefined,
 };

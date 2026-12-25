@@ -180,7 +180,7 @@ export class GatewayClient {
     }
 
     if (!response.ok) {
-      throw await responseError(response, path);
+      throw await responseError(response, path, this.token !== undefined);
     }
 
     return response;
@@ -199,11 +199,11 @@ async function readJson(response: Response): Promise<unknown> {
  * Turns a failed HTTP answer into the matching error.
  *
  * A 401 can mean two things. The gateway's own check answers
- * `{ "error": "unauthorized" }`, so our token is wrong. A provider's failure arrives as
- * `{ "error": { "type", "message" } }`, so OMP's login at the provider is the problem and
- * a new gateway token wouldn't help.
+ * `{ "error": "unauthorized" }`, so our token is wrong or missing. A provider's failure
+ * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is the
+ * problem and a new gateway token wouldn't help.
  */
-async function responseError(response: Response, path: string): Promise<GatewayError> {
+async function responseError(response: Response, path: string, hasToken: boolean): Promise<GatewayError> {
   const text = await response.text().catch(() => "");
   let error: unknown;
 
@@ -213,7 +213,7 @@ async function responseError(response: Response, path: string): Promise<GatewayE
   } catch {}
 
   if (response.status === 401 && error === "unauthorized") {
-    return new GatewayTokenError();
+    return new GatewayTokenError(hasToken);
   }
 
   if (response.status === 404 && !isRecord(error)) {

@@ -158,7 +158,8 @@ export class Quotas {
         }
       }
 
-      const client = new GatewayClient(this.connection.url, await this.connection.token());
+      const url = this.connection.url;
+      const client = new GatewayClient(url, await this.connection.token(url));
       const { accounts, malformed } = await client.usage();
 
       if (generation !== this.generation) {
