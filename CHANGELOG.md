@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+
+- **Everything in one menu.** Click **OMP Chat Provider** in the status bar to open it. The Back arrow brings you back from any list
+  or input box. The quotas are still there when you point at the status bar, and under **Show Quotas** in the menu.
+- **See at a glance if something is wrong.** The status bar shows an error icon if the gateway can't be used, even if the connection
+  breaks during a chat. Point at it to see why. Smaller problems, such as skipped models, are mentioned there too.
+- The extension has an icon, with a matching symbol in the status bar.
+- Changing the connection is safer. If you cancel **Configure Gateway Connection**, everything stays as it was. The box for the token
+  already contains the saved one, so pressing Enter keeps it.
+- Messages are clearer. They name the gateway that needs a token, and tell you why a change couldn't be saved or why there are no
+  utility models to choose from.
+- The quotas are easier to read. The tooltip is more compact, times use a 24-hour clock and show the time zone, and typing in the list
+  no longer hides rows.
+- While the extension is still connecting, the status bar and the menu say so, instead of showing "0 chat models". **Add Models** in
+  VS Code no longer asks for an address that you have already saved.
+- Text after a tool call that was cut off at the output limit no longer appears twice.
+- Saved thinking of chats that you haven't used for 30 days is now always deleted.
+
 ## 0.3.0
 
 This version makes chats and the connection to the gateway more reliable.
