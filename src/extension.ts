@@ -1,6 +1,8 @@
 import type { ExtensionContext } from "vscode";
+import process from "node:process";
 import { createContainer } from "@lppedd/di-wise-neo";
-import { lm, window } from "vscode";
+import { env, lm, version, window } from "vscode";
+import { hasThinkingParts } from "./chat/host.ts";
 import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ReplyStore } from "./chat/replyStore.ts";
@@ -25,6 +27,16 @@ import { ManagementWizard } from "./wizard/managementWizard.ts";
  */
 export function activate(context: ExtensionContext): void {
   const log = window.createOutputChannel("OMP Chat Provider", { log: true });
+  const { version: ownVersion } = context.extension.packageJSON as { version: string };
+  const remote = env.remoteName === undefined ? "" : `, remote (${env.remoteName})`;
+  log.info(
+    `[extension] OMP Chat Provider ${ownVersion}, VS Code ${version}, ${process.platform} ${process.arch}${remote}`,
+  );
+
+  if (!hasThinkingParts) {
+    log.warn("[extension] This version of VS Code has no thinking parts, so thinking is not shown.");
+  }
+
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: context })
     .register(ILog, { useValue: log })

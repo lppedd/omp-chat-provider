@@ -56,9 +56,10 @@ export interface Discovery {
   readonly otherKinds: number;
 
   /**
-   * How many models were left out because a required field was missing or had the wrong type.
+   * The models that were left out because a required field was missing or had the wrong type,
+   * with the names of these fields. This is for the log.
    */
-  readonly malformed: number;
+  readonly malformed: readonly string[];
 }
 
 /**
@@ -268,7 +269,7 @@ async function readJson(response: IncomingMessage): Promise<unknown> {
 
 /**
  * Checks the model list and keeps the chat models. A model without a `kind` is a chat model.
- * Broken rows are counted instead of thrown, so that one of them can't hide all the others.
+ * Broken rows are collected instead of thrown, so that one of them can't hide all the others.
  */
 export function parseModels(body: unknown): Omit<Discovery, "version"> {
   if (!isRecord(body) || !Array.isArray(body["models"])) {
@@ -276,8 +277,8 @@ export function parseModels(body: unknown): Omit<Discovery, "version"> {
   }
 
   const models = new Map<string, GatewayModel>();
+  const malformed: string[] = [];
   let otherKinds = 0;
-  let malformed = 0;
 
   for (const row of body["models"] as unknown[]) {
     if (isRecord(row) && row["kind"] !== undefined && row["kind"] !== "chat") {
@@ -287,8 +288,8 @@ export function parseModels(body: unknown): Omit<Discovery, "version"> {
 
     const model = parseModel(row);
 
-    if (model === undefined) {
-      malformed++;
+    if (typeof model === "string") {
+      malformed.push(model);
     } else if (!models.has(`${model.provider}/${model.id}`)) {
       models.set(`${model.provider}/${model.id}`, model);
     }
@@ -302,12 +303,12 @@ export function parseModels(body: unknown): Omit<Discovery, "version"> {
 }
 
 /**
- * Checks one row of the model list. Returns `undefined` if a field is missing that the
- * extension can't do without.
+ * Checks one row of the model list. If a field is missing that the extension can't do
+ * without, the result is a text that names the model and its wrong fields.
  */
-function parseModel(row: unknown): GatewayModel | undefined {
+function parseModel(row: unknown): GatewayModel | string {
   if (!isRecord(row)) {
-    return undefined;
+    return "a row that is not an object";
   }
 
   const [id, name, api, provider] = [row["id"], row["name"], row["api"], row["provider"]].map(nonEmptyString);
@@ -319,7 +320,13 @@ function parseModel(row: unknown): GatewayModel | undefined {
     provider === undefined ||
     !Array.isArray(row["input"])
   ) {
-    return undefined;
+    const wrong = [
+      ...Object.entries({ id: id, name: name, api: api, provider: provider }).flatMap(([field, value]) =>
+        value === undefined ? [field] : [],
+      ),
+      ...(Array.isArray(row["input"]) ? [] : ["input"]),
+    ];
+    return `${provider ?? "?"}/${id ?? "?"} (${wrong.join(", ")})`;
   }
 
   const thinking = isRecord(row["thinking"]) ? row["thinking"] : {};

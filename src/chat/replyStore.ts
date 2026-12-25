@@ -12,8 +12,8 @@ import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
-import { errorMessage } from "../shared.ts";
 import { IExtensionContext, ILog } from "../injectionTokens.ts";
+import { describeError } from "../log.ts";
 import { decodeState, encodeState } from "./replay.ts";
 
 /**
@@ -53,7 +53,7 @@ export class ReplyStore {
       const now = new Date();
       await utimes(directory, now, now);
     } catch (error) {
-      this.log.warn(`Could not save the reasoning of a reply: ${errorMessage(error)}`);
+      this.log.warn(`[chat] Could not save the reasoning of a reply: ${describeError(error)}`);
     }
   }
 
@@ -103,7 +103,7 @@ export class ReplyStore {
    */
   private warnUnlessMissing(message: string, error: unknown): void {
     if (!hasCode(error, "ENOENT")) {
-      this.log.warn(`${message}: ${errorMessage(error)}`);
+      this.log.warn(`[chat] ${message}: ${describeError(error)}`);
     }
   }
 

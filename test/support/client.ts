@@ -22,10 +22,12 @@ export function createClient(url: string, token: string | undefined, storage = "
   const logs: string[] = [];
   const levels: string[] = [];
   const log = {
+    logLevel: 3,
+    debug: (line: string) => (log.logLevel <= 2 ? (levels.push("debug"), logs.push(line)) : undefined),
     info: (line: string) => (levels.push("info"), logs.push(line)),
     warn: (line: string) => (levels.push("warn"), logs.push(line)),
     error: (line: string) => (levels.push("error"), logs.push(line)),
-  } as never;
+  };
   const connectionChanged = new EventEmitter<void>();
   const endpoint = {
     url: url,
@@ -37,7 +39,7 @@ export function createClient(url: string, token: string | undefined, storage = "
   const rejected = { count: 0 };
   const container = createContainer({ defaultScope: "Container" })
     .register(IExtensionContext, { useValue: { globalStorageUri: { fsPath: storage } } as never })
-    .register(ILog, { useValue: log })
+    .register(ILog, { useValue: log as never })
     .register(IGatewayEndpoint, { useValue: endpoint })
     .register(GatewaySetup, { useValue: { offerFix: async () => void rejected.count++ } as never })
     .register(GatewayConnection)
@@ -61,6 +63,7 @@ export function createClient(url: string, token: string | undefined, storage = "
     onCancellationRequested: () => ({ dispose() {} }),
   };
   return {
+    log: log,
     logs: logs,
     levels: levels,
     endpoint: endpoint,

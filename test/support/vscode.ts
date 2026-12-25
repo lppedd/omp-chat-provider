@@ -183,6 +183,14 @@ export class MarkdownString {
   constructor(readonly value: string) {}
 }
 
+export const LogLevel = {
+  Off: 0,
+  Trace: 1,
+  Debug: 2,
+  Info: 3,
+  Warning: 4,
+  Error: 5,
+};
 export const ProgressLocation = { Window: 10 };
 export const StatusBarAlignment = { Left: 1, Right: 2 };
 export const QuickPickItemKind = { Separator: -1, Default: 0 };

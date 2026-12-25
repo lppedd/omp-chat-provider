@@ -407,10 +407,11 @@ describe("quotas and the status bar", () => {
       gateway.reports = undefined as never;
       await client.quotas.refresh();
       await client.quotas.refresh();
-      const failures = client.logs.filter((line) =>
-        line.startsWith("The quotas could not be updated. The OMP gateway"),
-      );
-      expect(failures).toHaveLength(2);
+      const failures = client.logs.filter((line) => line.includes("The quotas could not be updated. The OMP gateway"));
+      expect(failures).toEqual([
+        expect.stringMatching(/^\[quotas\] Attempt 1 failed, next in 300 s: /),
+        expect.stringMatching(/^\[quotas\] Attempt 2 failed, next in 300 s: /),
+      ]);
       expect(client.levels.at(-1)).toBe("warn");
 
       client.endpoint.token = undefined;

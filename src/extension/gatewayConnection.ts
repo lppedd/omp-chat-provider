@@ -8,6 +8,7 @@ import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError, GatewayUrlError, isConnectionError } from "../gateway/errors.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
+import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 
@@ -47,6 +48,7 @@ export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
   private readonly noticesChanged = new EventEmitter<void>();
   private readonly latest = new LatestRun();
+  private readonly log: OutcomeLog;
   private readonly subscription: Disposable;
   private lastDiscovery: Discovery | undefined;
 
@@ -78,8 +80,9 @@ export class GatewayConnection implements NoticeSource {
 
   constructor(
     @Inject(IGatewayEndpoint) private readonly endpoint: GatewayEndpoint,
-    @Inject(ILog) private readonly log: LogOutputChannel,
+    @Inject(ILog) log: LogOutputChannel,
   ) {
+    this.log = new OutcomeLog(log, "connection");
     this.subscription = endpoint.onDidChange(() => {
       this.reset();
       void this.refresh(true);
@@ -169,6 +172,7 @@ export class GatewayConnection implements NoticeSource {
    */
   private reset(): void {
     this.latest.abandon();
+    this.log.reset("The address or the token has changed.");
     this.refreshedAt = 0;
     this.retryDelay = FIRST_RETRY_MS;
     this.lastError = undefined;
@@ -198,27 +202,25 @@ export class GatewayConnection implements NoticeSource {
       this.retryDelay = FIRST_RETRY_MS;
       this.lastDiscovery = discovery;
       const { version, models, otherKinds, malformed } = discovery;
-      this.remarks = remarksAbout(version, malformed);
+      this.remarks = remarksAbout(version, malformed.length);
       const message = [
         `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden.`,
         ...this.remarks.map(({ title, detail }) => `${title} ${detail}`),
+        ...(malformed.length > 0 ? [`Missing or invalid: ${shortList(malformed)}.`] : []),
       ].join(" ");
 
-      if (this.remarks.some(({ severity }) => severity === "warning")) {
-        this.log.warn(message);
-      } else {
-        this.log.info(message);
-      }
+      this.log.succeeded(this.remarks.some(({ severity }) => severity === "warning") ? "warn" : "info", message);
     } catch (error) {
       if (signal.aborted) {
         return;
       }
 
       this.lastError = error;
-      this.log.error(errorMessage(error));
-
       // Only a change of the settings can help here, and that is noticed anyway.
-      if (!(error instanceof GatewayUrlError)) {
+      const retry = !(error instanceof GatewayUrlError);
+      this.log.failed("error", describeError(error), retry ? this.retryDelay : undefined);
+
+      if (retry) {
         this.scheduleRetry();
       }
     }
@@ -261,6 +263,14 @@ function connectionNotice(error: unknown): Notice {
     detail:
       error instanceof GatewayTokenError ? "Click to open the menu, then choose Set Gateway Token." : error.detail,
   });
+}
+
+/**
+ * Joins the first five texts, because a new format could concern every model.
+ */
+function shortList(texts: readonly string[]): string {
+  const rest = texts.length - 5;
+  return texts.slice(0, 5).join(", ") + (rest > 0 ? ` and ${rest} more` : "");
 }
 
 /**

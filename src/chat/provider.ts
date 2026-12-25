@@ -28,6 +28,7 @@ import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
 import { ReplyStore } from "./replyStore.ts";
+import { RequestLog } from "./requestLog.ts";
 import { buildRequest, conversationId, localChatName } from "./request.ts";
 import { ResponseWriter } from "./response.ts";
 import { restoreStates, saveState } from "./savedStates.ts";
@@ -44,6 +45,17 @@ import { estimateTokens } from "./tokens.ts";
 export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: readonly Disposable[];
+
+  /**
+   * How many requests there were, to number them in the log.
+   */
+  private requests = 0;
+
+  /**
+   * The utility models that were last logged as missing.
+   */
+  private missingUtilityModels = "";
+
   readonly onDidChangeLanguageModelChatInformation = this.changed.event;
 
   constructor(
@@ -86,9 +98,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       await this.connection.refresh();
     }
 
-    return token.isCancellationRequested
-      ? []
-      : withUtilityAliases(this.registry.models, this.utilityModels.getConfiguredModelIds());
+    if (token.isCancellationRequested) {
+      return [];
+    }
+
+    const configured = this.utilityModels.getConfiguredModelIds();
+    const models = withUtilityAliases(this.registry.models, configured);
+    this.logMissingUtilityModels(configured, models);
+    return models;
   }
 
   /**
@@ -105,24 +122,30 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     progress: Progress<LanguageModelResponsePart>,
     token: CancellationToken,
   ): Promise<void> {
-    if (lacksEarlierMessages(messages)) {
-      throw new Error(
-        "VS Code sent this chat without its earlier messages, so the model would not know what was said. Start a new chat.",
-      );
-    }
-
+    const log = new RequestLog(this.log, ++this.requests);
+    const { requestInitiator } = options as HostRequestOptions;
     const abort = new AbortController();
     const cancellation = token.onCancellationRequested(() => abort.abort());
 
     try {
       if (token.isCancellationRequested) {
+        log.cancelled();
         return;
+      }
+
+      if (lacksEarlierMessages(messages)) {
+        throw new GatewayError(
+          "VS Code sent this chat without its earlier messages, so the model would not know what was said. Start a new chat.",
+        );
       }
 
       const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
-      const restored = conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store);
+      const restored =
+        conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store, log);
       const request = buildRequest(model, messages, options, conversation ?? chat, restored);
+      log.request(request, conversation, requestInitiator);
+      log.history(messages, restored, request);
       const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
@@ -136,7 +159,12 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
           void this.connection.reportSuccess();
         }
 
+        log.event(event);
         writer.handle(event);
+      }
+
+      if (writer.finished !== undefined) {
+        log.reply(writer.finished.message);
       }
 
       if (conversation !== undefined && writer.finished !== undefined) {
@@ -146,10 +174,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       this.quotas.requestUpdate();
     } catch (error) {
       if (token.isCancellationRequested) {
+        log.cancelled();
         return;
       }
 
-      this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
+      log.failed(model.gatewayId, error);
 
       void this.connection.reportFailure(error);
 
@@ -157,7 +186,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         void this.gatewaySetup.offerFix(error);
       }
 
-      throw hostError(error, (options as HostRequestOptions).requestInitiator);
+      throw hostError(error, requestInitiator);
     } finally {
       cancellation.dispose();
     }
@@ -168,6 +197,26 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
    */
   async provideTokenCount(model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
     return estimateTokens(value, model);
+  }
+
+  /**
+   * Logs utility models in the settings that the gateway doesn't offer. VS Code then uses
+   * another model, or none, without saying so. It asks for the models often, so this is only
+   * logged when it has changed.
+   */
+  private logMissingUtilityModels(configured: ReadonlySet<string>, models: readonly OmpModel[]): void {
+    if (this.connection.state !== "connected") {
+      return;
+    }
+
+    const offered = new Set(models.map(({ id }) => id));
+    const missing = [...configured].filter((id) => !offered.has(id)).join(", ");
+
+    if (missing !== "" && missing !== this.missingUtilityModels) {
+      this.log.warn(`[extension] The gateway doesn't offer the utility model from VS Code's settings: ${missing}`);
+    }
+
+    this.missingUtilityModels = missing;
   }
 }
 

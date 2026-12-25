@@ -855,6 +855,7 @@ describe("the chat provider", () => {
       );
       expect(models.map(({ id }) => id).sort()).toEqual(["anthropic/chat", "anthropic/claude-test"]);
       expect(client.logs.at(-1)).toContain("1 other models hidden. 2 models were skipped.");
+      expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
 
     it("adds the id to names that occur twice, and offers a larger context window", async () => {

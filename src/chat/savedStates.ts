@@ -2,6 +2,7 @@ import type { LanguageModelChatRequestMessage } from "vscode";
 import type { WireBlock, WireMessage } from "../gateway/protocol.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
+import type { RequestLog } from "./requestLog.ts";
 import type { FinishedReply } from "./response.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { visibleBlock } from "./convert.ts";
@@ -55,6 +56,7 @@ export async function restoreStates(
   messages: readonly LanguageModelChatRequestMessage[],
   conversation: string,
   store: ReplyStore,
+  log: RequestLog,
 ): Promise<RestoredStates> {
   const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
   const visible = visibleReplies(replies.map(({ content }) => content.flatMap(visibleBlock)));
@@ -68,7 +70,15 @@ export async function restoreStates(
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
       const states = group.some(needsState) ? await store.find(conversation, key) : [];
-      return matchStates(group, states);
+      const matches = matchStates(group, states);
+
+      if (states.length > 0) {
+        const matched = new Set(matches.map(([message]) => message));
+        const unnamed = group.filter((message) => needsState(message) && replyIds(message).size === 0);
+        log.addUnmatched(unnamed.filter((message) => !matched.has(message)).length);
+      }
+
+      return matches;
     }),
   );
   return new Map(restored.flat());

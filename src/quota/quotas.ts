@@ -8,6 +8,7 @@ import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
 import { LatestRun } from "../latestRun.ts";
+import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 
@@ -35,6 +36,7 @@ export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
   private readonly latest = new LatestRun();
+  private readonly log: OutcomeLog;
   private known: readonly AccountQuota[] = [];
 
   /**
@@ -61,8 +63,9 @@ export class Quotas implements NoticeSource {
   constructor(
     @Inject(IGatewayEndpoint) private readonly endpoint: GatewayEndpoint,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
-    @Inject(ILog) private readonly log: LogOutputChannel,
+    @Inject(ILog) log: LogOutputChannel,
   ) {
+    this.log = new OutcomeLog(log, "quotas");
     this.subscriptions = [
       connection.onDidChangeState((state) => {
         switch (state) {
@@ -234,7 +237,9 @@ export class Quotas implements NoticeSource {
       this.lastError = undefined;
 
       if (malformed > 0) {
-        this.log.warn(`Skipped ${malformed} quotas because their format is unknown.`);
+        this.log.succeeded("warn", `Skipped ${malformed} quotas because their format is unknown.`);
+      } else {
+        this.log.succeeded("debug", `Updated: ${accounts.length} accounts.`);
       }
     } catch (error) {
       if (!signal.aborted) {
@@ -251,10 +256,10 @@ export class Quotas implements NoticeSource {
       this.dueAt = Date.now() + INTERVAL_MS;
 
       if (error instanceof QuotaAccessError) {
-        this.log.info(error.message);
+        this.log.succeeded("info", error.message);
       } else {
         this.schedule(INTERVAL_MS);
-        this.log.warn(`${NOT_UPDATED} ${errorMessage(error)}`);
+        this.log.failed("warn", `${NOT_UPDATED} ${describeError(error)}`, INTERVAL_MS);
       }
     }
 

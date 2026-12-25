@@ -37,6 +37,12 @@ const LanguageModelThinkingPart = (vscode as unknown as Record<string, unknown>)
   ThinkingPartConstructor | undefined;
 
 /**
+ * Whether this version of VS Code has thinking parts. Without them, thinking isn't shown, and
+ * the Copilot harness loses it.
+ */
+export const hasThinkingParts = LanguageModelThinkingPart !== undefined;
+
+/**
  * Creates a thinking part, or returns `undefined` if this version of VS Code doesn't have
  * them.
  */

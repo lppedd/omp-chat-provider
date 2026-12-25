@@ -26,7 +26,7 @@ const HOST_MIME_TYPES = new Set(["cache_control", STATEFUL_MARKER, "usage", "con
  * The origin given to a reply without a state. Another provider wrote it, so OMP must not
  * take it for a reply of the current model.
  */
-const FOREIGN_TURN: ReplayTurn = {
+export const FOREIGN_TURN: ReplayTurn = {
   api: "openai-completions",
   provider: "vscode",
   model: "unknown",

@@ -1,6 +1,7 @@
 import type { Disposable, LogOutputChannel } from "vscode";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, window } from "vscode";
+import { describeError } from "../log.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { ILog } from "../injectionTokens.ts";
 import { ManagementWizard } from "../wizard/managementWizard.ts";
@@ -21,16 +22,15 @@ export class Commands {
   ) {}
 
   register(): void {
-    this.registrations.push(
-      commands.registerCommand(CommandId.Manage, async () => this.run(this.wizard.manage())),
-      commands.registerCommand(CommandId.Configure, async () => this.run(this.wizard.configure())),
-      commands.registerCommand(CommandId.SetToken, async () => this.run(this.wizard.setToken())),
-      commands.registerCommand(CommandId.Refresh, async () => this.run(this.gatewaySetup.refresh())),
-      commands.registerCommand(CommandId.ShowQuotas, async () => this.run(this.wizard.showQuotas())),
-      commands.registerCommand(CommandId.SetUtilityModel, async () => this.run(this.wizard.setUtilityModel())),
-      commands.registerCommand(CommandId.ClearToken, async () => this.run(this.gatewaySetup.clearToken())),
-      commands.registerCommand(CommandId.ShowLogs, async () => this.log.show()),
-    );
+    const { wizard, gatewaySetup } = this;
+    this.add(CommandId.Manage, async () => wizard.manage());
+    this.add(CommandId.Configure, async () => wizard.configure());
+    this.add(CommandId.SetToken, async () => wizard.setToken());
+    this.add(CommandId.Refresh, async () => gatewaySetup.refresh());
+    this.add(CommandId.ShowQuotas, async () => wizard.showQuotas());
+    this.add(CommandId.SetUtilityModel, async () => wizard.setUtilityModel());
+    this.add(CommandId.ClearToken, async () => gatewaySetup.clearToken());
+    this.add(CommandId.ShowLogs, async () => this.log.show());
   }
 
   dispose(): void {
@@ -40,15 +40,19 @@ export class Commands {
   }
 
   /**
-   * Waits for a command and shows its error. VS Code does so only if the command was
-   * started from its own interface.
+   * Registers a command that shows its error. VS Code does so only if the command was started
+   * from its own interface.
    */
-  private async run(command: Promise<unknown>): Promise<void> {
-    try {
-      await command;
-    } catch (error) {
-      this.log.error(errorMessage(error));
-      void window.showErrorMessage(plainText(errorMessage(error)));
-    }
+  private add(id: CommandId, action: () => Promise<unknown>): void {
+    const run = async (): Promise<void> => {
+      try {
+        await action();
+      } catch (error) {
+        this.log.error(`[extension] ${id} failed: ${describeError(error)}`);
+        void window.showErrorMessage(plainText(errorMessage(error)));
+      }
+    };
+
+    this.registrations.push(commands.registerCommand(id, run));
   }
 }
