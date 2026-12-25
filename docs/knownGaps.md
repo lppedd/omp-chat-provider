@@ -177,7 +177,8 @@ out.
   `languageModelChatProviders` entry of `package.json`. It then asks for the values itself and passes them on as `options.configuration` when it wants
   the models (source). That field isn't in the published typings yet, and the quotas would need the address and the token too, so the extension keeps
   `managementCommand` for now.
-- **Token counts are estimates.** See `src/chat/tokens.ts`, and [updateImageTokens.md](updateImageTokens.md) for images.
+- **Token counts are estimates.** See `src/chat/tokens.ts`, [tokenCounts.md](tokenCounts.md) for thinking and
+  [updateImageTokens.md](updateImageTokens.md) for images.
 - **No web search by the provider itself.** OMP's `/v1/pi/stream` has no option for it (source). The tools of VS Code and MCP servers work
   as usual.
 - **No image generation, dictation or embeddings.** The gateway has routes for them, but the extension only covers chat.

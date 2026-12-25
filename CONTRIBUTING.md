@@ -9,6 +9,7 @@ that the approach can be discussed before you put work into it.
 - [docs/knownGaps.md](docs/knownGaps.md): what is missing, and what is known about each point. A good place to find something to
   work on.
 - [docs/summaryRequests.md](docs/summaryRequests.md): how Copilot's requests for a summary are treated.
+- [docs/tokenCounts.md](docs/tokenCounts.md): which thinking the token estimate counts, and why.
 - [docs/updateOmp.md](docs/updateOmp.md): how to test with a newer OMP, and move the project to it.
 - [docs/updateImageTokens.md](docs/updateImageTokens.md): how to bring the image token formulas up to date with a newer OMP.
 

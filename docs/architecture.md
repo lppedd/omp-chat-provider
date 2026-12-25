@@ -97,9 +97,10 @@ What the saved copy can't do:
 - Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.
-- **Token counts are estimates** (`src/chat/tokens.ts`). VS Code uses them to decide what fits into the context. Text is estimated with
-  `tokenx`, images with OMP's formula for the model. When in doubt, count too much: too little can make a request exceed the model's limit. Only
-  the thinking of earlier replies is left out on purpose. `estimateTokens` says why.
+- **Token counts are estimates** (`src/chat/tokens.ts`). VS Code uses those of plain text to decide what fits into the context, and those of
+  messages only for the breakdown in the context indicator. Text is estimated with `tokenx`, images with OMP's formula for the model. When in
+  doubt, count too much: too little can make a request exceed the model's limit. Only the thinking of finished turns is left out on purpose.
+  [tokenCounts.md](tokenCounts.md) says why.
 
 ## Connection
 

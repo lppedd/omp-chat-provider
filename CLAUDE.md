@@ -12,6 +12,7 @@ Read these when the task touches their subject:
 - `docs/testing.md`: the tests, what they cover, and what to try by hand.
 - `docs/knownGaps.md`: what is missing, and what is known about it. Read it before starting on one of the gaps.
 - `docs/summaryRequests.md`: read it before changing how requests for a summary are treated.
+- `docs/tokenCounts.md`: read it before changing which thinking the token estimate counts.
 - `docs/updateOmp.md`: follow it to test with a newer OMP and to move the project to it. Never just replace the version number.
 - `docs/updateImageTokens.md`: follow it to update the image token formulas from OMP.
 

@@ -2,10 +2,12 @@ import type { OmpModel } from "../src/chat/models.ts";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import { LanguageModelDataPart, LanguageModelToolResultPart } from "vscode";
+import { markerPart } from "../src/chat/replay.ts";
 import { estimateTokens } from "../src/chat/tokens.ts";
 import { imageTokens } from "../src/imageTokens/formulas.ts";
 import { imageRule } from "../src/imageTokens/rules.ts";
 import { imageSize } from "../src/imageTokens/size.ts";
+import { LanguageModelThinkingPart } from "./support/vscode.ts";
 
 /**
  * The images to compare, as width and height.
@@ -102,6 +104,26 @@ describe("token estimate", () => {
 
   it("counts an image of unknown size as a large one", () => {
     expect(estimate(new LanguageModelDataPart(Buffer.from("?"), "image/avif")) - estimate()).toBe(3 + 4761);
+  });
+
+  it("counts thinking parts, but not the thinking in our marker", () => {
+    const thinking = "Let me think about it. ".repeat(100);
+    const marker = markerPart({
+      reply: "reply",
+      turn: {
+        api: "anthropic-messages",
+        provider: "anthropic",
+        model: "claude-opus-5-6",
+      },
+      entries: [
+        {
+          index: 0,
+          block: { type: "thinking", thinking: thinking },
+        },
+      ],
+    });
+    expect(estimate(new LanguageModelThinkingPart(thinking)) - estimate()).toBeGreaterThan(300);
+    expect(estimate(marker) - estimate()).toBe(3);
   });
 });
 
