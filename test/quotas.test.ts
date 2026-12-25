@@ -275,6 +275,15 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).not.toContain("codicon");
     });
 
+    it("and new quotas update the item only once", async () => {
+      await connect();
+      const render = vi.spyOn(client.statusBar as never, "render");
+      gateway.reports = [];
+      await client.quotas.refresh();
+      expect(render).toHaveBeenCalledOnce();
+      expect(tooltip()).not.toContain("62%");
+    });
+
     it("are only warnings if the quotas can't be read, and the last ones stay", async () => {
       await connect();
       gateway.reports = undefined as never;

@@ -40,7 +40,7 @@ export class StatusBar {
     this.item.command = CommandId.Manage;
     this.subscriptions = [
       this.item,
-      quotas.onDidChange(() => this.render()),
+      // The quotas are one of the sources, and their event also stands for new numbers.
       ...sources.map((source) => source.onDidChangeNotices(() => this.render())),
     ];
     this.render();

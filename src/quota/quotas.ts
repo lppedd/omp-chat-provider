@@ -54,10 +54,9 @@ export class Quotas implements NoticeSource {
   private timer: NodeJS.Timeout | undefined;
 
   /**
-   * Fires when the quotas, or the reason why they are missing, may have changed.
+   * Fires when the quotas, or the reason why they are missing, may have changed. This is more
+   * than `NoticeSource` asks for, but the status bar item shows both.
    */
-  readonly onDidChange = this.changed.event;
-
   readonly onDidChangeNotices = this.changed.event;
 
   constructor(
