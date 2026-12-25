@@ -289,6 +289,33 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("</table>\n<hr>\n<table>");
     });
 
+    it.each(["a chat", "reading the quotas"])("report a lost connection after %s, until it is back", async (cause) => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      await gateway.stop();
+      await (cause === "a chat"
+        ? expect(client.chat(model!, [user("Hi")])).rejects.toThrow("Cannot reach")
+        : client.quotas.refresh());
+      await vi.waitFor(() => expect(item().text).toBe("$(error) OMP Chat Provider"));
+      expect(client.quotas.notices).toEqual([]);
+      expect(tooltip()).toContain("62%&nbsp;used");
+
+      gateway = await startGateway();
+      client.connection.url = gateway.url;
+      await client.registry.refresh(true);
+      expect(client.registry.notices).toEqual([]);
+      expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
+    });
+
+    it("don't check the connection after an error of a provider", async () => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      const before = gateway.requests.length;
+      gateway.replies = [{ status: 429, body: '{"error":{"message":"Slow down"}}' }];
+      await expect(client.chat(model!, [user("Hi")])).rejects.toThrow("Slow down");
+      expect(gateway.requests).toHaveLength(before + 1);
+    });
+
     it("mention skipped models and a newer gateway, but not without a connection", async () => {
       gateway.version = "99.1.0";
       gateway.models = [...gateway.models, { id: "odd" }];

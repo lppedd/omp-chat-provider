@@ -5,7 +5,7 @@ import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayClient } from "../gateway/client.ts";
-import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
+import { GatewayError, GatewayTokenError, isConnectionError } from "../gateway/errors.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
@@ -133,6 +133,17 @@ export class ModelRegistry implements NoticeSource {
     }
 
     return this.models;
+  }
+
+  /**
+   * Checks the connection again if a request to the gateway failed in a way that points to
+   * it. Everyone who sends requests should report errors here, or they would only be noticed
+   * the next time the models are read.
+   */
+  async checkAfter(error: unknown): Promise<void> {
+    if (isConnectionError(error)) {
+      await this.refresh(true);
+    }
   }
 
   /**

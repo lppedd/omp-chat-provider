@@ -220,7 +220,13 @@ export class Quotas implements NoticeSource {
         this.log.warn(`Skipped ${malformed} quotas because their format is unknown.`);
       }
     } catch (error) {
-      if (signal.aborted) {
+      if (!signal.aborted) {
+        await this.registry.checkAfter(error);
+      }
+
+      // Without a connection, `ModelRegistry` reports the problem. The quotas are then read
+      // as soon as it is back.
+      if (signal.aborted || this.registry.error !== undefined) {
         return;
       }
 

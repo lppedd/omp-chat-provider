@@ -138,6 +138,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
 
+      void this.registry.checkAfter(error);
+
       if (error instanceof GatewayTokenError) {
         void this.gatewaySetup.offerFix(error);
       }

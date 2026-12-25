@@ -90,6 +90,18 @@ export class GatewayProtocolError extends GatewayError {
 }
 
 /**
+ * Whether a failed request means that the connection to the gateway may be broken, and not
+ * only this request.
+ */
+export function isConnectionError(error: unknown): boolean {
+  return (
+    error instanceof GatewayTokenError ||
+    error instanceof GatewayUnreachableError ||
+    error instanceof GatewayConnectionLostError
+  );
+}
+
+/**
  * Says why a request failed.
  *
  * The error of an abort only says that there was one, and its cause tells the reason, such
