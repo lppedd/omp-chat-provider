@@ -40,13 +40,14 @@ project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 
 ## Checks on GitHub
 
-- `.github/workflows/ci.yml` runs for every pull request and every push to `main`: formatting and lint, and at the same time types,
-  `npm test` and the package. If the latter pass, the gateway tests follow. All of it runs on Linux.
-- `.github/workflows/gateway.yml` runs `npm run test:gateway` with the OMP version named there. The other two workflows call it.
+- `.github/workflows/ci.yml` runs for every pull request, every push to `main` and every version tag: formatting and lint, and at the
+  same time types, `npm test` and the package. If the latter pass, the gateway tests follow. All of it runs on Linux.
+- The gateway tests are `npm run test:gateway`, with the OMP version named in `ci.yml`.
 - `npm run test:vscode` and `npm run compare:omp` don't run there. Run them by hand, as [CONTRIBUTING.md](../CONTRIBUTING.md) and
   [updateOmp.md](updateOmp.md) say.
-- `.github/workflows/release.yml` makes the `.vsix` when a GitHub release is published, or when it is started by hand for a tag. The gateway
-  tests must pass first, and the tag must match the version in `package.json`.
+- For a version tag, such as `v0.7.0`, the build also keeps the `.vsix` as an artifact of the run for 90 days. The tag must match the
+  version in `package.json`. To make the `.vsix` again, start the workflow by hand for the tag. The `.vsix` is there before the gateway
+  tests end, so wait until the whole run has passed, and then attach it to the GitHub release by hand.
 
 ## What the tests cover
 
