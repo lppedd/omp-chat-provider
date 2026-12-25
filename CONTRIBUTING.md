@@ -40,7 +40,7 @@ running OMP gateway, as described in the [README](README.md).
 | `npm run format:fix`   | Formats everything with Prettier                                                 |
 | `npm run lint:fix`     | Corrects blank lines and long objects                                            |
 | `npm run check`        | Formatting, lint, types, tests against a mock gateway, and the build             |
-| `npm run package`      | Writes the `.vsix`                                                               |
+| `npm run package`      | Writes the `.vsix`, with minified code                                           |
 | `npm run test:gateway` | Tests against a real OMP gateway, see [docs/testing.md](docs/testing.md)         |
 | `npm run test:vscode`  | Tests in a real VS Code, see [docs/testing.md](docs/testing.md)                  |
 | `npm run icons`        | Makes `icon.png` and `icons.woff` again, after a change of a drawing in `media/` |
