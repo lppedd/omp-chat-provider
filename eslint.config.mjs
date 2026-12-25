@@ -58,7 +58,7 @@ const multilineObjects = {
 };
 
 export default defineConfig(
-  { ignores: ["dist/"] },
+  { ignores: ["dist/", "scripts/local/"] },
   eslint.configs.recommended,
   {
     files: ["src/**/*.ts"],
