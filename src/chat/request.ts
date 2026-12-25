@@ -1,75 +1,84 @@
 import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { StreamRequest } from "../gateway/protocol.ts";
+import type { RestoredStates } from "./convert.ts";
 import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
-import type { ReplyStore } from "./replyStore.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { LanguageModelChatMessageRole, LanguageModelChatToolMode } from "vscode";
-import { nonEmptyString, positiveInteger } from "../shared.ts";
+import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
 import { isSeparateSummary } from "./compaction.ts";
-import { convertMessages, restoreStates } from "./convert.ts";
+import { convertMessages } from "./convert.ts";
 import { NO_THINKING } from "./models.ts";
 import { markerState } from "./replay.ts";
 
 /**
  * Builds the request for `POST /v1/pi/stream` from what VS Code passes to the provider.
  *
- * The thinking effort is the one chosen in the model picker, or the model's default. An
- * output limit is only passed on if the caller asks for less than the model allows.
- * Otherwise OMP chooses one that fits.
- *
  * Copilot's requests for a summary keep their model, tools and effort, because a change
  * would make the prompt cache useless. Only those that cannot use the cache anyway are
  * kept out of it.
  *
- * `chat` comes from `localChatName`.
+ * `name` is what tells this chat from others, `conversationId` or `localChatName`.
+ * `restored` comes from `restoreStates`.
  */
-export async function buildRequest(
+export function buildRequest(
   model: OmpModel,
   messages: readonly LanguageModelChatRequestMessage[],
   options: ProvideLanguageModelChatResponseOptions,
-  store: ReplyStore,
-  chat: string | undefined,
-): Promise<StreamRequest> {
-  const conversation = conversationId(options);
-  const context = convertMessages(
-    messages,
-    conversation === undefined ? undefined : await restoreStates(messages, conversation, store),
-  );
-  const requestedEffort = (options as HostRequestOptions).modelConfiguration?.reasoningEffort;
-  const effort = model.efforts.find((candidate) => candidate === requestedEffort) ?? model.defaultEffort;
+  name: string | undefined,
+  restored: RestoredStates | undefined,
+): StreamRequest {
+  const context = convertMessages(messages, restored);
   const tools = (options.tools ?? []).map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: tool.inputSchema ?? { type: "object", properties: {} },
   }));
-  const maxTokens = positiveInteger(options.modelOptions?.["max_tokens"]);
+  const toolChoice = options.toolMode === LanguageModelChatToolMode.Required ? "required" : "auto";
   return {
     modelId: model.gatewayId,
-    context: {
-      ...(context.systemPrompt.length > 0 ? { systemPrompt: context.systemPrompt } : {}),
+    context: withoutUndefined({
+      systemPrompt: context.systemPrompt.length > 0 ? context.systemPrompt : undefined,
       messages: context.messages,
-      ...(tools.length > 0 ? { tools: tools } : {}),
-    },
-    options: {
-      sessionId: sessionId(model, context, conversation ?? chat),
-      ...(effort === undefined ? {} : effort === NO_THINKING ? { disableReasoning: true } : { reasoning: effort }),
-      // OMP picks a sensible cap itself, so only a caller's deliberately smaller one is
-      // passed on.
-      ...(maxTokens !== undefined && maxTokens < model.maxOutputTokens && !model.omitMaxOutputTokens
-        ? { maxTokens: maxTokens }
-        : {}),
+      tools: tools.length > 0 ? tools : undefined,
+    }),
+    options: withoutUndefined({
+      sessionId: sessionId(model, context, name),
+      ...thinkingOptions(model, options),
+      maxTokens: outputLimit(model, options),
       // Anthropic charges extra for storing a prompt, and nothing would read this one again.
-      ...(isSeparateSummary(context) ? { cacheRetention: "none" as const } : {}),
-      ...(tools.length > 0
-        ? {
-            toolChoice:
-              options.toolMode === LanguageModelChatToolMode.Required ? ("required" as const) : ("auto" as const),
-          }
-        : {}),
-    },
+      cacheRetention: isSeparateSummary(context) ? "none" : undefined,
+      toolChoice: tools.length > 0 ? toolChoice : undefined,
+    }),
     stream: true,
   };
+}
+
+/**
+ * The thinking effort chosen in the model picker, or the model's default. OMP has a
+ * separate option for no thinking. Empty if the model has no effort to choose.
+ */
+function thinkingOptions(
+  model: OmpModel,
+  options: ProvideLanguageModelChatResponseOptions,
+): Pick<StreamRequest["options"], "reasoning" | "disableReasoning"> {
+  const requested = (options as HostRequestOptions).modelConfiguration?.reasoningEffort;
+  const effort = model.efforts.find((candidate) => candidate === requested) ?? model.defaultEffort;
+
+  if (effort === undefined) {
+    return {};
+  }
+
+  return effort === NO_THINKING ? { disableReasoning: true } : { reasoning: effort };
+}
+
+/**
+ * The output limit that the caller asks for, if it is lower than what the model allows.
+ * Otherwise `undefined`, and OMP chooses one that fits.
+ */
+function outputLimit(model: OmpModel, options: ProvideLanguageModelChatResponseOptions): number | undefined {
+  const limit = positiveInteger(options.modelOptions?.["max_tokens"]);
+  return limit !== undefined && limit < model.maxOutputTokens && !model.omitMaxOutputTokens ? limit : undefined;
 }
 
 /**

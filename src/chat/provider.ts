@@ -20,7 +20,7 @@ import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
 import { IConnection, ILog } from "../tokens.ts";
-import { lacksEarlierMessages } from "./convert.ts";
+import { lacksEarlierMessages, restoreStates } from "./convert.ts";
 import { rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
@@ -112,7 +112,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
-      const request = await buildRequest(model, messages, options, this.store, chat);
+      const restored = conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store);
+      const request = buildRequest(model, messages, options, conversation ?? chat, restored);
       const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
       const url = this.connection.url;
       const client = new GatewayClient(url, await this.connection.token(url));
