@@ -93,6 +93,14 @@ export class ModelRegistry {
   }
 
   /**
+   * Whether the first attempt to reach the current gateway has not ended yet. Until then,
+   * having no models says nothing.
+   */
+  get isConnecting(): boolean {
+    return this.refreshedAt === 0;
+  }
+
+  /**
    * Returns the models, and reads them from the gateway first if they are older than 15
    * seconds.
    *

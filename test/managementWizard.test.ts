@@ -229,6 +229,20 @@ describe("the commands", () => {
     expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Model");
   });
 
+  it("tell in the menu whether the gateway is connected", async () => {
+    const status = async () => {
+      const { shown } = await run(CommandId.Manage);
+      return shown[0]!.placeholder;
+    };
+
+    expect(await status()).toMatch(/^1 chat models from http/);
+    client.registry.reset();
+    expect(await status()).toMatch(/^Connecting to http/);
+    await gateway.stop();
+    await client.registry.refresh(true);
+    expect(await status()).toMatch(/^Error: Cannot reach/);
+  });
+
   it("end when an entry is cancelled", async () => {
     const { steps } = await run(CommandId.Manage, "Set Gateway Token", undefined);
     expect(steps).toHaveLength(2);

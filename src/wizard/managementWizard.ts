@@ -341,9 +341,14 @@ export class ManagementWizard {
   }
 
   private connectionStatus(): string {
-    const { error, models } = this.registry;
-    return error === undefined
-      ? `${models.length} chat models from ${this.settings.url}`
-      : plainText(`Error: ${errorMessage(error)}`);
+    const { error, isConnecting, models } = this.registry;
+
+    if (error !== undefined) {
+      return plainText(`Error: ${errorMessage(error)}`);
+    }
+
+    return isConnecting
+      ? `Connecting to ${this.settings.url}…`
+      : `${models.length} chat models from ${this.settings.url}`;
   }
 }
