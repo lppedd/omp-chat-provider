@@ -565,6 +565,43 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(3);
     });
 
+    it("are only asked for with a reason if the token can't read them", async () => {
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "Date"],
+        now: Date.now(),
+      });
+      gateway.limited = true;
+      const [model] = await client.models();
+      await client.quotas["latest"]["running"];
+      expect(client.statusBar["item"].text).toBe("$(omp-chat-provider) OMP Chat Provider");
+      expect(rows()).toEqual([
+        [expect.stringMatching(/codicon-info.*This gateway token can't read quotas\.$/)],
+        ["Chats work as usual. To see quotas, use the gateway's main token."],
+      ]);
+      vi.advanceTimersByTime(8 * HOUR);
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(1);
+
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      await client.chat(model!, [user("Hi")]);
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(2);
+
+      expect(await list()).toEqual([
+        {
+          label: "$(info) This gateway token can't read quotas.",
+          detail: "Chats work as usual. To see quotas, use the gateway's main token.",
+          alwaysShow: true,
+        },
+      ]);
+      gateway.limited = false;
+      client.reconnect();
+      await client.connection.refresh();
+      await client.quotas["latest"]["running"];
+      expect(client.quotas.notices).toEqual([]);
+      expect(client.quotas.accounts).toHaveLength(1);
+    });
+
     it("are forgotten together with the gateway they came from", async () => {
       await connect();
       const other = await startGateway();

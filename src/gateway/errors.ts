@@ -70,6 +70,22 @@ export class GatewayTokenError extends GatewayError {
 }
 
 /**
+ * The gateway lets our token chat, but not read the quotas. Such tokens come from
+ * `omp auth-gateway serve --clients`.
+ */
+export class QuotaAccessError extends GatewayError {
+  declare readonly detail: string;
+
+  constructor() {
+    super("This gateway token can't read quotas.", {
+      detail: "Chats work as usual. To see quotas, use the gateway's main token.",
+      status: 403,
+    });
+    this.name = "QuotaAccessError";
+  }
+}
+
+/**
  * There was no answer. `cause` is the error of the request.
  */
 export class GatewayUnreachableError extends GatewayError {

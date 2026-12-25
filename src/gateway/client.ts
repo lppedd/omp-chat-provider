@@ -16,6 +16,7 @@ import {
   GatewayProtocolError,
   GatewayTokenError,
   GatewayUnreachableError,
+  QuotaAccessError,
 } from "./errors.ts";
 import { parseStreamEvent, readSse } from "./events.ts";
 import { sendRequest } from "./http.ts";
@@ -33,6 +34,12 @@ const DISCOVERY_TIMEOUT_MS = 15_000;
  * ask every provider first.
  */
 const USAGE_TIMEOUT_MS = 60_000;
+
+/**
+ * The gateway's route for the quotas. It is the only one here that refuses the tokens of
+ * `--clients`, so its 403 needs a message of its own.
+ */
+const USAGE_PATH = "/v1/usage";
 
 /**
  * What the gateway offers: its version and its chat models.
@@ -102,7 +109,7 @@ export class GatewayClient {
    * remembers the answers for about 5 minutes, so calling it more often brings nothing new.
    */
   async usage(signal?: AbortSignal): Promise<QuotaReport> {
-    const response = await this.request("/v1/usage", { signal: withTimeout(signal, USAGE_TIMEOUT_MS) });
+    const response = await this.request(USAGE_PATH, { signal: withTimeout(signal, USAGE_TIMEOUT_MS) });
     return parseUsage(await readJson(response));
   }
 
@@ -222,6 +229,11 @@ export class GatewayClient {
 
     if (status === 401 && error === "unauthorized") {
       return new GatewayTokenError(this.baseUrl, this.token !== undefined);
+    }
+
+    // Something in front of the gateway may also answer 403, but not in this form.
+    if (status === 403 && path === USAGE_PATH && typeof error === "string") {
+      return new QuotaAccessError();
     }
 
     if (status === 404 && !isRecord(error)) {

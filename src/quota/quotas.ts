@@ -6,6 +6,7 @@ import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewayClient } from "../gateway/client.ts";
+import { QuotaAccessError } from "../gateway/errors.ts";
 import { LatestRun } from "../latestRun.ts";
 import { errorMessage } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
@@ -27,7 +28,8 @@ const NOT_UPDATED = "The quotas could not be updated.";
  * They are read when the gateway connects, after a chat reply and when the user opens the
  * list. The first two wait until the last attempt is 5 minutes old. After a failure, they are
  * also read again by themselves, so that the notice about it goes away once it's no longer
- * true.
+ * true. This doesn't apply if the gateway doesn't let our token read them, because that rarely
+ * changes, and nothing is broken.
  */
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
@@ -107,15 +109,22 @@ export class Quotas implements NoticeSource {
    * `GatewayConnection`.
    */
   get notices(): readonly Notice[] {
-    return this.lastError === undefined || this.connection.error !== undefined
-      ? []
-      : [
-          {
-            severity: "warning",
-            title: NOT_UPDATED,
-            detail: errorMessage(this.lastError),
-          },
-        ];
+    if (this.lastError === undefined || this.connection.error !== undefined) {
+      return [];
+    }
+
+    if (this.lastError instanceof QuotaAccessError) {
+      const { title, detail } = this.lastError;
+      return [{ severity: "information", title: title, detail: detail }];
+    }
+
+    return [
+      {
+        severity: "warning",
+        title: NOT_UPDATED,
+        detail: errorMessage(this.lastError),
+      },
+    ];
   }
 
   /**
@@ -240,8 +249,13 @@ export class Quotas implements NoticeSource {
 
       this.lastError = error;
       this.dueAt = Date.now() + INTERVAL_MS;
-      this.schedule(INTERVAL_MS);
-      this.log.warn(`${NOT_UPDATED} ${errorMessage(error)}`);
+
+      if (error instanceof QuotaAccessError) {
+        this.log.info(error.message);
+      } else {
+        this.schedule(INTERVAL_MS);
+        this.log.warn(`${NOT_UPDATED} ${errorMessage(error)}`);
+      }
     }
 
     this.changed.fire();

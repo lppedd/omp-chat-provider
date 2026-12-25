@@ -2,6 +2,7 @@ import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import { QuickPickItemKind } from "vscode";
+import { QuotaAccessError } from "../gateway/errors.ts";
 import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
 import { errorMessage, plainText, withoutUndefined } from "../shared.ts";
 
@@ -43,14 +44,7 @@ export function modelRows(models: readonly OmpModel[], error: unknown): ModelRow
  */
 export function quotaRows(accounts: readonly AccountQuota[], error: unknown): QuickPickItem[] {
   return [
-    ...(error === undefined
-      ? []
-      : [
-          {
-            label: "$(warning) Quotas are not up to date",
-            detail: plainText(errorMessage(error)),
-          },
-        ]),
+    ...(error === undefined ? [] : [quotaErrorRow(error)]),
     ...(accounts.length === 0 && error === undefined
       ? [
           {
@@ -67,6 +61,20 @@ export function quotaRows(accounts: readonly AccountQuota[], error: unknown): Qu
       ...accountRows(account),
     ]),
   ];
+}
+
+/**
+ * The row that says why the quotas are not up to date.
+ */
+function quotaErrorRow(error: unknown): QuickPickItem {
+  if (error instanceof QuotaAccessError) {
+    return { label: `$(info) ${error.title}`, detail: error.detail };
+  }
+
+  return {
+    label: "$(warning) Quotas are not up to date",
+    detail: plainText(errorMessage(error)),
+  };
 }
 
 /**

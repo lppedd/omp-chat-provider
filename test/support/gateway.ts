@@ -37,6 +37,11 @@ export interface MockGateway {
   models: unknown[];
 
   /**
+   * Whether the token is one of `--clients`, which may not read the quotas.
+   */
+  limited: boolean;
+
+  /**
    * The accounts in `/v1/usage`.
    */
   reports: unknown[];
@@ -86,6 +91,7 @@ export async function startGateway(): Promise<MockGateway> {
     models: [MODEL],
     reports: [],
     hold: undefined,
+    limited: false,
     replies: [],
     requests: [],
     closed: 0,
@@ -123,6 +129,10 @@ export async function startGateway(): Promise<MockGateway> {
 
     if (path === "/v1/pi/models") {
       return json(200, { models: gateway.models });
+    }
+
+    if (path === "/v1/usage" && gateway.limited) {
+      return json(403, { error: "client tokens cannot read gateway-wide usage or credential health" });
     }
 
     if (path === "/v1/usage") {
