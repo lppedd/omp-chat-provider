@@ -102,7 +102,7 @@ try {
 
   const shows = (selector: string, ...texts: string[]) =>
     window.page.evaluate(
-      `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].map(node => node.innerText).join(' '); return ${JSON.stringify(texts)}.every(text => all.includes(text)) })()`,
+      `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].map(node => node.innerText).join(' ').replaceAll('\\u00A0', ' '); return ${JSON.stringify(texts)}.every(text => all.includes(text)) })()`,
     );
 
   await until("the quotas in the tooltip", async () => {

@@ -50,6 +50,16 @@ describe("quotas and the status bar", () => {
   const tooltip = () => (client.statusBar["item"].tooltip as { value: string }).value;
 
   /**
+   * The texts in the cells of the tooltip's table, row by row.
+   */
+  const rows = () =>
+    [...tooltip().matchAll(/<tr>(.*)<\/tr>/g)].map(([, cells]) =>
+      [...cells!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) =>
+        cell!.replace(/<\/?strong>/g, "").replaceAll("&nbsp;", "\u00A0"),
+      ),
+    );
+
+  /**
    * Connects and waits for the quotas, which are read in the background.
    */
   const connect = async () => {
@@ -85,15 +95,40 @@ describe("quotas and the status bar", () => {
         text: "OMP Chat Provider",
         command: "ompChatProvider.showQuotas",
       });
-      const rows = tooltip()
-        .split("\n")
-        .filter((line) => line.startsWith("| ") && !line.startsWith("| | ") && !line.startsWith("| :"));
-      expect(rows[0]).toBe("| **anthropic · me\\_too@example\\.com · Max 20x** | | | |");
-      expect(rows[1]).toMatch(
-        /^\| Claude 5 Hour&nbsp;&nbsp; \| ██████░░░░&nbsp;&nbsp; \| 62% used&nbsp;&nbsp; \| resets .+ \|$/,
-      );
-      expect(rows[2]).toBe("| Claude \\(7 Day\\)&nbsp;&nbsp; | █████████░&nbsp;&nbsp; | 99% used&nbsp;&nbsp; |  |");
-      expect(rows[3]).toBe("| **openai\\-codex · plus** | | | |");
+      expect(rows()).toEqual([
+        ["anthropic · me_too@example.com · Max 20x"],
+        [
+          "Claude 5 Hour\u00A0\u00A0",
+          "██████░░░░\u00A0\u00A0",
+          "62%\u00A0used\u00A0\u00A0",
+          expect.stringMatching(/^resets\u00A0[^ ]+$/),
+        ],
+        ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
+        ["openai-codex · plus"],
+        [
+          "Claude 5 Hour\u00A0\u00A0",
+          "██████░░░░\u00A0\u00A0",
+          "62%\u00A0used\u00A0\u00A0",
+          expect.stringMatching(/^resets\u00A0[^ ]+$/),
+        ],
+        ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
+      ]);
+    });
+
+    it("wraps only names, and takes nothing in them for HTML", async () => {
+      gateway.reports = [
+        {
+          ...REPORT,
+          metadata: { orgName: "A & B\n\n<img src=x>" },
+          limits: [limit("<b>Extra</b> usage", { unit: "usd", remaining: 1234.5 })],
+        },
+        { ...REPORT, limits: [] },
+      ];
+      await connect();
+      expect(tooltip()).toContain('<td colspan="4"><strong>anthropic · A &amp; B &lt;img src=x></strong></td>');
+      expect(tooltip()).toContain("<td>&lt;b>Extra&lt;/b> usage&nbsp;&nbsp;</td>");
+      expect(tooltip()).toContain('<td align="right">$1,234.50&nbsp;left&nbsp;&nbsp;</td>');
+      expect(rows().at(-1)).toEqual(["No limits reported"]);
     });
 
     it("lists the same on a click, with fresh numbers and a way to the other commands", async () => {
@@ -122,7 +157,7 @@ describe("quotas and the status bar", () => {
         { command: "ompChatProvider.manage" },
       ]);
       expect(execute).toHaveBeenCalledWith("ompChatProvider.manage");
-      expect(tooltip()).toContain("70% used");
+      expect(tooltip()).toContain("70%&nbsp;used");
     });
 
     it("shows saved resets below the limits of their account", async () => {
@@ -147,13 +182,14 @@ describe("quotas and the status bar", () => {
       ];
       await connect();
       const next = moment(Date.now() + 2 * HOUR);
-      const row = tooltip()
-        .split("\n")
-        .findIndex((line) =>
-          line.startsWith("| 2 saved resets&nbsp;&nbsp; | &nbsp;&nbsp; | 1 usable now&nbsp;&nbsp; |"),
-        );
-      expect(tooltip().split("\n")[row]).toContain("next expires");
-      expect(tooltip().split("\n")[row - 1]).toContain("Claude \\(7 Day\\)");
+      expect(rows().map(([first]) => first?.trim())).toEqual([
+        "anthropic · me_too@example.com · Max 20x",
+        "Claude 5 Hour",
+        "Claude (7 Day)",
+        "2 saved resets",
+      ]);
+      expect(rows()[3]?.[2]?.trim()).toBe("1\u00A0usable\u00A0now");
+      expect(rows()[3]?.[3]).toContain("next\u00A0expires");
       expect((await list())[3]).toMatchObject({
         label: "2 saved resets",
         description: `1 usable now · next expires ${next}`,
@@ -189,7 +225,7 @@ describe("quotas and the status bar", () => {
       const items = await list();
       expect(items[0]).toMatchObject({ label: "$(warning) Quotas are not up to date" });
       expect(items[0].detail).toContain("omp auth-gateway serve");
-      expect(tooltip()).toContain("62% used");
+      expect(tooltip()).toContain("62%&nbsp;used");
     });
   });
 
@@ -226,7 +262,7 @@ describe("quotas and the status bar", () => {
       ];
       await connect();
       expect(client.quotas.accounts.map(({ limits }) => limits.map(({ label }) => label))).toEqual([["A"]]);
-      expect(tooltip()).toContain("A \\(Pro\\)");
+      expect(tooltip()).toContain("A (Pro)");
       expect(client.logs.at(-1)).toContain("Skipped 4 quotas");
     });
 
