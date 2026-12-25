@@ -44,8 +44,8 @@ export class GatewayError extends Error {
  * login: only this error can be fixed by entering another gateway token.
  */
 export class GatewayTokenError extends GatewayError {
-  constructor(hasToken: boolean) {
-    super(`The OMP gateway ${hasToken ? "rejected the token" : "needs a token"}.`, {
+  constructor(url: string, hasToken: boolean) {
+    super(`The OMP gateway at ${url} ${hasToken ? "rejected the token" : "needs a token"}.`, {
       detail: 'Run "OMP Chat Provider: Set Gateway Token" and paste the output of `omp auth-gateway token`.',
       status: 401,
     });

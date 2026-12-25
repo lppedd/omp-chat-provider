@@ -105,10 +105,11 @@ describe("the connection to the gateway", () => {
     it("runs a command from the button of an error message", async () => {
       const setup = createSetup();
       const run = vi.spyOn(commands, "executeCommand");
-      vi.spyOn(window, "showWarningMessage").mockImplementation(async (_message, button) => button);
+      const show = vi.spyOn(window, "showWarningMessage").mockImplementation(async (_message, button) => button);
       await setup.offerFix(new Error("away"));
-      await setup.offerFix(new GatewayTokenError(true));
+      await setup.offerFix(new GatewayTokenError(NEW, true));
       expect(run.mock.calls).toEqual([[CommandId.Configure], [CommandId.SetToken]]);
+      expect(show).toHaveBeenLastCalledWith(`The OMP gateway at ${NEW} rejected the token.`, "Set Token");
     });
 
     it("goes back from the token to the entered address, but not further", async () => {

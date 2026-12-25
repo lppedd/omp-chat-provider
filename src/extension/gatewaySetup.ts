@@ -93,7 +93,8 @@ export class GatewaySetup {
   async offerFix(error: unknown): Promise<void> {
     const rejected = error instanceof GatewayTokenError;
     const label = rejected ? "Set Token" : "Configure";
-    const picked = await window.showWarningMessage(plainText(errorMessage(error)), label);
+    const message = rejected ? error.title : plainText(errorMessage(error));
+    const picked = await window.showWarningMessage(message, label);
 
     if (picked === label) {
       // The command also shows an error if saving fails.

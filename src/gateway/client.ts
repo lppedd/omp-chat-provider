@@ -197,10 +197,43 @@ export class GatewayClient {
     const status = response.statusCode ?? 0;
 
     if (status < 200 || status > 299) {
-      throw await responseError(response, status, path, this.token !== undefined);
+      throw await this.responseError(response, status, path);
     }
 
     return response;
+  }
+
+  /**
+   * Turns a failed HTTP answer into the matching error.
+   *
+   * A 401 can mean two things. The gateway's own check answers
+   * `{ "error": "unauthorized" }`, so our token is wrong or missing. A provider's failure
+   * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is the
+   * problem and a new gateway token wouldn't help.
+   */
+  private async responseError(response: IncomingMessage, status: number, path: string): Promise<GatewayError> {
+    const answer = await text(response).catch(() => "");
+    let error: unknown;
+
+    try {
+      const body: unknown = JSON.parse(answer);
+      error = isRecord(body) ? body["error"] : undefined;
+    } catch {}
+
+    if (status === 401 && error === "unauthorized") {
+      return new GatewayTokenError(this.baseUrl, this.token !== undefined);
+    }
+
+    if (status === 404 && !isRecord(error)) {
+      return new GatewayProtocolError(`The OMP gateway does not support ${path}.`);
+    }
+
+    const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
+    const retryAfter = finiteNumber(Number(response.headers["retry-after"]));
+    return new GatewayError(message ?? `The OMP gateway answered with HTTP ${status}.`, {
+      status: status,
+      retryAfterMs: retryAfter === undefined ? undefined : retryAfter * 1000,
+    });
   }
 }
 
@@ -222,44 +255,6 @@ async function readJson(response: IncomingMessage): Promise<unknown> {
   } catch {
     throw new GatewayProtocolError("The OMP gateway sent a reply that is not valid JSON.");
   }
-}
-
-/**
- * Turns a failed HTTP answer into the matching error.
- *
- * A 401 can mean two things. The gateway's own check answers
- * `{ "error": "unauthorized" }`, so our token is wrong or missing. A provider's failure
- * arrives as `{ "error": { "type", "message" } }`, so OMP's login at the provider is the
- * problem and a new gateway token wouldn't help.
- */
-async function responseError(
-  response: IncomingMessage,
-  status: number,
-  path: string,
-  hasToken: boolean,
-): Promise<GatewayError> {
-  const answer = await text(response).catch(() => "");
-  let error: unknown;
-
-  try {
-    const body: unknown = JSON.parse(answer);
-    error = isRecord(body) ? body["error"] : undefined;
-  } catch {}
-
-  if (status === 401 && error === "unauthorized") {
-    return new GatewayTokenError(hasToken);
-  }
-
-  if (status === 404 && !isRecord(error)) {
-    return new GatewayProtocolError(`The OMP gateway does not support ${path}.`);
-  }
-
-  const message = isRecord(error) ? nonEmptyString(error["message"]) : nonEmptyString(error);
-  const retryAfter = finiteNumber(Number(response.headers["retry-after"]));
-  return new GatewayError(message ?? `The OMP gateway answered with HTTP ${status}.`, {
-    status: status,
-    retryAfterMs: retryAfter === undefined ? undefined : retryAfter * 1000,
-  });
 }
 
 /**
