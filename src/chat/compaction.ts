@@ -1,8 +1,10 @@
 import type { convertMessages } from "./convert.ts";
 
 /**
- * How the system prompt starts with which Copilot Chat asks for a summary in a request of
- * its own.
+ * A sentence in the system prompt with which Copilot Chat asks for a summary in a request of
+ * its own. In VS Code 1.151.1 the prompt starts with it, but it may be anywhere, so that a
+ * new sentence before it doesn't matter. `SUMMARY_INSTRUCTION` must match too, which keeps
+ * ordinary chats apart.
  */
 const SUMMARY_SYSTEM_PROMPT = "Your task is to create a comprehensive, detailed summary of the entire conversation";
 
