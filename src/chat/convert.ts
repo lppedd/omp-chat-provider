@@ -10,6 +10,7 @@ import {
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
 } from "vscode";
+import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { isMarker, markerState, thinkingState } from "./replay.ts";
@@ -269,32 +270,6 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
         : `[${part.mimeType} attachment omitted: OMP accepts only text and images here]`,
     },
   ];
-}
-
-/**
- * Recognizes an image by its first bytes. Providers check them and reject an image whose
- * declared type is wrong.
- */
-function imageType(data: Uint8Array): string | undefined {
-  const head = Buffer.from(data.subarray(0, 12)).toString("latin1");
-
-  if (head.startsWith("\x89PNG\r\n\x1A\n")) {
-    return "image/png";
-  }
-
-  if (head.startsWith("\xFF\xD8\xFF")) {
-    return "image/jpeg";
-  }
-
-  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) {
-    return "image/gif";
-  }
-
-  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") {
-    return "image/webp";
-  }
-
-  return undefined;
 }
 
 /**

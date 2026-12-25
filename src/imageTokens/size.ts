@@ -2,6 +2,32 @@ import type { ImageSize } from "./formulas.ts";
 import { Buffer } from "node:buffer";
 
 /**
+ * The formats of images that OMP recognizes too.
+ */
+type ImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+/**
+ * Recognizes the format of an image by its first bytes. Returns `undefined` for others.
+ */
+export function imageType(data: Uint8Array): ImageType | undefined {
+  const head = Buffer.from(data.subarray(0, 12)).toString("latin1");
+
+  if (head.startsWith("\x89PNG\r\n\x1A\n")) {
+    return "image/png";
+  }
+
+  if (head.startsWith("\xFF\xD8\xFF")) {
+    return "image/jpeg";
+  }
+
+  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) {
+    return "image/gif";
+  }
+
+  return head.startsWith("RIFF") && head.slice(8) === "WEBP" ? "image/webp" : undefined;
+}
+
+/**
  * Reads the width and height of a PNG, JPEG, GIF or WebP image from its first bytes,
  * without decoding the picture. Returns `undefined` for other formats and damaged files.
  *
@@ -12,7 +38,7 @@ export function imageSize(data: Uint8Array): ImageSize | undefined {
   const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 
   try {
-    const size = pngSize(bytes) ?? jpegSize(bytes) ?? gifSize(bytes) ?? webpSize(bytes);
+    const size = readSize(bytes);
     return size !== undefined && size.width > 0 && size.height > 0 ? size : undefined;
   } catch (error) {
     // The file ends before its size.
@@ -25,27 +51,34 @@ export function imageSize(data: Uint8Array): ImageSize | undefined {
 }
 
 /**
- * PNG: the size is always at the same place, in the `IHDR` chunk right after the signature.
+ * Finds the size where the image's format has it. Throws a `RangeError` if the file ends
+ * before that.
  */
-function pngSize(bytes: Buffer): ImageSize | undefined {
-  return hasText(bytes, 0, "\x89PNG\r\n\x1A\n")
-    ? {
+function readSize(bytes: Buffer): ImageSize | undefined {
+  switch (imageType(bytes)) {
+    case "image/png":
+      // Always at the same place, in the `IHDR` chunk right after the signature.
+      return {
         width: bytes.readUInt32BE(16),
         height: bytes.readUInt32BE(20),
-      }
-    : undefined;
-}
+      };
 
-/**
- * GIF: the size follows the signature.
- */
-function gifSize(bytes: Buffer): ImageSize | undefined {
-  return hasText(bytes, 0, "GIF87a") || hasText(bytes, 0, "GIF89a")
-    ? {
+    case "image/gif":
+      // Right after the signature.
+      return {
         width: bytes.readUInt16LE(6),
         height: bytes.readUInt16LE(8),
-      }
-    : undefined;
+      };
+
+    case "image/jpeg":
+      return jpegSize(bytes);
+
+    case "image/webp":
+      return webpSize(bytes);
+
+    case undefined:
+      return undefined;
+  }
 }
 
 /**
@@ -54,10 +87,6 @@ function gifSize(bytes: Buffer): ImageSize | undefined {
  * a preview image. So this goes from segment to segment.
  */
 function jpegSize(bytes: Buffer): ImageSize | undefined {
-  if (!hasText(bytes, 0, "\xFF\xD8\xFF")) {
-    return undefined;
-  }
-
   let offset = 2;
 
   while (bytes.readUInt8(offset) === 0xff) {
@@ -94,10 +123,6 @@ function jpegSize(bytes: Buffer): ImageSize | undefined {
  * `VP8L` (lossless) and `VP8X` (with extras such as animation).
  */
 function webpSize(bytes: Buffer): ImageSize | undefined {
-  if (!hasText(bytes, 0, "RIFF") || !hasText(bytes, 8, "WEBP")) {
-    return undefined;
-  }
-
   switch (bytes.toString("latin1", 12, 16)) {
     case "VP8 ":
       return {
@@ -123,8 +148,4 @@ function webpSize(bytes: Buffer): ImageSize | undefined {
     default:
       return undefined;
   }
-}
-
-function hasText(bytes: Buffer, offset: number, text: string): boolean {
-  return bytes.toString("latin1", offset, offset + text.length) === text;
 }
