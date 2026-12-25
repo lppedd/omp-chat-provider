@@ -94,8 +94,7 @@ export function conversationId(options: ProvideLanguageModelChatResponseOptions)
  *
  * A chat gets a random name with its first request. The marker of each reply carries it,
  * so the later requests find it there. Returns `undefined` if the history has replies but
- * no name, because another provider wrote them, the markers got lost, or they are from
- * version 0.2.0 or older.
+ * no name, because another provider wrote them or the markers got lost.
  */
 export function localChatName(messages: readonly LanguageModelChatRequestMessage[]): string | undefined {
   const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);

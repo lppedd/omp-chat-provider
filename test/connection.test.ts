@@ -37,11 +37,9 @@ describe("the connection to the gateway", () => {
       expect(await connection.token(connection.url)).toBe("secret");
     });
 
-    it("from an earlier version belongs to the gateway in use", async () => {
+    it("doesn't count if it was stored without an address", async () => {
       stored.set("omp.gatewayToken", "secret");
-      expect(await connection.token(OLD)).toBe("secret");
-      expect(await connection.token(NEW)).toBeUndefined();
-      expect(await connection.token(OLD)).toBe("secret");
+      expect(await connection.token(OLD)).toBeUndefined();
     });
 
     it("is removed by an empty answer", async () => {

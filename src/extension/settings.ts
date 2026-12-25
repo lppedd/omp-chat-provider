@@ -37,20 +37,8 @@ export class ConnectionSettings implements Connection {
 
   async token(url: string): Promise<string | undefined> {
     const stored = await this.secrets.get(TOKEN_KEY);
-
-    if (stored === undefined) {
-      return undefined;
-    }
-
-    const entry = parseEntry(stored);
-
-    if (entry === undefined) {
-      // Up to version 0.2.0, the token was stored without an address.
-      await this.storeToken(url, stored);
-      return stored;
-    }
-
-    return entry.url === url ? entry.token : undefined;
+    const entry = stored === undefined ? undefined : parseEntry(stored);
+    return entry?.url === url ? entry.token : undefined;
   }
 
   async clearToken(): Promise<void> {
@@ -99,20 +87,15 @@ export class ConnectionSettings implements Connection {
     if (value.trim() === "") {
       await this.clearToken();
     } else {
-      await this.storeToken(this.url, value.trim());
+      await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: this.url, token: value.trim() }));
     }
 
     return true;
   }
-
-  private async storeToken(url: string, token: string): Promise<void> {
-    await this.secrets.store(TOKEN_KEY, JSON.stringify({ url: url, token: token }));
-  }
 }
 
 /**
- * Reads a stored token and its address. Returns `undefined` if it is a token without an
- * address.
+ * Reads a stored token and its address. Returns `undefined` if it is anything else.
  */
 function parseEntry(stored: string): { url: string; token: string } | undefined {
   try {
