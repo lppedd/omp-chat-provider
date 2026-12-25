@@ -1,6 +1,7 @@
-import type { GatewayModel, ModelCost } from "./protocol.ts";
+import type { GatewayModel, ModelCost, StreamEvent, StreamRequest } from "./protocol.ts";
 import { errorMessage, finiteNumber, isRecord, nonEmptyString, positiveInteger } from "../shared.ts";
 import { GatewayError, GatewayProtocolError, GatewayTokenError } from "./errors.ts";
+import { parseStreamEvent, readSse } from "./events.ts";
 import { MIN_GATEWAY_VERSION } from "./protocol.ts";
 
 /**
@@ -36,6 +37,10 @@ export interface Discovery {
  *
  * - `GET /healthz` returns `{ ok, version }` and needs no token.
  * - `GET /v1/pi/models` returns OMP's model catalog.
+ * - `POST /v1/pi/stream` sends a conversation to a model and streams the reply.
+ *
+ * The gateway also has routes that imitate OpenAI and Anthropic. The `pi` routes are OMP's
+ * own format. Only they carry every detail of the models and return reasoning without loss.
  *
  * A client is cheap and holds no connection. Create one per operation, so that it always
  * uses the current address and token.
@@ -65,6 +70,48 @@ export class GatewayClient {
       version: version,
       ...parseModels(await readJson(response)),
     };
+  }
+
+  /**
+   * Sends a conversation and yields the reply piece by piece.
+   *
+   * OMP streams server-sent events: one JSON document per event, and `[DONE]` at the end.
+   * The `done` event brings the finished message, so nothing after it matters. If the
+   * connection ends before that, the reply is incomplete and this throws. Otherwise a
+   * cut-off answer would look like a finished one.
+   *
+   * Aborting `signal` closes the connection, which also makes the gateway stop the
+   * request at the provider.
+   */
+  async *stream(request: StreamRequest, signal: AbortSignal): AsyncGenerator<StreamEvent> {
+    const response = await this.request("/v1/pi/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+      },
+      body: JSON.stringify(request),
+      signal: signal,
+    });
+
+    if (response.body === null || !response.headers.get("content-type")?.includes("text/event-stream")) {
+      throw new GatewayProtocolError("The OMP gateway did not answer with an event stream.");
+    }
+
+    for await (const data of readSse(response.body)) {
+      if (data === "[DONE]") {
+        break;
+      }
+
+      const event = parseStreamEvent(data);
+      yield event;
+
+      if (event.type === "done") {
+        return;
+      }
+    }
+
+    throw new GatewayError("The connection to the OMP gateway ended before the reply was complete.");
   }
 
   /**

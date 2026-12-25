@@ -1,7 +1,12 @@
+import type { ProvideLanguageModelChatResponseOptions } from "vscode";
+import type { OmpModel } from "../../src/chat/models.ts";
+import type { Message, Part } from "./harness.ts";
+import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 
 /**
- * Connects the extension's model registry to a gateway, without VS Code.
+ * Connects the extension's own classes to a gateway, without VS Code. Tests use it to
+ * list models and to chat as VS Code would.
  */
 export function createClient(url: string, token: string | undefined) {
   const logs: string[] = [];
@@ -10,10 +15,39 @@ export function createClient(url: string, token: string | undefined) {
     warn: (line: string) => logs.push(line),
     error: (line: string) => logs.push(line),
   } as never;
-  const registry = new ModelRegistry({ url: url, token: async () => token }, log);
+  const connection = { url: url, token: async () => token };
+  const registry = new ModelRegistry(connection, log);
+  const rejected = { count: 0 };
+  const provider = new OmpChatProvider(connection, registry, log, {
+    connect: async () => {},
+    onTokenRejected: () => rejected.count++,
+  });
+  const never = {
+    isCancellationRequested: false,
+    onCancellationRequested: () => ({ dispose() {} }),
+  };
   return {
     logs: logs,
     registry: registry,
-    models: async () => registry.refresh(),
+    provider: provider,
+    rejected: rejected,
+    models: async (): Promise<OmpModel[]> =>
+      provider.provideLanguageModelChatInformation({ silent: true }, never as never),
+    async chat(
+      model: OmpModel,
+      messages: readonly Message[],
+      options: object = {},
+      token: object = never,
+    ): Promise<Part[]> {
+      const parts: Part[] = [];
+      await provider.provideLanguageModelChatResponse(
+        model,
+        messages as never,
+        { toolMode: 1, ...options } as unknown as ProvideLanguageModelChatResponseOptions,
+        { report: (part) => void parts.push(part as unknown as Part) },
+        token as never,
+      );
+      return parts;
+    },
   };
 }

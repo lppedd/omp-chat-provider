@@ -1,8 +1,75 @@
 /**
  * The runtime parts of the `vscode` module that the tested code uses.
  */
-export const InputBoxValidationSeverity = { Info: 1, Warning: 2, Error: 3 };
+export class LanguageModelTextPart {
+  constructor(readonly value: string) {}
+}
 
+export class LanguageModelThinkingPart {
+  constructor(
+    readonly value: string | string[],
+    readonly id?: string,
+    readonly metadata?: Record<string, unknown>,
+  ) {}
+}
+
+export class LanguageModelToolCallPart {
+  constructor(
+    readonly callId: string,
+    readonly name: string,
+    readonly input: object,
+  ) {}
+}
+
+export class LanguageModelToolResultPart {
+  constructor(
+    readonly callId: string,
+    readonly content: unknown[],
+  ) {}
+}
+
+export class LanguageModelDataPart {
+  constructor(
+    readonly data: Uint8Array,
+    readonly mimeType: string,
+  ) {}
+
+  static text(value: string, mimeType: string) {
+    return new LanguageModelDataPart(new TextEncoder().encode(value), mimeType);
+  }
+
+  static json(value: unknown, mimeType: string) {
+    return LanguageModelDataPart.text(JSON.stringify(value), mimeType);
+  }
+
+  static image(data: Uint8Array, mimeType: string) {
+    return new LanguageModelDataPart(data, mimeType);
+  }
+}
+
+export class LanguageModelError extends Error {
+  code = "";
+
+  static make(code: string, message = "") {
+    return Object.assign(new LanguageModelError(message), { code: code });
+  }
+
+  static NoPermissions(message?: string) {
+    return LanguageModelError.make("NoPermissions", message);
+  }
+
+  static NotFound(message?: string) {
+    return LanguageModelError.make("NotFound", message);
+  }
+
+  static Blocked(message?: string) {
+    return LanguageModelError.make("Blocked", message);
+  }
+}
+
+export const LanguageModelChatMessageRole = { User: 1, Assistant: 2 };
+export const LanguageModelChatToolMode = { Auto: 1, Required: 2 };
+export const InputBoxValidationSeverity = { Info: 1, Warning: 2, Error: 3 };
 export const ConfigurationTarget = { Global: 1 };
 
 export class EventEmitter<T> {

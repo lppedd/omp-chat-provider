@@ -38,6 +38,13 @@
     "virtualWorkspaces": true
   },
   "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "omp",
+        "displayName": "OMP Chat Provider",
+        "managementCommand": "ompChatProvider.manage"
+      }
+    ],
     "commands": [
       {
         "command": "ompChatProvider.manage",

@@ -91,3 +91,135 @@ export interface ModelCost {
   readonly cacheRead: number;
   readonly cacheWrite: number;
 }
+
+/**
+ * One piece of a message: text, thinking, redacted thinking, a tool call or an image.
+ *
+ * Blocks can have fields that only OMP or the provider understands, such as
+ * `thinkingSignature`. This extension reads just a few fields and sends the rest back
+ * exactly as it came. That is why the type allows any field.
+ */
+export type WireBlock = { readonly type: string } & Record<string, unknown>;
+
+/**
+ * An image in a user message or tool result. `data` is base64.
+ */
+export interface WireImage {
+  readonly type: "image";
+  readonly data: string;
+  readonly mimeType: string;
+}
+
+export interface WireText {
+  readonly type: "text";
+  readonly text: string;
+}
+
+/**
+ * A reply of the model, both as the gateway sends it and as it goes back with the history.
+ *
+ * `api`, `provider` and `model` say who wrote it. OMP compares them with the model of the
+ * next request. If they match, it passes the reasoning on unchanged. If not, it converts
+ * or drops the reasoning, because a provider would reject signatures it didn't create.
+ */
+export interface AssistantMessage extends Record<string, unknown> {
+  readonly role: "assistant";
+  readonly content: WireBlock[];
+  readonly api: string;
+  readonly provider: string;
+  readonly model: string;
+}
+
+/**
+ * A message of the conversation in OMP's own format. There are four roles:
+ *
+ * - `user` holds what the user wrote and attached.
+ * - `developer` holds instructions that come up in the middle of a conversation.
+ * - `toolResult` holds the output of one tool call. `toolCallId` links it to the call in
+ *   the assistant message before it.
+ * - `assistant` holds a reply of the model.
+ *
+ * OMP's format has a timestamp. VS Code doesn't tell when a message was written, so it is
+ * always 0.
+ */
+export type WireMessage =
+  | {
+      readonly role: "user" | "developer";
+      readonly content: Array<WireText | WireImage>;
+      readonly timestamp: number;
+    }
+  | {
+      readonly role: "toolResult";
+      readonly toolCallId: string;
+      readonly toolName: string;
+      readonly content: Array<WireText | WireImage>;
+      readonly isError: boolean;
+      readonly timestamp: number;
+    }
+  | AssistantMessage;
+
+/**
+ * A tool the model may call. `parameters` is a JSON schema of its input.
+ */
+export interface WireTool {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: object;
+}
+
+/**
+ * The body of `POST /v1/pi/stream`.
+ *
+ * - `modelId` is `provider/id`. A bare id could match several providers.
+ * - `context` is everything the model sees: system prompt, messages and tools. The
+ *   gateway stores no conversations, so every request carries the whole history.
+ * - `options.sessionId` names the conversation. OMP uses it for the provider's prompt
+ *   cache and to stay on the same account.
+ * - `options.reasoning` is one of the model's thinking levels. `disableReasoning` turns
+ *   thinking off. If both are missing, OMP decides.
+ */
+export interface StreamRequest {
+  readonly modelId: string;
+  readonly context: {
+    readonly systemPrompt?: string[];
+    readonly messages: WireMessage[];
+    readonly tools?: WireTool[];
+  };
+  readonly options: {
+    readonly sessionId?: string;
+    readonly reasoning?: string;
+    readonly disableReasoning?: boolean;
+    readonly maxTokens?: number;
+    readonly toolChoice?: "auto" | "required";
+  };
+  readonly stream: true;
+}
+
+/**
+ * An event of a streamed reply, after `parseStreamEvent` in `events.ts` has simplified
+ * and checked it.
+ *
+ * - `text_delta` and `thinking_delta` bring the next few characters of the block at
+ *   `contentIndex`.
+ * - `block` says that a block has started or `ended`. It carries the message as it is so far.
+ * - `done` brings the complete message.
+ * - `ignored` stands for events this extension has no use for, including unknown ones
+ *   from newer gateways.
+ */
+export type StreamEvent =
+  | {
+      readonly type: "text_delta" | "thinking_delta";
+      readonly contentIndex: number;
+      readonly delta: string;
+    }
+  | {
+      readonly type: "block";
+      readonly contentIndex: number;
+      readonly ended: boolean;
+      readonly message: AssistantMessage;
+    }
+  | {
+      readonly type: "done";
+      readonly message: AssistantMessage;
+    }
+  | { readonly type: "ignored" };

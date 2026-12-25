@@ -1,0 +1,172 @@
+import type {
+  CancellationToken,
+  LanguageModelChatProvider,
+  LanguageModelChatRequestMessage,
+  LanguageModelResponsePart,
+  LogOutputChannel,
+  PrepareLanguageModelChatModelOptions,
+  Progress,
+  ProvideLanguageModelChatResponseOptions,
+} from "vscode";
+import type { HostRequestOptions } from "./host.ts";
+import type { OmpModel } from "./models.ts";
+import type { Connection, ModelRegistry } from "./registry.ts";
+import { EventEmitter, LanguageModelError } from "vscode";
+import { GatewayClient } from "../gateway/client.ts";
+import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
+import { errorMessage } from "../shared.ts";
+import { lacksEarlierMessages } from "./convert.ts";
+import { rateLimitError } from "./host.ts";
+import { buildRequest } from "./request.ts";
+import { ResponseWriter } from "./response.ts";
+import { estimateTokens } from "./tokens.ts";
+
+/**
+ * What the provider needs from the rest of the extension.
+ */
+export interface ProviderHooks {
+  /**
+   * Runs when the user adds this provider in VS Code's model management.
+   */
+  readonly connect: () => Promise<void>;
+
+  /**
+   * Runs when the gateway refuses the token during a chat.
+   */
+  readonly onTokenRejected: () => void;
+}
+
+/**
+ * Offers OMP's models to VS Code. This is the interface between VS Code's chat and
+ * everything else here.
+ *
+ * VS Code calls it in two situations: to list the models, and to answer a request with
+ * one of them. The same methods serve the Local and the Copilot harness.
+ */
+export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
+  private readonly changed = new EventEmitter<void>();
+  readonly onDidChangeLanguageModelChatInformation = this.changed.event;
+
+  constructor(
+    private readonly connection: Connection,
+    private readonly registry: ModelRegistry,
+    private readonly log: LogOutputChannel,
+    private readonly hooks: ProviderHooks,
+  ) {
+    registry.onDidChange(() => this.changed.fire());
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+
+  /**
+   * Lists the models. If VS Code asks because the user is adding the provider (not
+   * `silent`) and there are no models yet, the connection is set up first.
+   */
+  async provideLanguageModelChatInformation(
+    options: PrepareLanguageModelChatModelOptions,
+    token: CancellationToken,
+  ): Promise<OmpModel[]> {
+    if (!options.silent && this.registry.models.length === 0) {
+      await this.hooks.connect();
+    }
+
+    const models = await this.registry.refresh();
+    return token.isCancellationRequested ? [] : [...models];
+  }
+
+  /**
+   * Answers one request: converts the history, sends it to the gateway and passes the
+   * reply on as it arrives.
+   *
+   * A chat turn with tools consists of several such requests. The model asks for a tool,
+   * VS Code runs it and then sends the history again, now with the result.
+   */
+  async provideLanguageModelChatResponse(
+    model: OmpModel,
+    messages: readonly LanguageModelChatRequestMessage[],
+    options: ProvideLanguageModelChatResponseOptions,
+    progress: Progress<LanguageModelResponsePart>,
+    token: CancellationToken,
+  ): Promise<void> {
+    if (lacksEarlierMessages(messages)) {
+      throw new Error(
+        "VS Code sent this chat without its earlier messages, so the model would not know what was said. Start a new chat.",
+      );
+    }
+
+    const abort = new AbortController();
+    const cancellation = token.onCancellationRequested(() => abort.abort());
+
+    try {
+      if (token.isCancellationRequested) {
+        return;
+      }
+
+      const request = buildRequest(model, messages, options);
+      const writer = new ResponseWriter((part) => progress.report(part));
+      const client = new GatewayClient(this.connection.url, await this.connection.token());
+
+      for await (const event of client.stream(request, abort.signal)) {
+        writer.handle(event);
+      }
+    } catch (error) {
+      if (token.isCancellationRequested) {
+        return;
+      }
+
+      this.log.error(`Request to ${model.gatewayId} failed: ${errorMessage(error)}`);
+
+      if (error instanceof GatewayTokenError) {
+        this.hooks.onTokenRejected();
+      }
+
+      throw hostError(error, (options as HostRequestOptions).requestInitiator);
+    } finally {
+      cancellation.dispose();
+    }
+  }
+
+  /**
+   * Estimates tokens for VS Code. See `estimateTokens`.
+   */
+  async provideTokenCount(_model: OmpModel, value: string | LanguageModelChatRequestMessage): Promise<number> {
+    return estimateTokens(value);
+  }
+}
+
+/**
+ * Converts an error into the kind that VS Code shows best.
+ *
+ * VS Code has its own errors for a missing permission, an unknown model and a rate limit.
+ * The built-in Copilot Chat extension also shows the stack trace of an error, so it gets
+ * one without.
+ */
+function hostError(error: unknown, initiator: string | undefined): Error {
+  const message = errorMessage(error);
+
+  // Copilot Chat shows the stack next to the message, and only plain errors can cross
+  // over without one.
+  if (initiator?.toLowerCase() === "github.copilot-chat") {
+    const plain = new Error(message);
+    plain.stack = "";
+    return plain;
+  }
+
+  if (error instanceof GatewayError) {
+    if (error.status === 401 || error.status === 403) {
+      return LanguageModelError.NoPermissions(message);
+    }
+
+    if (error.status === 404) {
+      return LanguageModelError.NotFound(message);
+    }
+
+    if (error.status === 429) {
+      return rateLimitError(message, error.retryAfterMs) ?? LanguageModelError.Blocked(message);
+    }
+  }
+
+  return error instanceof Error ? error : new Error(message);
+}

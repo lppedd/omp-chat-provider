@@ -1,5 +1,6 @@
 import type { ExtensionContext, QuickPickItem } from "vscode";
-import { commands, window, workspace } from "vscode";
+import { commands, lm, window, workspace } from "vscode";
+import { OmpChatProvider } from "./chat/provider.ts";
 import { ModelRegistry } from "./chat/registry.ts";
 import { ConnectionSettings } from "./extension/settings.ts";
 import { GatewayTokenError } from "./gateway/errors.ts";
@@ -110,6 +111,11 @@ export function activate(context: ExtensionContext): void {
     }
   };
 
+  const provider = new OmpChatProvider(connection, registry, log, {
+    connect: configure,
+    onTokenRejected: () => void offerFix(new GatewayTokenError()),
+  });
+
   const clearToken = async (): Promise<void> => {
     await settings.clearToken();
     registry.reset();
@@ -133,6 +139,8 @@ export function activate(context: ExtensionContext): void {
   context.subscriptions.push(
     log,
     registry,
+    provider,
+    lm.registerLanguageModelChatProvider("omp", provider),
     commands.registerCommand("ompChatProvider.manage", manage),
     commands.registerCommand("ompChatProvider.configure", configure),
     commands.registerCommand("ompChatProvider.setToken", setToken),

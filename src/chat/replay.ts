@@ -1,0 +1,229 @@
+/**
+ * Carries OMP's reasoning state through VS Code's chat history and back.
+ *
+ * Claude's thinking signatures, encrypted reasoning and similar data must return to the
+ * provider unchanged, but VS Code keeps only text and tool calls. The state therefore travels
+ * in two carriers, an idea from the extension Universal Chat Provider:
+ *
+ * - The Local harness keeps one `stateful_marker` data part per reply, but reorders
+ *   thinking and text. The marker holds the layout of the whole reply.
+ * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
+ *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
+ */
+import type { AssistantMessage, WireBlock } from "../gateway/protocol.ts";
+import { Buffer } from "node:buffer";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { LanguageModelDataPart } from "vscode";
+import { isRecord } from "../shared.ts";
+import { isThinkingPart } from "./host.ts";
+
+/**
+ * The MIME type of the data part that the Local harness keeps with a reply. Copilot Chat
+ * uses it for its own models too.
+ */
+const STATEFUL_MARKER = "stateful_marker";
+
+/**
+ * The text before the marker's payload. Copilot Chat replaces it with a prefix of its own.
+ *
+ * It must never be a model id. The Agent Host would then take the marker for a
+ * `previous_response_id`, meaning that the provider already has the conversation, and
+ * would leave out the earlier messages.
+ */
+const MARKER_PREFIX = "omp-chat-provider";
+
+/**
+ * Marks our own data, and the version of its format. Anything else in the same place is
+ * ignored.
+ */
+const PAYLOAD_PREFIX = "omp1.";
+
+/**
+ * The largest state that is unpacked. It protects against compressed data that would fill
+ * the memory.
+ */
+const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The fields that say where a reply came from. They go back to OMP, which uses them to
+ * decide whether the reasoning can be sent to the model again.
+ *
+ * For example, Claude's signatures only work with the provider and the account
+ * (`credentialId`) that created them.
+ */
+const TURN_FIELDS = [
+  "api",
+  "provider",
+  "model",
+  "upstreamModel",
+  "credentialId",
+  "responseId",
+  "requestControls",
+  "timestamp",
+] as const;
+
+/**
+ * Where a reply came from, taken from the message that OMP sent.
+ */
+export type ReplayTurn = Pick<AssistantMessage, "api" | "provider" | "model"> & Record<string, unknown>;
+
+/**
+ * One block of a reply, at position `index`, without the text or tool input that VS
+ * Code's history already contains.
+ */
+export interface ReplayEntry {
+  readonly index: number;
+  readonly block: WireBlock;
+}
+
+/**
+ * Everything about a reply that VS Code's history would lose. Together with the visible
+ * history, it is enough to rebuild the message that OMP sent.
+ */
+export interface ReplayState {
+  /**
+   * A random id of the reply. It tells replies apart that VS Code has merged into one message.
+   */
+  readonly reply: string;
+
+  readonly turn: ReplayTurn;
+  readonly entries: ReplayEntry[];
+}
+
+/**
+ * Picks the origin of a reply out of OMP's message.
+ */
+export function replayTurn(message: AssistantMessage): ReplayTurn {
+  return Object.fromEntries(
+    TURN_FIELDS.flatMap((field) => (message[field] === undefined ? [] : [[field, message[field]]])),
+  ) as ReplayTurn;
+}
+
+/**
+ * Reduces a block to what must be saved. Text is replaced by its `length`, so that it can
+ * be cut again where the model started a new block. The name and input of a tool call are
+ * left out. All other blocks are kept whole.
+ */
+export function toEntry(block: WireBlock, index: number): ReplayEntry {
+  if (block.type === "text") {
+    const { text, ...rest } = block;
+    return {
+      index: index,
+      block: { ...rest, length: (text as string).length },
+    };
+  }
+
+  if (block.type === "toolCall") {
+    const { name: _name, arguments: _arguments, ...rest } = block;
+    return { index: index, block: rest };
+  }
+
+  return { index: index, block: block };
+}
+
+/**
+ * Whether a block holds something that VS Code's history would lose: thinking, or a tool
+ * call with extra fields such as Gemini's signature.
+ */
+export function isOpaque(block: WireBlock): boolean {
+  if (block.type === "text" || block.type === "image") {
+    return false;
+  }
+
+  if (block.type === "toolCall") {
+    return Object.keys(block).some((key) => !["type", "id", "name", "arguments"].includes(key));
+  }
+
+  return true;
+}
+
+/**
+ * Packs a state into text that survives VS Code's history: compressed JSON in base64url.
+ */
+export function encodeState(state: ReplayState): string {
+  return PAYLOAD_PREFIX + deflateRawSync(JSON.stringify(state)).toString("base64url");
+}
+
+/**
+ * Unpacks a state. Returns `undefined` for anything that isn't one, because other
+ * extensions put their own data in the same places.
+ */
+export function decodeState(payload: unknown): ReplayState | undefined {
+  if (typeof payload !== "string" || !payload.startsWith(PAYLOAD_PREFIX)) {
+    return undefined;
+  }
+
+  try {
+    const bytes = inflateRawSync(Buffer.from(payload.slice(PAYLOAD_PREFIX.length), "base64url"), {
+      maxOutputLength: MAX_PAYLOAD_BYTES,
+    });
+    const state: unknown = JSON.parse(bytes.toString());
+    return isReplayState(state) ? state : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether unpacked data really has the shape of a state.
+ */
+function isReplayState(value: unknown): value is ReplayState {
+  return (
+    isRecord(value) &&
+    typeof value["reply"] === "string" &&
+    isRecord(value["turn"]) &&
+    typeof value["turn"]["api"] === "string" &&
+    typeof value["turn"]["provider"] === "string" &&
+    typeof value["turn"]["model"] === "string" &&
+    Array.isArray(value["entries"]) &&
+    value["entries"].every(
+      (entry) =>
+        isRecord(entry) &&
+        Number.isInteger(entry["index"]) &&
+        isRecord(entry["block"]) &&
+        typeof entry["block"]["type"] === "string",
+    )
+  );
+}
+
+/**
+ * The carrier for the Local harness: a data part that holds the state of the whole reply.
+ */
+export function markerPart(state: ReplayState): LanguageModelDataPart {
+  return LanguageModelDataPart.text(`${MARKER_PREFIX}\\${encodeState(state)}`, STATEFUL_MARKER);
+}
+
+/**
+ * The carrier for the Copilot harness: metadata of a thinking part. The Agent Host only
+ * keeps the field `encrypted_content`.
+ */
+export function thinkingMetadata(state: ReplayState): { encrypted_content: string } {
+  return { encrypted_content: encodeState(state) };
+}
+
+/**
+ * Whether a part is such a data part, no matter whose.
+ */
+export function isMarker(part: unknown): part is LanguageModelDataPart {
+  return part instanceof LanguageModelDataPart && part.mimeType === STATEFUL_MARKER;
+}
+
+/**
+ * The state in a marker, or `undefined` if the part isn't one of ours. The prefix before
+ * the backslash is skipped, because Copilot Chat changes it.
+ */
+export function markerState(part: unknown): ReplayState | undefined {
+  if (!isMarker(part)) {
+    return undefined;
+  }
+
+  const text = new TextDecoder().decode(part.data);
+  return decodeState(text.slice(text.indexOf("\\") + 1));
+}
+
+/**
+ * The state attached to a thinking part, or `undefined` if there is none.
+ */
+export function thinkingState(part: unknown): ReplayState | undefined {
+  return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;
+}

@@ -1,0 +1,233 @@
+import type { LanguageModelResponsePart } from "vscode";
+import type { AssistantMessage, StreamEvent, WireBlock } from "../gateway/protocol.ts";
+import { Buffer } from "node:buffer";
+import { randomUUID } from "node:crypto";
+import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
+import { GatewayError } from "../gateway/errors.ts";
+import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
+import { thinkingPart } from "./host.ts";
+import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
+
+/**
+ * Turns the events of one reply into parts that VS Code shows and keeps.
+ *
+ * Text and thinking are passed on as they arrive, tool calls and images when they are
+ * complete. The reply's reasoning state is hidden in extra parts, so that it comes back
+ * with the next request. `replay.ts` explains how.
+ */
+export class ResponseWriter {
+  /**
+   * A random id of this reply. See `ReplayState`.
+   */
+  private readonly reply = randomUUID().slice(0, 8);
+
+  /**
+   * How many characters of each text or thinking block were already passed on.
+   */
+  private readonly shown = new Map<number, number>();
+
+  private readonly reportedCalls = new Set<number>();
+  private readonly reportedImages = new Set<number>();
+
+  /**
+   * The blocks whose state was already attached to a thinking part, as they were at that time.
+   */
+  private readonly carried = new Map<number, string>();
+
+  constructor(private readonly report: (part: LanguageModelResponsePart) => void) {}
+
+  /**
+   * Processes the next event. Throws if the finished reply contains nothing to show.
+   */
+  handle(event: StreamEvent): void {
+    switch (event.type) {
+      case "text_delta":
+      case "thinking_delta":
+        this.show(event.type === "text_delta" ? "text" : "thinking", event.contentIndex, event.delta);
+        break;
+
+      case "block":
+        this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
+        break;
+
+      case "done":
+        this.finish(event.message);
+        break;
+
+      case "ignored":
+        break;
+    }
+  }
+
+  /**
+   * Passes on new text or thinking, and remembers how much of the block was shown.
+   */
+  private show(kind: "text" | "thinking", index: number, value: string): void {
+    if (value.length === 0) {
+      return;
+    }
+
+    this.shown.set(index, (this.shown.get(index) ?? 0) + value.length);
+
+    if (kind === "text") {
+      this.report(new LanguageModelTextPart(value));
+    } else {
+      this.reportThinking(value, index);
+    }
+  }
+
+  /**
+   * Completes all blocks before position `end`.
+   *
+   * It goes through all of them each time, because some blocks have no events of their
+   * own, such as redacted thinking. They only appear in the message that the other events
+   * carry. The same goes for a provider that sends its whole reply at once.
+   */
+  private finishBlocks(message: AssistantMessage, end: number): void {
+    for (const [index, block] of message.content.slice(0, end).entries()) {
+      if (block.type === "text" || block.type === "thinking") {
+        this.show(block.type, index, String(block[block.type]).slice(this.shown.get(index) ?? 0));
+      }
+
+      // Attached before the tool call is reported, because the Agent Host replays parts
+      // in this order.
+      this.carry(message, block, index);
+
+      if (block.type === "toolCall" && !this.reportedCalls.has(index)) {
+        this.reportedCalls.add(index);
+        this.report(
+          new LanguageModelToolCallPart(
+            String(block["id"]),
+            String(block["name"]),
+            isRecord(block["arguments"]) ? block["arguments"] : {},
+          ),
+        );
+      }
+
+      if (block.type === "image" && !this.reportedImages.has(index)) {
+        this.reportedImages.add(index);
+        this.reportImage(block);
+      }
+    }
+  }
+
+  /**
+   * Completes the reply and adds the marker and the token usage. If the model wrote
+   * nothing that VS Code could show, this throws and gives the reason, because VS Code
+   * would only show an empty answer.
+   */
+  private finish(message: AssistantMessage): void {
+    this.finishBlocks(message, message.content.length);
+    const refusal = isRecord(message["stopDetails"])
+      ? nonEmptyString(message["stopDetails"]["explanation"])
+      : undefined;
+
+    if (
+      !message.content.some(
+        (block) =>
+          block.type === "toolCall" || block.type === "image" || (block.type === "text" && block["text"] !== ""),
+      )
+    ) {
+      throw new GatewayError(
+        refusal ??
+          (message["stopReason"] === "length"
+            ? "The model reached its output limit before it wrote an answer. Try a lower thinking effort."
+            : "The model returned an empty reply."),
+      );
+    }
+
+    this.report(
+      markerPart({
+        reply: this.reply,
+        turn: replayTurn(message),
+        entries: message.content.filter((block) => block.type !== "image").map(toEntry),
+      }),
+    );
+    const usage = usagePart(message["usage"]);
+
+    if (usage !== undefined) {
+      this.report(usage);
+    }
+  }
+
+  /**
+   * Attaches the state of a block to an empty thinking part, for the Copilot harness.
+   * This happens again if the block has changed since.
+   */
+  private carry(message: AssistantMessage, block: WireBlock, index: number): void {
+    if (!isOpaque(block)) {
+      return;
+    }
+
+    const entry = toEntry(block, index);
+    const content = JSON.stringify(entry.block);
+
+    if (this.carried.get(index) === content) {
+      return;
+    }
+
+    this.carried.set(index, content);
+    this.reportThinking(
+      "",
+      index,
+      thinkingMetadata({
+        reply: this.reply,
+        turn: replayTurn(message),
+        entries: [entry],
+      }),
+    );
+  }
+
+  /**
+   * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
+   * start with `rs`, and joins neighboring parts with the same id.
+   */
+  private reportThinking(value: string, index: number, metadata?: Record<string, unknown>): void {
+    // The Agent Host only keeps ids that start with `rs`.
+    const part = thinkingPart(value, `rs_omp_${this.reply}_${index}`, metadata);
+
+    if (part !== undefined) {
+      this.report(part);
+    }
+  }
+
+  /**
+   * Passes on an image that the model created.
+   */
+  private reportImage(block: WireBlock): void {
+    const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
+
+    if (data !== undefined && mimeType !== undefined) {
+      this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
+    }
+  }
+}
+
+/**
+ * The token usage for VS Code's context indicator, in the format of OpenAI's API, which
+ * both harnesses read. OMP counts cached input separately, while OpenAI includes it.
+ */
+function usagePart(usage: unknown): LanguageModelDataPart | undefined {
+  if (!isRecord(usage)) {
+    return undefined;
+  }
+
+  const count = (key: string): number => Math.max(0, finiteNumber(usage[key]) ?? 0);
+  const prompt = count("input") + count("cacheRead") + count("cacheWrite");
+  const completion = count("output");
+
+  if (prompt + completion === 0) {
+    return undefined;
+  }
+
+  return LanguageModelDataPart.json(
+    {
+      prompt_tokens: prompt,
+      completion_tokens: completion,
+      total_tokens: prompt + completion,
+      prompt_tokens_details: { cached_tokens: count("cacheRead") },
+      completion_tokens_details: { reasoning_tokens: count("reasoningTokens") },
+    },
+    "usage",
+  );
+}

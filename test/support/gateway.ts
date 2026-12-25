@@ -133,3 +133,82 @@ export async function startGateway(): Promise<MockGateway> {
 
   return gateway;
 }
+
+/**
+ * What the replies of `replyEvents` have besides their content.
+ */
+const IDENTITY = {
+  role: "assistant",
+  api: MODEL.api,
+  provider: MODEL.provider,
+  model: MODEL.id,
+  timestamp: 1,
+  usage: {
+    input: 10,
+    output: 5,
+    cacheRead: 90,
+    cacheWrite: 0,
+    reasoningTokens: 2,
+  },
+};
+
+/**
+ * The events OMP sends for a reply made of `content`. Like OMP, it repeats the message so
+ * far in each of them.
+ */
+export function replyEvents(content: Array<Record<string, any>>, extra: Record<string, unknown> = {}): unknown[] {
+  const message = (upTo: number): unknown => ({
+    ...IDENTITY,
+    ...extra,
+    stopReason: "stop",
+    content: content.slice(0, upTo),
+  });
+
+  const events: unknown[] = [{ type: "start", partial: message(0) }];
+
+  for (const [contentIndex, block] of content.entries()) {
+    const partial = message(contentIndex + 1);
+    const kind = { text: "text", thinking: "thinking", toolCall: "toolcall" }[block["type"] as string];
+
+    if (kind === undefined) {
+      continue;
+    }
+
+    events.push({
+      type: `${kind}_start`,
+      contentIndex: contentIndex,
+      partial: message(contentIndex),
+    });
+    const value = String(block["text"] ?? block["thinking"] ?? JSON.stringify(block["arguments"]));
+    const middle = Math.ceil(value.length / 2);
+
+    for (const delta of [value.slice(0, middle), value.slice(middle)]) {
+      events.push({
+        type: `${kind}_delta`,
+        contentIndex: contentIndex,
+        delta: delta,
+        partial: partial,
+      });
+    }
+
+    events.push({
+      type: `${kind}_end`,
+      contentIndex: contentIndex,
+      ...(kind === "toolcall" ? { toolCall: block } : { content: value }),
+      partial: partial,
+    });
+  }
+
+  const calls = content.some((block) => block["type"] === "toolCall");
+  events.push({
+    type: "done",
+    reason: calls ? "toolUse" : "stop",
+    message: {
+      ...IDENTITY,
+      stopReason: calls ? "toolUse" : "stop",
+      ...extra,
+      content: content,
+    },
+  });
+  return events;
+}

@@ -2,7 +2,15 @@ import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "./support/client.ts";
-import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
+import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
+import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
+import {
+  LanguageModelDataPart,
+  LanguageModelTextPart,
+  LanguageModelThinkingPart,
+  LanguageModelToolCallPart,
+  LanguageModelToolResultPart,
+} from "./support/vscode.ts";
 
 describe("the chat provider", () => {
   let gateway: MockGateway;
@@ -18,6 +26,362 @@ describe("the chat provider", () => {
   afterEach(async () => {
     client.registry.dispose();
     await gateway.stop();
+  });
+
+  const sent = () =>
+    gateway.requests.filter((request) => request.path === "/v1/pi/stream").map((request) => request.body);
+
+  const TOOL = {
+    name: "read",
+    description: "Reads",
+    inputSchema: { type: "object", properties: { path: { type: "string" } } },
+  };
+
+  const THINKING = {
+    type: "thinking",
+    thinking: "Look first. ",
+    thinkingSignature: "sig-1",
+  };
+
+  const REDACTED = { type: "redactedThinking", data: "secret" };
+
+  const CALL = {
+    type: "toolCall",
+    id: "call_1|fc_1",
+    name: "read",
+    arguments: { path: 'a "quoted"\n' },
+  };
+
+  describe("reasoning replay", () => {
+    const history = { Local: localHistory, Copilot: copilotHistory };
+
+    const rounds: Record<string, Array<Record<string, unknown>>> = {
+      "signed and redacted thinking": [THINKING, REDACTED, { type: "text", text: "Reading." }, CALL],
+      "thinking between texts": [
+        THINKING,
+        { type: "text", text: "One. " },
+        {
+          ...THINKING,
+          thinking: "More",
+          thinkingSignature: "sig-2",
+        },
+        { type: "text", text: "Two." },
+        CALL,
+      ],
+      "unsigned thinking": [{ type: "thinking", thinking: "raw", summary: false }, CALL],
+      "signature on the tool call": [
+        { ...CALL, thoughtSignature: "gemini-sig" },
+        { ...CALL, id: "call_2" },
+      ],
+      "redacted thinking only": [REDACTED, CALL],
+    };
+
+    for (const [harness, toHistory] of Object.entries(history)) {
+      for (const [name, content] of Object.entries(rounds)) {
+        it(`returns ${name} unchanged in the ${harness} harness`, async () => {
+          const requestControls = {
+            messageIndex: 1,
+            tools: { declared: ["read"], deferred: [], active: ["read"] },
+          };
+          gateway.replies = [
+            {
+              events: replyEvents(content, {
+                requestControls: requestControls,
+                credentialId: 7,
+                providerPayload: { items: ["large"] },
+              }),
+            },
+            { events: replyEvents([{ type: "text", text: "Done" }]) },
+          ];
+          const first = await client.chat(model, [system("Be brief"), user("Go")], { tools: [TOOL] });
+          expect(text(first)).toBe(content.map((block) => (block["type"] === "text" ? block["text"] : "")).join(""));
+          await client.chat(
+            model,
+            [
+              system("Be brief"),
+              user("Go"),
+              toHistory(first),
+              ...calls(first).map((call) => toolResult(call.callId, "contents")),
+            ],
+            { tools: [TOOL] },
+          );
+          const replayed = sent()[1].context.messages[1];
+          expect(replayed).toMatchObject({
+            role: "assistant",
+            api: MODEL.api,
+            provider: MODEL.provider,
+            model: MODEL.id,
+            stopReason: "toolUse",
+            credentialId: 7,
+            requestControls: requestControls,
+          });
+          expect(replayed.content).toEqual(content);
+          expect(replayed).not.toHaveProperty("providerPayload");
+          expect(sent()[1].context.messages[2]).toMatchObject({
+            role: "toolResult",
+            toolCallId: CALL.id,
+            toolName: "read",
+            content: [{ type: "text", text: "contents" }],
+          });
+        });
+      }
+    }
+
+    it("keeps reasoning of earlier turns, for which the Local harness keeps only the marker", async () => {
+      gateway.replies = [
+        { events: replyEvents([THINKING, { type: "text", text: "Hi" }]) },
+        { events: replyEvents([{ type: "text", text: "Bye" }]) },
+      ];
+      const first = await client.chat(model, [user("Hello")]);
+      await client.chat(model, [user("Hello"), localHistory(first, false), user("Again")]);
+      expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Hi" }]);
+    });
+
+    it("keeps thinking in front when the host changed the text", async () => {
+      gateway.replies = [
+        { events: replyEvents([THINKING, { type: "text", text: "One. " }, REDACTED, { type: "text", text: "Two." }]) },
+        { events: replyEvents([{ type: "text", text: "ok" }]) },
+      ];
+      const first = localHistory(await client.chat(model, [user("Hello")]));
+      first.content = first.content.map((part) =>
+        "value" in part && part.value === "One. Two." ? user("Edited").content[0]! : part,
+      );
+      await client.chat(model, [user("Hello"), first, user("Again")]);
+      expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Edited" }, REDACTED]);
+    });
+
+    it("does not pass off replies of other providers as its own", async () => {
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      await client.chat(model, [
+        user("Hello"),
+        assistant(
+          new LanguageModelThinkingPart("foreign", "rs_1", { encrypted_content: "other" }),
+          new LanguageModelToolCallPart("c", "read", {}),
+        ),
+        toolResult("c", "x"),
+      ]);
+      expect(sent()[0].context.messages[1]).toMatchObject({
+        provider: "vscode",
+        content: [{ type: "toolCall", id: "c", name: "read", arguments: {} }],
+      });
+    });
+
+    it("refuses a request whose history was replaced by a marker", async () => {
+      await expect(
+        client.chat(model, [assistant(LanguageModelDataPart.text("x\\y", "stateful_marker")), user("Next")]),
+      ).rejects.toThrow("without its earlier messages");
+      expect(sent()).toHaveLength(0);
+    });
+
+    it("accepts a history that starts with more than a marker", async () => {
+      const marker = LanguageModelDataPart.text("x\\y", "stateful_marker");
+      gateway.replies = [1, 2, 3].map(() => ({ events: replyEvents([{ type: "text", text: "ok" }]) }));
+
+      for (const first of [assistant(marker, new LanguageModelTextPart("Hello")), assistant(), user("Hello")]) {
+        expect(text(await client.chat(model, [first, user("Next")]))).toBe("ok");
+      }
+    });
+  });
+
+  describe("requests", () => {
+    const ask = async (messages: Parameters<typeof client.chat>[1], options: object = {}) => {
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      await client.chat(model, messages, options);
+      return sent().at(-1);
+    };
+
+    it("sends model, system prompt, tools and images", async () => {
+      const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+      const body = await ask(
+        [
+          system("Be brief"),
+          user(
+            "Look",
+            new LanguageModelDataPart(png, "image/jpeg"),
+            LanguageModelDataPart.text("ephemeral", "cache_control"),
+          ),
+        ],
+        { tools: [TOOL], toolMode: 2 },
+      );
+      expect(body).toMatchObject({
+        modelId: "anthropic/claude-test",
+        stream: true,
+        context: {
+          systemPrompt: ["Be brief"],
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: "Look" },
+                {
+                  type: "image",
+                  mimeType: "image/png",
+                  data: Buffer.from(png).toString("base64"),
+                },
+              ],
+            },
+          ],
+          tools: [
+            {
+              name: "read",
+              description: "Reads",
+              parameters: TOOL.inputSchema,
+            },
+          ],
+        },
+        options: { reasoning: "high", toolChoice: "required" },
+      });
+      expect(gateway.requests.at(-1)!.authorization).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("applies the chosen thinking effort, and turns thinking off", async () => {
+      expect((await ask([user("x")], { modelConfiguration: { reasoningEffort: "max" } })).options).toMatchObject({
+        reasoning: "max",
+      });
+      const off = (await ask([user("x")], { modelConfiguration: { reasoningEffort: "none" } })).options;
+      expect(off).toMatchObject({ disableReasoning: true });
+      expect(off).not.toHaveProperty("reasoning");
+    });
+
+    it("puts tool results before text of the same message", async () => {
+      const body = await ask([
+        user("x"),
+        assistant(new LanguageModelToolCallPart("c", "read", {})),
+        user("and", new LanguageModelToolResultPart("c", [])),
+      ]);
+      expect(body.context.messages.slice(2)).toMatchObject([
+        { role: "toolResult", content: [{ text: "(no output)" }] },
+        { role: "user" },
+      ]);
+    });
+
+    it("names a conversation by the id of the host, else by how it starts", async () => {
+      const id = async (messages: Parameters<typeof ask>[0], options?: object) =>
+        (await ask(messages, options)).options.sessionId as string;
+
+      const first = await id([user("a")]);
+      expect(await id([user("a"), assistant(...user("b").content), user("c")], { tools: [TOOL] })).toBe(first);
+      expect(await id([user("other")])).not.toBe(first);
+      const named = await id([user("a")], { modelOptions: { _conversationId: "chat-1" } });
+      expect(named).not.toBe(first);
+      expect(await id([user("other")], { modelOptions: { _conversationId: "chat-1" } })).toBe(named);
+    });
+  });
+
+  describe("responses", () => {
+    it("reports usage in the shape the context indicator reads", async () => {
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      const usage = (await client.chat(model, [user("x")])).find(
+        (part) => part instanceof LanguageModelDataPart && part.mimeType === "usage",
+      ) as LanguageModelDataPart;
+      expect(JSON.parse(new TextDecoder().decode(usage.data))).toEqual({
+        prompt_tokens: 100,
+        completion_tokens: 5,
+        total_tokens: 105,
+        prompt_tokens_details: { cached_tokens: 90 },
+        completion_tokens_details: { reasoning_tokens: 2 },
+      });
+    });
+
+    it("shows a reply that arrives only with the last event", async () => {
+      gateway.replies = [{ events: [replyEvents([THINKING, { type: "text", text: "late" }, CALL]).at(-1)] }];
+      const parts = await client.chat(model, [user("x")]);
+      expect(text(parts)).toBe("late");
+      expect(calls(parts)).toMatchObject([{ callId: CALL.id, input: CALL.arguments }]);
+    });
+
+    it("ignores events it does not know", async () => {
+      const events = replyEvents([{ type: "text", text: "ok" }]);
+      gateway.replies = [{ events: [{ type: "something_new", value: 1 }, ...events] }];
+      expect(text(await client.chat(model, [user("x")]))).toBe("ok");
+    });
+
+    const failure = (error: object) => ({ type: "error", reason: "error", ...error });
+
+    it.each([
+      [
+        "a provider error",
+        { events: [failure({ error: { errorMessage: "Overloaded", errorStatus: 529 } })] },
+        "Overloaded",
+      ],
+      ["a broken gateway stream", { events: [failure({ errorMessage: "socket closed" })] }, "socket closed"],
+      [
+        "an HTTP error",
+        {
+          status: 502,
+          body: '{"error":{"type":"upstream_error","message":"No credential"}}',
+        },
+        "No credential",
+      ],
+      [
+        "a stream that stops early",
+        { events: replyEvents([{ type: "text", text: "half" }]).slice(0, -2) },
+        "ended before the reply was complete",
+      ],
+      ["an event cut in half", { raw: 'data: {"type":"do' }, "ended before the reply was complete"],
+      ["invalid JSON", { raw: "data: nope\n\n" }, "not valid JSON"],
+      [
+        "an unknown message format",
+        {
+          events: [
+            {
+              type: "done",
+              message: { role: "assistant", content: "text" },
+            },
+          ],
+        },
+        "unknown format",
+      ],
+      ["a JSON reply instead of a stream", { body: "{}" }, "did not answer with an event stream"],
+      ["an empty reply", { events: replyEvents([THINKING]) }, "empty reply"],
+      ["an exhausted output limit", { events: replyEvents([THINKING], { stopReason: "length" }) }, "output limit"],
+      [
+        "a refusal",
+        { events: replyEvents([], { stopDetails: { type: "refusal", explanation: "Not allowed" } }) },
+        "Not allowed",
+      ],
+    ])("fails on %s", async (_name, reply, message) => {
+      gateway.replies = [reply];
+      await expect(client.chat(model, [user("x")])).rejects.toThrow(message);
+    });
+
+    it("gives Copilot Chat an error without a stack", async () => {
+      gateway.replies = [
+        { status: 429, body: '{"error":{"message":"Slow down"}}' },
+        { status: 429, body: '{"error":{"message":"Slow down"}}' },
+      ];
+      await expect(client.chat(model, [user("x")], { requestInitiator: "GitHub.copilot-chat" })).rejects.toMatchObject({
+        message: "Slow down",
+        stack: "",
+      });
+      await expect(client.chat(model, [user("x")])).rejects.toMatchObject({ code: "Blocked" });
+    });
+
+    it("stops the gateway request on cancellation", async () => {
+      gateway.replies = [
+        {
+          events: replyEvents([{ type: "text", text: "partial" }]).slice(0, 4),
+          hang: true,
+        },
+      ];
+      let cancel = () => {};
+
+      const token = {
+        isCancellationRequested: false,
+        onCancellationRequested: (listener: () => void) => {
+          cancel = () => {
+            token.isCancellationRequested = true;
+            listener();
+          };
+
+          return { dispose() {} };
+        },
+      };
+
+      setTimeout(() => cancel(), 100);
+      await client.chat(model, [user("x")], {}, token);
+      await expect.poll(() => gateway.closed).toBe(1);
+    });
   });
 
   describe("models", () => {
@@ -113,7 +477,20 @@ describe("the chat provider", () => {
       const other = createClient(gateway.url, "wrong");
       expect(await other.models()).toEqual([]);
       expect(other.registry.error).toMatchObject({ name: "GatewayTokenError" });
+      await expect(other.chat(model, [user("x")])).rejects.toMatchObject({ code: "NoPermissions" });
+      expect(other.rejected.count).toBe(1);
       other.registry.dispose();
+    });
+
+    it("does not blame the token when a provider answers 401", async () => {
+      gateway.replies = [
+        {
+          status: 401,
+          body: '{"error":{"type":"authentication_error","message":"Provider login expired"}}',
+        },
+      ];
+      await expect(client.chat(model, [user("x")])).rejects.toThrow("Provider login expired");
+      expect(client.rejected.count).toBe(0);
     });
 
     it("keeps the known models while the gateway is away", async () => {

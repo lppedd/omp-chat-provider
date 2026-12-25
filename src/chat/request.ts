@@ -1,0 +1,81 @@
+import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseOptions } from "vscode";
+import type { StreamRequest } from "../gateway/protocol.ts";
+import type { HostRequestOptions } from "./host.ts";
+import type { OmpModel } from "./models.ts";
+import { createHash } from "node:crypto";
+import { LanguageModelChatToolMode } from "vscode";
+import { positiveInteger } from "../shared.ts";
+import { convertMessages } from "./convert.ts";
+import { NO_THINKING } from "./models.ts";
+
+/**
+ * Builds the request for `POST /v1/pi/stream` from what VS Code passes to the provider.
+ *
+ * The thinking effort is the one chosen in the model picker, or the model's default. An
+ * output limit is only passed on if the caller asks for less than the model allows.
+ * Otherwise OMP chooses one that fits.
+ */
+export function buildRequest(
+  model: OmpModel,
+  messages: readonly LanguageModelChatRequestMessage[],
+  options: ProvideLanguageModelChatResponseOptions,
+): StreamRequest {
+  const context = convertMessages(messages);
+  const requestedEffort = (options as HostRequestOptions).modelConfiguration?.reasoningEffort;
+  const effort = model.efforts.find((candidate) => candidate === requestedEffort) ?? model.defaultEffort;
+  const tools = (options.tools ?? []).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema ?? { type: "object", properties: {} },
+  }));
+  const maxTokens = positiveInteger(options.modelOptions?.["max_tokens"]);
+  return {
+    modelId: model.gatewayId,
+    context: {
+      ...(context.systemPrompt.length > 0 ? { systemPrompt: context.systemPrompt } : {}),
+      messages: context.messages,
+      ...(tools.length > 0 ? { tools: tools } : {}),
+    },
+    options: {
+      sessionId: sessionId(model, context, options),
+      ...(effort === undefined ? {} : effort === NO_THINKING ? { disableReasoning: true } : { reasoning: effort }),
+      // OMP picks a sensible cap itself, so only a caller's deliberately smaller one is
+      // passed on.
+      ...(maxTokens !== undefined && maxTokens < model.maxOutputTokens && !model.omitMaxOutputTokens
+        ? { maxTokens: maxTokens }
+        : {}),
+      ...(tools.length > 0
+        ? {
+            toolChoice:
+              options.toolMode === LanguageModelChatToolMode.Required ? ("required" as const) : ("auto" as const),
+          }
+        : {}),
+    },
+    stream: true,
+  };
+}
+
+/**
+ * A stable name for the conversation. OMP uses it for the provider's prompt cache and to
+ * stay on the same account.
+ *
+ * Without a name, OMP derives one from the request, including the tools. Every change of
+ * the tools would then start over with an empty cache. If VS Code gives no id, the
+ * beginning of the conversation serves as one, because it never changes.
+ */
+function sessionId(
+  model: OmpModel,
+  context: ReturnType<typeof convertMessages>,
+  options: ProvideLanguageModelChatResponseOptions,
+): string {
+  const conversation: unknown = options.modelOptions?.["_conversationId"];
+  const firstMessage = context.messages[0];
+  const identity =
+    typeof conversation === "string" && conversation.trim().length > 0
+      ? conversation
+      : JSON.stringify([context.systemPrompt, firstMessage?.role, firstMessage?.content]);
+  return createHash("sha256")
+    .update(JSON.stringify(["omp-chat-provider", model.gatewayId, identity]))
+    .digest("hex")
+    .slice(0, 32);
+}
