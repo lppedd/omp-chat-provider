@@ -43,16 +43,17 @@ export function modelRows(models: readonly OmpModel[], error: unknown): ModelRow
  * The rows of the list of quotas, grouped by account. `error` is why they are not up to date.
  */
 export function quotaRows(accounts: readonly AccountQuota[], error: unknown): QuickPickItem[] {
+  if (accounts.length === 0 && error === undefined) {
+    return [
+      {
+        label: NO_QUOTAS.title,
+        detail: plainText(NO_QUOTAS.hint),
+      },
+    ];
+  }
+
   return [
     ...(error === undefined ? [] : [quotaErrorRow(error)]),
-    ...(accounts.length === 0 && error === undefined
-      ? [
-          {
-            label: NO_QUOTAS.title,
-            detail: plainText(NO_QUOTAS.hint),
-          },
-        ]
-      : []),
     ...accounts.flatMap((account) => [
       {
         label: accountTitle(account),

@@ -114,8 +114,10 @@ export class QuotaAccessError extends GatewayError {
 export function modelRequestError(message: string | undefined, status: number | undefined): GatewayError {
   const milliseconds = Number(RETRY_AFTER.exec(message ?? "")?.[1]);
   const text = message?.replace(RETRY_AFTER, "").trim() || "The model request failed.";
+  // Without a wait in the message, `milliseconds` is `NaN`, and this is false.
+  const showsWait = BUSY_STATUSES.includes(status) && milliseconds <= MAX_RETRY_AFTER_MS;
 
-  if (!BUSY_STATUSES.includes(status) || !(milliseconds <= MAX_RETRY_AFTER_MS)) {
+  if (!showsWait) {
     return new GatewayError(text, { status: status });
   }
 
