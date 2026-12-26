@@ -7,7 +7,6 @@
  */
 import type { ChildProcess } from "node:child_process";
 import type { Server, ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { listen } from "../support/gateway.ts";
 
 /**
  * A request to the scripted Anthropic API, as far as the tests look into it.
@@ -243,14 +243,6 @@ async function freePort(): Promise<number> {
   const { port } = new URL(await listen(server));
   await new Promise((resolve) => server.close(resolve));
   return Number(port);
-}
-
-/**
- * Starts a server on a free port and returns its address.
- */
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
 /**

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { sendRequest } from "../src/gateway/http.ts";
+import { listen } from "./support/gateway.ts";
 
 describe("HTTP requests", () => {
   let server: Server | undefined;
@@ -15,8 +16,7 @@ describe("HTTP requests", () => {
    */
   const serve = async (listener: RequestListener) => {
     server = createServer(listener);
-    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return listen(server);
   };
 
   afterEach(() => {

@@ -20,6 +20,15 @@ describe("the extension with a real gateway", () => {
 
   afterAll(async () => stack?.stop());
 
+  /**
+   * Connects to the gateway and picks a model.
+   */
+  const connect = async (id: string, storage?: string) => {
+    const client = createClient(stack.url, stack.token, storage);
+    const model = (await client.models()).find((candidate) => candidate.id === id)!;
+    return { client: client, model: model };
+  };
+
   const TOOLS = [
     {
       name: "get_weather",
@@ -35,8 +44,7 @@ describe("the extension with a real gateway", () => {
   for (const [harness, toHistory] of Object.entries({ Local: localHistory, Copilot: copilotHistory })) {
     for (const id of ["anthropic/claude-opus-5-6", "anthropic/claude-sonnet-4-5"]) {
       it(`keeps ${id} reasoning over a tool chat in the ${harness} harness`, async () => {
-        const client = createClient(stack.url, stack.token);
-        const model = (await client.models()).find((candidate) => candidate.id === id)!;
+        const { client, model } = await connect(id);
         const before = stack.requests.length;
         const messages = [system("Be helpful"), user(`Weather, ${harness} ${id}`)];
 
@@ -68,8 +76,7 @@ describe("the extension with a real gateway", () => {
   for (const [harness, toHistory] of Object.entries({ Local: localHistory, Copilot: copilotHistory })) {
     it(`returns the ids and phases of OpenAI's messages in the ${harness} harness`, async () => {
       const storage = await mkdtemp(join(tmpdir(), "omp-replies-"));
-      const client = createClient(stack.url, stack.token, storage);
-      const model = (await client.models()).find((candidate) => candidate.id === "stencil/openai/gpt-6.1-terra")!;
+      const { client, model } = await connect("stencil/openai/gpt-6.1-terra", storage);
       const before = stack.openAiRequests.length;
       const messages = [system("Be helpful"), user(`Weather, ${harness}`)];
       const options = {
@@ -95,8 +102,7 @@ describe("the extension with a real gateway", () => {
   }
 
   it("gives each chat in the Local harness its own name at the provider", async () => {
-    const client = createClient(stack.url, stack.token);
-    const model = (await client.models()).find((candidate) => candidate.id === "stencil/openai/gpt-6.1-terra")!;
+    const { client, model } = await connect("stencil/openai/gpt-6.1-terra");
     const before = stack.openAiRequests.length;
 
     for (let chat = 0; chat < 2; chat++) {
@@ -115,16 +121,14 @@ describe("the extension with a real gateway", () => {
   });
 
   it("passes on parallel tool calls with their whole input", async () => {
-    const client = createClient(stack.url, stack.token);
-    const model = (await client.models()).find((candidate) => candidate.id === "stencil/deepseek/deepseek-v4.1-flash")!;
+    const { client, model } = await connect("stencil/deepseek/deepseek-v4.1-flash");
     const parts = await client.chat(model, [user("Weather?")], { tools: TOOLS });
     expect(calls(parts).map((call) => call.input)).toEqual(PARALLEL_INPUTS);
     client.dispose();
   });
 
   it("runs no tool call that was cut off at the output limit", async () => {
-    const client = createClient(stack.url, stack.token);
-    const model = (await client.models()).find((candidate) => candidate.id === "anthropic/claude-opus-5-6")!;
+    const { client, model } = await connect("anthropic/claude-opus-5-6");
     const parts = await client.chat(model, [user(CUT_OFF_REQUEST)], { tools: TOOLS });
     expect(calls(parts)).toEqual([]);
     expect(text(parts)).toContain("in the middle of a tool call");
@@ -132,8 +136,7 @@ describe("the extension with a real gateway", () => {
   });
 
   it("answers although an attached image has a format that OMP refuses", async () => {
-    const client = createClient(stack.url, stack.token);
-    const model = (await client.models()).find((candidate) => candidate.id === "anthropic/claude-opus-5-6")!;
+    const { client, model } = await connect("anthropic/claude-opus-5-6");
     const bmp = new LanguageModelDataPart(Buffer.from("BM"), "image/bmp");
     const svg = new LanguageModelDataPart(Buffer.from("<svg/>"), "image/svg+xml");
     const parts = await client.chat(model, [user("Look", bmp, svg)]);

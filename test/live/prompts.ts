@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COPILOT_CHANGES, LOCAL_CHANGES, withoutCopilotMentions } from "../../src/chat/copilotMentions.ts";
-import { MODEL, replyEvents, startGateway, TOKEN } from "../support/gateway.ts";
+import { MODEL, replyEvents, startGateway, textReply, TOKEN } from "../support/gateway.ts";
 import { QUOTES } from "../support/quotes.ts";
 import { startWindow, until } from "./window.ts";
 
@@ -240,7 +240,7 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
     const tool = tools.find((candidate: { name: string }) => candidate.name === SUBAGENT_TOOLS[harness]);
 
     if (tool === undefined || subagents.length === 0) {
-      return { events: replyEvents([{ type: "text", text: "Done." }]) };
+      return textReply("Done.");
     }
 
     const calls = subagents.map((agent) => ({

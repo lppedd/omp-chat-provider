@@ -1,6 +1,7 @@
 /**
  * A mock OMP gateway that speaks the 19.8.14 wire format.
  */
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:http";
 
@@ -166,8 +167,7 @@ export async function startGateway(): Promise<MockGateway> {
       response.end();
     }
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  gateway.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  gateway.url = await listen(server);
 
   gateway.stop = async () => {
     server.closeAllConnections();
@@ -175,6 +175,14 @@ export async function startGateway(): Promise<MockGateway> {
   };
 
   return gateway;
+}
+
+/**
+ * Starts a server on a free port and returns its address.
+ */
+export async function listen(server: Server): Promise<string> {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
 /**
@@ -194,6 +202,13 @@ const IDENTITY = {
     reasoningTokens: 2,
   },
 };
+
+/**
+ * A complete reply that is only text.
+ */
+export function textReply(text: string): Reply {
+  return { events: replyEvents([{ type: "text", text: text }]) };
+}
 
 /**
  * The events OMP sends for a reply made of `content`. Like OMP, it repeats the message so

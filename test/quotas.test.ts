@@ -6,7 +6,7 @@ import { moment, timeZone } from "../src/time.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { createClient } from "./support/client.ts";
-import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
+import { replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
 import { user } from "./support/harness.ts";
 import { scriptedUser } from "./support/user.ts";
 
@@ -54,6 +54,15 @@ describe("quotas and the status bar", () => {
     client.dispose();
     await gateway.stop();
   });
+
+  /**
+   * Stops the time at `NOW`, so that a test decides when it passes.
+   */
+  const fakeTimers = () =>
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "Date"],
+      now: NOW,
+    });
 
   const reads = () => gateway.requests.filter((request) => request.path === "/v1/usage").length;
   const tooltip = () => (client.statusBar["item"].tooltip as { value: string }).value;
@@ -516,13 +525,10 @@ describe("quotas and the status bar", () => {
     it("are read again after a reply, but at most every five minutes", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.updatedAt).toBeDefined());
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: NOW,
-      });
+      fakeTimers();
 
       for (let turn = 0; turn < 2; turn++) {
-        gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+        gateway.replies = [textReply("ok")];
         await client.chat(model!, [user("Hi")]);
       }
 
@@ -537,11 +543,8 @@ describe("quotas and the status bar", () => {
     it("don't connect again if a read was scheduled before the connection failed", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: NOW,
-      });
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      fakeTimers();
+      gateway.replies = [textReply("ok")];
       await client.chat(model!, [user("Hi")]);
       expect(client.quotas["task"].isScheduled).toBe(true);
 
@@ -566,13 +569,10 @@ describe("quotas and the status bar", () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("outdated"));
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: NOW,
-      });
+      fakeTimers();
 
       for (let turn = 0; turn < 3; turn++) {
-        gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+        gateway.replies = [textReply("ok")];
         await client.chat(model!, [user("Hi")]);
         await client.quotas["task"]["running"];
       }
@@ -583,10 +583,7 @@ describe("quotas and the status bar", () => {
     });
 
     it("are read again five minutes after a failure, even if nobody chats", async () => {
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: NOW,
-      });
+      fakeTimers();
       gateway.reports = undefined as never;
       await client.connection.refresh();
       await client.quotas["task"]["running"];
@@ -608,10 +605,7 @@ describe("quotas and the status bar", () => {
     });
 
     it("are only asked for with a reason if the token can't read them", async () => {
-      vi.useFakeTimers({
-        toFake: ["setTimeout", "clearTimeout", "Date"],
-        now: NOW,
-      });
+      fakeTimers();
       gateway.limited = true;
       const [model] = await client.models();
       await client.quotas["task"]["running"];
@@ -624,7 +618,7 @@ describe("quotas and the status bar", () => {
       await client.quotas["task"]["running"];
       expect(reads()).toBe(1);
 
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      gateway.replies = [textReply("ok")];
       await client.chat(model!, [user("Hi")]);
       await client.quotas["task"]["running"];
       expect(reads()).toBe(2);
@@ -692,7 +686,7 @@ describe("quotas and the status bar", () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("outdated"));
       expect(tooltip()).toContain("unknown format");
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      gateway.replies = [textReply("ok")];
       expect(await client.chat(model!, [user("Hi")])).not.toHaveLength(0);
     });
   });
