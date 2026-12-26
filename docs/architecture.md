@@ -106,12 +106,12 @@ What the saved copy can't do:
   `ompChatProvider.removeCopilotMentions`. Searching for the word would also change the user's instructions, and names that the model needs,
   such as the tool `copilot_getNotebookSummary` or the folder `.copilot`. VS Code 1.151.1 has four wordings in the Local harness, depending
   on the model. The Copilot harness has one for the chats of all models, and another for its subagent `general-purpose` (live, 33 models,
-  the subagent with 3). The code also removes that the model works in VS Code, where the prompt introduces it (live). The descriptions of VS
-  Code's skills and tools stay, and so does the sentence that Local adds in voice mode, which was only read in the source. The user's
-  instructions, skills and agents are in the same prompt, in other places in each harness. So the harness decides what is changed
-  (`harnessOf`, by `requestInitiator`), and a sentence is only changed where VS Code puts it. Requests to count tokens are not changed: VS
-  Code uses the count of its system prompt only for the breakdown in the context indicator. When VS Code changes its texts, follow
-  [updateCopilotMentions.md](updateCopilotMentions.md).
+  the subagent with 3). The code also removes that the model works in VS Code, where the prompt introduces it, and that it has to follow
+  Microsoft's content policies (live). The descriptions of VS Code's skills and tools stay, and so does the sentence that Local adds in
+  voice mode, which was only read in the source. The user's instructions, skills and agents are in the same prompt, in other places in each
+  harness. So the harness decides what is changed (`harnessOf`, by `requestInitiator`), and a sentence is only changed where VS Code puts
+  it. Requests to count tokens are not changed: VS Code uses the count of its system prompt only for the breakdown in the context indicator.
+  When VS Code changes its texts, follow [updateCopilotMentions.md](updateCopilotMentions.md).
 - **Token counts are estimates** (`src/chat/tokens.ts`). VS Code uses those of plain text to decide what fits into the context, and those of
   messages only for the breakdown in the context indicator. Text is estimated with `tokenx`, images with OMP's formula for the model. When in
   doubt, count too much: too little can make a request exceed the model's limit. Only the thinking of finished turns is left out on purpose.

@@ -14,6 +14,8 @@ sentence with a new wording is sent to the model as VS Code wrote it.
 | Text                                                            | Harness | What happens                                 |
 | --------------------------------------------------------------- | ------- | -------------------------------------------- |
 | The model's name or identity is GitHub Copilot                  | Local   | The sentence is cut                          |
+| "Follow Microsoft content policies."                            | Local   | The sentence is cut                          |
+| The sentences after it, about copyright and harmful content     | Local   | Stay                                         |
 | The model's real name, such as "you are using GPT-5.4"          | Local   | Stays                                        |
 | `(i.e. copilot-instructions.md)`                                | Local   | Becomes `(e.g. AGENTS.md or CLAUDE.md)`      |
 | The model works in VS Code, where the prompt introduces it      | Both    | Only these words are cut, the sentence stays |
@@ -70,7 +72,7 @@ The tag of a version is its number, such as `1.151.1`. A single file can be read
    | Part                              | Meaning and what to do                                                                                                              |
    | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
    | Lines that are changed or removed | What we change now, and for which models. Correct the comments in `copilotMentions.ts` if they differ                               |
-   | NEW                               | A line names Copilot or VS Code, and nothing covers it. Go on with step 4                                                           |
+   | NEW                               | A line names Copilot, VS Code or Microsoft, and nothing covers it. Go on with step 4                                                |
    | WRONG                             | We changed the user's own text. VS Code probably moved it. Correct `USER_TEXT` or the place                                         |
    | UNUSED                            | No prompt has this wording. Often the other half of a NEW line. If not, see step 5                                                  |
    | MISSING                           | The quotes in this place of the workspace were in no prompt, so WRONG says nothing about it. VS Code probably has a new form for it |
@@ -123,7 +125,7 @@ The tag of a version is its number, such as `1.151.1`. A single file can be read
 
 ## Limits
 
-- The script finds only lines with "Copilot", "VS Code" or "Visual Studio". It can't find a sentence that means the same in other
+- The script finds only lines with "Copilot", "VS Code", "Visual Studio" or "Microsoft". It can't find a sentence that means the same in other
   words, so read the start of one prompt per harness.
 - It doesn't cover inline chat, or VS Code signed in to GitHub.
 - It doesn't cover voice mode either. When the user talks to a Local chat, VS Code adds a paragraph that starts with "Voice Mode is
