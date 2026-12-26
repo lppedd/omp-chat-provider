@@ -5,7 +5,7 @@ export const enum CommandId {
   Manage = "ompChatProvider.manage",
   Configure = "ompChatProvider.configure",
   SetToken = "ompChatProvider.setToken",
-  Refresh = "ompChatProvider.refresh",
+  RefreshModels = "ompChatProvider.refreshModels",
   RetryConnection = "ompChatProvider.retryConnection",
   ShowQuotas = "ompChatProvider.showQuotas",
   SetUtilityModel = "ompChatProvider.setUtilityModel",

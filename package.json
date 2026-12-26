@@ -72,7 +72,7 @@
         "category": "OMP Chat Provider"
       },
       {
-        "command": "ompChatProvider.refresh",
+        "command": "ompChatProvider.refreshModels",
         "title": "Refresh Models",
         "category": "OMP Chat Provider"
       },
@@ -100,7 +100,7 @@
     "menus": {
       "commandPalette": [
         {
-          "command": "ompChatProvider.refresh",
+          "command": "ompChatProvider.refreshModels",
           "when": "!ompChatProvider.canRetryConnection"
         },
         {

@@ -11,6 +11,8 @@
 - While the gateway can't be reached, the menu of the status bar item and the Command Palette offer **Retry Connection** in place of
   **Refresh Models**. Choose it after you have started the gateway, so that you don't have to wait for the next automatic attempt, which
   can be 5 minutes away.
+- The command **Refresh Models** now has the id `ompChatProvider.refreshModels` instead of `ompChatProvider.refresh`. If you gave it a
+  keyboard shortcut, set that again.
 
 ## 0.6.0
 

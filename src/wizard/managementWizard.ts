@@ -95,7 +95,10 @@ type Next = State | Back | undefined;
 type MenuEntry = QuickPickItem &
   (
     | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Model }
-    | { readonly command: CommandId.Refresh | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs }
+    | {
+        readonly command:
+          CommandId.RefreshModels | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs;
+      }
   );
 
 /**
@@ -103,7 +106,7 @@ type MenuEntry = QuickPickItem &
  */
 const REFRESH_MODELS: MenuEntry = {
   label: "$(refresh) Refresh Models",
-  command: CommandId.Refresh,
+  command: CommandId.RefreshModels,
 };
 
 /**

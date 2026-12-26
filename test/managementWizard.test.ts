@@ -288,17 +288,17 @@ describe("the commands", () => {
         .filter(({ when }) => context.get(when.replace("!", "")) === !when.startsWith("!"))
         .map(({ command }) => command);
 
-    expect(visible()).toEqual([CommandId.Refresh]);
+    expect(visible()).toEqual([CommandId.RefreshModels]);
     client.endpoint.token = undefined;
     await client.connection.reconnect();
-    expect(visible()).toEqual([CommandId.Refresh]);
+    expect(visible()).toEqual([CommandId.RefreshModels]);
 
     client.endpoint.token = TOKEN;
     const getUrl = vi.spyOn(client.endpoint, "getUrl").mockImplementation(() => {
       throw new GatewayUrlError();
     });
     await client.connection.reconnect();
-    expect(visible()).toEqual([CommandId.Refresh]);
+    expect(visible()).toEqual([CommandId.RefreshModels]);
 
     getUrl.mockRestore();
     await gateway.stop();
@@ -308,7 +308,7 @@ describe("the commands", () => {
     gateway = await startGateway();
     client.endpoint.url = gateway.url;
     await registered.get(CommandId.RetryConnection)!();
-    expect(visible()).toEqual([CommandId.Refresh]);
+    expect(visible()).toEqual([CommandId.RefreshModels]);
   });
 
   it("end when an entry is cancelled", async () => {
