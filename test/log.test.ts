@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LanguageModelDataPart } from "vscode";
+import { GatewayUnreachableError } from "../src/gateway/errors.ts";
 import { describeError } from "../src/log.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
@@ -165,7 +166,7 @@ describe("the log", () => {
 
     it("are named if the gateway describes them wrongly, but not all of them", async () => {
       gateway.models = Array.from({ length: 7 }, (_, index) => ({ provider: "p", id: `m${index}`, name: "M" }));
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(warnings()[0]).toMatch(/Missing or invalid: p\/m0 \(api, input\), .*p\/m4 \(api, input\) and 2 more\.$/);
     });
   });
@@ -173,7 +174,7 @@ describe("the log", () => {
   describe("attempts to connect", () => {
     it("are numbered until one works, which is only news once", async () => {
       const last = () => [client.levels.at(-1), client.logs.at(-1)];
-      const refresh = () => client.connection.refresh(true);
+      const refresh = () => client.connection.reconnect();
       const connected = expect.stringMatching(/^\[connection\] Connected/);
       const failure = (start: string) => [
         "error",
@@ -200,7 +201,7 @@ describe("the log", () => {
       expect(last()).toEqual(failure("Attempt 1 failed, next in 10 s"));
     });
 
-    it("wait longer only after automatic ones, not after failed chats", async () => {
+    it("wait longer only after automatic ones, not after failed chats or when the user tries", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       onTestFinished(() => void vi.useRealTimers());
       client.endpoint.token = undefined;
@@ -215,6 +216,22 @@ describe("the log", () => {
       vi.advanceTimersByTime(10_000);
       await client.connection.refresh();
       expect(client.logs.at(-1)).toContain("Attempt 4 failed, next in 20 s");
+      await client.connection.reconnect();
+      expect(client.logs.at(-1)).toContain("Attempt 5 failed, next in 20 s");
+
+      // Once it has worked, the next failure starts anew.
+      client.endpoint.token = TOKEN;
+      await client.connection.reconnect();
+      client.endpoint.token = undefined;
+      await client.connection.reconnect();
+      expect(client.logs.at(-1)).toContain("Attempt 1 failed, next in 10 s");
+    });
+
+    it("end with the extension, even if a chat fails afterwards", async () => {
+      client.dispose();
+      client.logs.length = 0;
+      await client.connection.reportFailure(new GatewayUnreachableError(gateway.url, new Error("refused")));
+      expect(client.logs).toEqual([]);
     });
   });
 

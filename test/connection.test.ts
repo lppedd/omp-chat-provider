@@ -149,9 +149,9 @@ describe("the connection to the gateway", () => {
   });
 
   describe("the setup", () => {
-    const refresh = vi.fn(async () => []);
+    const reconnect = vi.fn(async () => {});
 
-    const createSetup = () => new GatewaySetup({} as never, endpoint, { refresh: refresh } as never);
+    const createSetup = () => new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never);
 
     const createWizard = (connection = {} as GatewayConnection) => {
       const none = {} as never;
@@ -171,7 +171,7 @@ describe("the connection to the gateway", () => {
      * Runs the setup with these answers, and returns its steps.
      */
     const configure = async (...answers: Answer[]) => {
-      refresh.mockClear();
+      reconnect.mockClear();
       const user = scriptedUser();
       user.answers.push(...answers);
       await createWizard().configure();
@@ -182,7 +182,7 @@ describe("the connection to the gateway", () => {
       await configure(`${NEW}/v1`, "secret");
       expect(endpoint.getUrl()).toBe(NEW);
       expect(await endpoint.getToken(NEW)).toBe("secret");
-      expect(refresh).toHaveBeenCalledOnce();
+      expect(reconnect).toHaveBeenCalledOnce();
     });
 
     it("changes nothing if it is cancelled at the token", async () => {
@@ -190,7 +190,7 @@ describe("the connection to the gateway", () => {
       await configure(NEW, undefined);
       expect(endpoint.getUrl()).toBe(OLD);
       expect(await endpoint.getToken(OLD)).toBe("old");
-      expect(refresh).not.toHaveBeenCalled();
+      expect(reconnect).not.toHaveBeenCalled();
     });
 
     it("keeps the token on Enter, but only offers it for its own gateway", async () => {
@@ -250,7 +250,7 @@ describe("the connection to the gateway", () => {
 
         for (const error of errors) {
           show.mockClear();
-          const gateway = { refresh: refresh, error: error };
+          const gateway = { refresh: async () => {}, error: error };
           await new GatewaySetup({ globalState: globalState } as never, endpoint, gateway as never).welcome();
           messages.push(show.mock.calls.length);
         }

@@ -13,6 +13,7 @@ import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
+import { GatewayTokenError, GatewayUrlError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { timeZone } from "../time.ts";
@@ -99,6 +100,23 @@ type MenuEntry = QuickPickItem &
   );
 
 /**
+ * The entry that reads the models again.
+ */
+const REFRESH_MODELS: MenuEntry = {
+  label: "$(refresh) Refresh Models",
+  command: CommandId.Refresh,
+};
+
+/**
+ * Takes the place of `REFRESH_MODELS`, but as the first entry, while the gateway can't be
+ * reached. The command is the same, because connecting means reading the models.
+ */
+const RETRY_CONNECTION: MenuEntry = {
+  label: "$(refresh) Retry Connection",
+  command: CommandId.Refresh,
+};
+
+/**
  * The entries of the menu, in this order.
  */
 const MENU: readonly MenuEntry[] = [
@@ -110,10 +128,7 @@ const MENU: readonly MenuEntry[] = [
     label: "$(key) Set Gateway Token",
     step: Step.Token,
   },
-  {
-    label: "$(refresh) Refresh Models",
-    command: CommandId.Refresh,
-  },
+  REFRESH_MODELS,
   {
     label: "$(graph) Show Quotas",
     step: Step.Quotas,
@@ -220,7 +235,7 @@ export class ManagementWizard {
     const picked = await this.panel.pick({
       title: "OMP Chat Provider",
       placeholder: this.connectionStatus(),
-      items: MENU,
+      items: this.menuEntries(),
       active: state.active,
     });
 
@@ -349,6 +364,20 @@ export class ManagementWizard {
 
     await this.utilityModels.set(model, picked.value);
     return undefined;
+  }
+
+  /**
+   * Offers to try again first if that can help. A rejected token or an address that isn't
+   * valid has to be corrected instead, so the menu then stays as it is.
+   */
+  private menuEntries(): readonly MenuEntry[] {
+    const { error } = this.connection;
+
+    if (error === undefined || error instanceof GatewayTokenError || error instanceof GatewayUrlError) {
+      return MENU;
+    }
+
+    return [RETRY_CONNECTION, ...MENU.filter((entry) => entry !== REFRESH_MODELS)];
   }
 
   private connectionStatus(): string {

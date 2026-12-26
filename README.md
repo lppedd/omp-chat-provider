@@ -59,7 +59,7 @@ Click the status bar item to open the extension's menu, where **Show Quotas** ge
 - **The numbers look old?** They are updated after a chat reply, but at most every 5 minutes.
 - **You have saved resets?** Run `omp usage reset` in a terminal to use one.
 - **The status bar shows an error?** The gateway can't be used. Hover over the status bar item to see why, or run **OMP Chat Provider: Show Logs**
-  for the details.
+  for the details. Is the gateway running again? Click the item and choose **Retry Connection** to connect right away.
 
 ### Let a small model do the small jobs
 

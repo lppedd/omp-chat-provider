@@ -247,8 +247,34 @@ describe("the commands", () => {
     client.reconnect();
     expect(await status()).toMatch(/^Connecting to http/);
     await gateway.stop();
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     expect(await status()).toMatch(/^Error: Cannot reach/);
+  });
+
+  it("offer to connect again first, but only while the gateway can't be reached", async () => {
+    const labels = async () => {
+      const { shown } = await run(CommandId.Manage);
+      return shown[0]!.items.map(({ label }) => label.replace(/^\S+ /, ""));
+    };
+
+    const usual = await labels();
+    expect(usual).toContain("Refresh Models");
+    client.endpoint.token = undefined;
+    await client.connection.reconnect();
+    expect(await labels()).toEqual(usual);
+
+    client.endpoint.token = TOKEN;
+    await gateway.stop();
+    await client.connection.reconnect();
+    const others = usual.filter((label) => label !== "Refresh Models");
+    expect(await labels()).toEqual(["Retry Connection", ...others]);
+
+    gateway = await startGateway();
+    client.endpoint.url = gateway.url;
+    const show = vi.spyOn(window, "showInformationMessage");
+    await run(CommandId.Manage, "Retry Connection");
+    expect(show).toHaveBeenLastCalledWith("OMP gateway connected: 1 chat models.");
+    expect(await labels()).toEqual(usual);
   });
 
   it("end when an entry is cancelled", async () => {
@@ -287,7 +313,7 @@ describe("the commands", () => {
 
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     const detail = async () => {
       const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
       return shown[0]!.items[0].detail;
@@ -295,7 +321,7 @@ describe("the commands", () => {
 
     expect(await detail()).toBe("The gateway has no models for chats.");
     await gateway.stop();
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     expect(await detail()).toContain("Cannot reach");
     expect(settings.size).toBe(0);
   });

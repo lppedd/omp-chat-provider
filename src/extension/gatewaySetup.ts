@@ -70,7 +70,7 @@ export class GatewaySetup {
         location: ProgressLocation.Window,
         title: "Connecting to the OMP gateway…",
       },
-      async () => this.connection.refresh(true),
+      async () => this.connection.reconnect(),
     );
 
     if (this.connection.error !== undefined) {

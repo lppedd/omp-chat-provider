@@ -8,6 +8,8 @@
   - Local chats still open, but you have to select the model again.
   - Choose the utility model again with **Set Utility Model**. If you set it in `settings.json`, replace `omp/` with `omp-chat-provider/`.
   - Models that you pinned or hid, and the thinking effort you picked for a model, have to be set again.
+- While the gateway can't be reached, the menu of the status bar item starts with **Retry Connection**. Choose it after you have started
+  the gateway, so that you don't have to wait for the next automatic attempt, which can be 5 minutes away.
 
 ## 0.6.0
 
