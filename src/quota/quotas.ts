@@ -26,8 +26,9 @@ const NOT_UPDATED = "The quotas could not be updated.";
 /**
  * Keeps the quotas of all accounts behind the gateway.
  *
- * They are read when the gateway connects, after a chat reply and when the user opens the list.
- * The first two wait until the last attempt is 5 minutes old. After a failure, they are
+ * They are read when the gateway connects, after a chat reply, and when the user opens the
+ * list, refreshes the models or retries the connection. What the user asks for happens at
+ * once, and the rest waits until the last attempt is 5 minutes old. After a failure, they are
  * also read again by themselves, so that the notice about it goes away once it's no
  * longer true. This doesn't apply if the gateway doesn't let our token read them, because
  * that rarely changes, and nothing is broken.

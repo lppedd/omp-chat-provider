@@ -129,9 +129,10 @@ What the saved copy can't do:
 ## Quotas
 
 - They come from the gateway's `/v1/usage`, never from the providers. The gateway caches each account for 5 minutes, so asking more often is
-  pointless. They are read when the gateway connects, after replies, when the list opens, and every 5 minutes after a failure.
+  pointless. They are read when the gateway connects, after replies, and every 5 minutes after a failure, but not before the last attempt is
+  5 minutes old. When the user opens the list, or chooses **Refresh Models** or **Retry Connection**, they are read at once.
 - If the gateway refuses our token with a 403, as it does with the tokens of `--clients`, that is only information. They are then read again
-  when the gateway connects, after replies and when the list opens, but not every 5 minutes.
+  in all these cases, except every 5 minutes.
 - Saved resets are only shown, because the gateway has no route to use one. That takes `omp usage reset`.
 
 ## Log

@@ -187,7 +187,7 @@ describe("the commands", () => {
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id, ...args) =>
       id === "setContext" ? void context.set(args[0], args[1]) : registered.get(id)!(),
     );
-    const setup = new GatewaySetup({} as never, endpoint, client.connection);
+    const setup = new GatewaySetup({} as never, endpoint, client.connection, client.quotas);
     const wizard = new ManagementWizard(
       new Panel(),
       extensionSettings,
@@ -309,6 +309,35 @@ describe("the commands", () => {
     client.endpoint.url = gateway.url;
     await registered.get(CommandId.RetryConnection)!();
     expect(visible()).toEqual([CommandId.RefreshModels]);
+  });
+
+  describe("and the quotas", () => {
+    const reads = () => gateway.requests.filter(({ path }) => path === "/v1/usage").length;
+
+    // Every test starts after the first read, and with one attempt to connect.
+    beforeEach(async () => {
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+    });
+
+    it.each([CommandId.RefreshModels, CommandId.RetryConnection])(
+      "read them at once with %s, however recent they are",
+      async (command) => {
+        // Connecting alone leaves them as they are for 5 minutes.
+        await client.connection.reconnect();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(1);
+
+        await registered.get(command)!();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(2);
+
+        // If they are due anyway, they are still read only once.
+        client.quotas["dueAt"] = 0;
+        await registered.get(command)!();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(3);
+      },
+    );
   });
 
   it("end when an entry is cancelled", async () => {

@@ -4,6 +4,7 @@ import { commands, ProgressLocation, window } from "vscode";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../injectionTokens.ts";
+import { Quotas } from "../quota/quotas.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewayConnection } from "./gatewayConnection.ts";
 import { StoredGatewayEndpoint } from "./storedGatewayEndpoint.ts";
@@ -21,6 +22,7 @@ export class GatewaySetup {
     @Inject(IExtensionContext) private readonly context: ExtensionContext,
     @Inject(StoredGatewayEndpoint) private readonly endpoint: StoredGatewayEndpoint,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
+    @Inject(Quotas) private readonly quotas: Quotas,
   ) {}
 
   /**
@@ -63,6 +65,10 @@ export class GatewaySetup {
   /**
    * Reads the models again and tells the user how it went. Until then, the status bar
    * shows that something is going on. A gateway that doesn't answer is given up after 15 seconds.
+   *
+   * The quotas are read again too, however recent they are, because whoever asks for a
+   * refresh expects everything to be new. The message doesn't wait for them. If they
+   * can't be read, the status bar tells it.
    */
   async refresh(): Promise<void> {
     await window.withProgress(
@@ -76,6 +82,7 @@ export class GatewaySetup {
     if (this.connection.error !== undefined) {
       void this.offerFix(this.connection.error);
     } else {
+      void this.quotas.refresh();
       void window.showInformationMessage(
         `OMP gateway connected: ${this.connection.discovery?.models.length ?? 0} chat models.`,
       );
