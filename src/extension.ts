@@ -80,8 +80,8 @@ export function activate(context: ExtensionContext): void {
  * Called by VS Code when the extension stops.
  *
  * VS Code waits for the returned promise, for up to 5 seconds when it closes, but not for
- * anything in `context.subscriptions`. The components are therefore disposed here. One
- * that fails doesn't keep the others from finishing.
+ * anything in `context.subscriptions`. The components are therefore disposed here.
+ * One that fails doesn't keep the others from finishing.
  */
 export async function deactivate(): Promise<void> {
   if (container !== undefined) {
