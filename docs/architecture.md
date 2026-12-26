@@ -55,7 +55,9 @@ explains much of what follows.
   `test/support/client.ts` too, or cover them in `test:vscode`, which starts the real container.
 - A component listens itself to what it depends on, such as settings, and disposes its listeners. It exists only once something asks for it,
   so `src/extension.ts` must create, directly or through others, whatever has to listen from the start.
-- The container calls `dispose()` on its components when the extension stops. It does not dispose registered values.
+- `deactivate` disposes the container, which calls `dispose()` on every component it has created. VS Code waits for it, so a `dispose()` may
+  return a promise. It must not log after its first `await`, because VS Code closes the log in the meantime.
+- The container does not dispose registered values, such as the log. They belong in `context.subscriptions`.
 - Functions without state, such as those in `convert.ts`, stay plain functions.
 - Objects that live for one request, such as `GatewayClient` and `ResponseWriter`, are created where they are used.
 
