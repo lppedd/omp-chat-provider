@@ -198,12 +198,13 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas after `wait` milliseconds.
+   * Asks for new numbers again after `wait` milliseconds. If the connection has failed by
+   * then, nothing is read, because trying it again is the job of `GatewayConnection`.
    */
   private schedule(wait: number): void {
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.read();
+      this.requestUpdate();
     }, wait);
     this.timer.unref?.();
   }

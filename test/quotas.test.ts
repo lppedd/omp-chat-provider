@@ -533,6 +533,32 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
     });
 
+    it("don't connect again if a read was planned before the connection failed", async () => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "Date"],
+        now: NOW,
+      });
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      await client.chat(model!, [user("Hi")]);
+      expect(client.quotas["timer"]).toBeDefined();
+
+      const { version } = gateway;
+      gateway.version = "away";
+      await client.connection.reconnect();
+      // Only the timer of the quotas is left.
+      client.connection["retryTimer"].cancel();
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(client.connection["latest"].isRunning).toBe(false);
+      expect(client.quotas["latest"].isRunning).toBe(false);
+
+      gateway.version = version;
+      await client.connection.reconnect();
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(2);
+    });
+
     it("are not asked for again right after a failure, except by the user", async () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();
