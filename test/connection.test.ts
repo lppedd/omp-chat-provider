@@ -151,7 +151,9 @@ describe("the connection to the gateway", () => {
   describe("the setup", () => {
     const reconnect = vi.fn(async () => {});
 
-    const createSetup = () => new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never);
+    const quotas = { refresh: async () => undefined } as never;
+
+    const createSetup = () => new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never, quotas);
 
     const createWizard = (connection: GatewayConnection = {} as GatewayConnection) => {
       const none = {} as never;
@@ -251,7 +253,7 @@ describe("the connection to the gateway", () => {
         for (const error of errors) {
           show.mockClear();
           const gateway = { refresh: async () => {}, error: error };
-          await new GatewaySetup({ globalState: globalState } as never, endpoint, gateway as never).welcome();
+          await new GatewaySetup({ globalState: globalState } as never, endpoint, gateway as never, quotas).welcome();
           messages.push(show.mock.calls.length);
         }
 

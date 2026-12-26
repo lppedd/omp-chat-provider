@@ -26,11 +26,12 @@ const NOT_UPDATED = "The quotas could not be updated.";
 /**
  * Keeps the quotas of all accounts behind the gateway.
  *
- * They are read when the gateway connects, after a chat reply and when the user opens the list.
- * The first two wait until the last attempt is 5 minutes old. After a failure, they are
- * also read again by themselves, so that the notice about it goes away once it's no
- * longer true. This doesn't apply if the gateway doesn't let our token read them, because
- * that rarely changes, and nothing is broken.
+ * They are read when the gateway connects, after a chat reply, and when the user opens the
+ * list, refreshes the models, retries the connection or enters the address or the token.
+ * What the user asks for happens at once, and the rest waits until the last attempt is
+ * 5 minutes old. After a failure, they are also read again by themselves, so that the
+ * notice about it goes away once it's no longer true. This doesn't apply if the gateway
+ * doesn't let our token read them, because that rarely changes, and nothing is broken.
  */
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
@@ -50,7 +51,13 @@ export class Quotas implements NoticeSource {
   private dueAt = 0;
 
   private lastError: unknown;
+
+  /**
+   * Set while a read is planned for later. Once that read starts, this is cleared and
+   * `latest` takes over, so a read is either planned or running.
+   */
   private timer: NodeJS.Timeout | undefined;
+  private disposed = false;
 
   /**
    * Fires when the quotas, or the reason why they are missing, may have changed. This is
@@ -129,13 +136,16 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas now. It never throws. After a failure the last known quotas stay,
-   * and the result is what went wrong.
+   * Reads the quotas now, because the user asks for them. This replaces a read that is
+   * planned or already running, because a running one may hang, for example after the
+   * computer slept.
+   *
+   * It never throws. After a failure the last known quotas stay, and the result is what
+   * went wrong.
    */
   async refresh(): Promise<unknown> {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    await this.latest.run((signal) => this.fetch(signal));
+    this.cancel();
+    await this.read();
     return this.failure;
   }
 
@@ -153,7 +163,7 @@ export class Quotas implements NoticeSource {
     const wait = this.dueAt - Date.now();
 
     if (wait <= 0) {
-      void this.refresh();
+      void this.read();
       return;
     }
 
@@ -161,8 +171,8 @@ export class Quotas implements NoticeSource {
   }
 
   dispose(): void {
-    this.latest.abandon();
-    clearTimeout(this.timer);
+    this.disposed = true;
+    this.cancel();
 
     for (const subscription of this.subscriptions) {
       subscription.dispose();
@@ -172,10 +182,30 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas after `wait` milliseconds.
+   * Reads the quotas, or joins a read that is already running.
+   */
+  private async read(): Promise<void> {
+    await this.latest.run((signal) => this.fetch(signal));
+  }
+
+  /**
+   * Drops the read that is planned and the one that is running, if any.
+   */
+  private cancel(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.latest.abandon();
+  }
+
+  /**
+   * Asks for new numbers again after `wait` milliseconds. If the connection has failed by
+   * then, nothing is read, because trying it again is the job of `GatewayConnection`.
    */
   private schedule(wait: number): void {
-    this.timer = setTimeout(() => void this.refresh(), wait);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.requestUpdate();
+    }, wait);
     this.timer.unref?.();
   }
 
@@ -193,9 +223,7 @@ export class Quotas implements NoticeSource {
    */
   private clear(): void {
     const wasRunning = this.latest.isRunning;
-    this.latest.abandon();
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.cancel();
     this.known = [];
     this.fetchedAt = 0;
     this.dueAt = 0;
@@ -203,7 +231,7 @@ export class Quotas implements NoticeSource {
     this.changed.fire();
 
     if (wasRunning) {
-      void this.refresh();
+      void this.read();
     }
   }
 
@@ -213,6 +241,12 @@ export class Quotas implements NoticeSource {
    * again, so that opening the list also helps right after starting the gateway.
    */
   private async fetch(signal: AbortSignal): Promise<void> {
+    // If the extension stops while Refresh Models still connects, that asks for the quotas
+    // afterwards. The log is closed by then, and nobody would stop another attempt.
+    if (this.disposed) {
+      return;
+    }
+
     try {
       if (this.connection.state !== "connected") {
         await (this.connection.state === "failed" ? this.connection.reconnect() : this.connection.refresh());

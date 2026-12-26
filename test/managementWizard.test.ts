@@ -187,7 +187,7 @@ describe("the commands", () => {
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id, ...args) =>
       id === "setContext" ? void context.set(args[0], args[1]) : registered.get(id)!(),
     );
-    const setup = new GatewaySetup({} as never, endpoint, client.connection);
+    const setup = new GatewaySetup({} as never, endpoint, client.connection, client.quotas);
     const wizard = new ManagementWizard(
       new Panel(),
       extensionSettings,
@@ -309,6 +309,67 @@ describe("the commands", () => {
     client.endpoint.url = gateway.url;
     await registered.get(CommandId.RetryConnection)!();
     expect(visible()).toEqual([CommandId.RefreshModels]);
+  });
+
+  describe("and the quotas", () => {
+    const requestsTo = (route: string) => gateway.requests.filter(({ path }) => path === route).length;
+    const reads = () => requestsTo("/v1/usage");
+
+    // Every test starts after the first read, and with one attempt to connect.
+    beforeEach(async () => {
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+    });
+
+    it.each([CommandId.RefreshModels, CommandId.RetryConnection])(
+      "read them at once with %s, however recent they are",
+      async (command) => {
+        // Connecting alone leaves them as they are for 5 minutes.
+        await client.connection.reconnect();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(1);
+
+        await registered.get(command)!();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(2);
+
+        // If they are due anyway, they are still read only once.
+        client.quotas["dueAt"] = 0;
+        await registered.get(command)!();
+        await client.quotas["latest"]["running"];
+        expect(reads()).toBe(3);
+      },
+    );
+
+    it("say that the gateway is connected without waiting for them", async () => {
+      const show = vi.spyOn(window, "showInformationMessage").mockClear();
+      const refresh = vi.spyOn(client.quotas, "refresh").mockReturnValue(new Promise(() => {}));
+      await registered.get(CommandId.RefreshModels)!();
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(show).toHaveBeenCalledExactlyOnceWith("OMP gateway connected: 1 chat models.");
+    });
+
+    it("try to connect only once, and don't read them if that fails", async () => {
+      gateway.version = "away";
+      await registered.get(CommandId.RetryConnection)!();
+      await client.quotas["latest"]["running"];
+      expect(client.connection.state).toBe("failed");
+      expect(requestsTo("/healthz")).toBe(2);
+      expect(reads()).toBe(1);
+    });
+
+    it("don't read them if the extension stops while Refresh Models connects", async () => {
+      client.log.logLevel = 2;
+      gateway.hold = new Promise(() => {});
+      const refreshing = registered.get(CommandId.RefreshModels)!();
+      await vi.waitFor(() => expect(requestsTo("/healthz")).toBe(2));
+      const logged = client.logs.length;
+
+      client.dispose();
+      await refreshing;
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(1);
+      expect(client.logs).toHaveLength(logged);
+    });
   });
 
   it("end when an entry is cancelled", async () => {

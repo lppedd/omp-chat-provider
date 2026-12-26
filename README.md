@@ -55,7 +55,7 @@ needs your attention, you find it there too.
 - **A quota is missing?** OMP can't read the quotas of every provider, and it leaves out accounts whose login has expired. Run `omp usage` in
   a terminal to see what OMP knows. Quotas also need the gateway's main token, not one from `omp auth-gateway serve --clients`.
 - **The numbers look old?** The tooltip gets new ones after a chat reply, and when you click the status bar item and choose
-  **Show Quotas**. OMP keeps the numbers of each account for about 5 minutes, so even then they can be that old.
+  **Show Quotas** or **Refresh Models**. OMP keeps the numbers of each account for about 5 minutes, so even then they can be that old.
 - **You have saved resets?** Run `omp usage reset` in a terminal to use one.
 - **The status bar shows an error?** The gateway can't be used. Hover over the status bar item to see why, or run **OMP Chat Provider: Show Logs**
   for the details. Is the gateway running again? To connect right away, click the item and choose **Retry Connection**, or run

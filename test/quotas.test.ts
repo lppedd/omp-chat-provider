@@ -533,6 +533,32 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
     });
 
+    it("don't connect again if a read was planned before the connection failed", async () => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "Date"],
+        now: NOW,
+      });
+      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      await client.chat(model!, [user("Hi")]);
+      expect(client.quotas["timer"]).toBeDefined();
+
+      const { version } = gateway;
+      gateway.version = "away";
+      await client.connection.reconnect();
+      // Only the timer of the quotas is left.
+      client.connection["retryTimer"].cancel();
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(client.connection["latest"].isRunning).toBe(false);
+      expect(client.quotas["latest"].isRunning).toBe(false);
+
+      gateway.version = version;
+      await client.connection.reconnect();
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(2);
+    });
+
     it("are not asked for again right after a failure, except by the user", async () => {
       gateway.reports = undefined as never;
       const [model] = await client.models();
@@ -613,6 +639,20 @@ describe("quotas and the status bar", () => {
       await client.quotas["latest"]["running"];
       expect(client.quotas.notices).toEqual([]);
       expect(client.quotas.accounts).toHaveLength(1);
+    });
+
+    it("are read anew if the user asks while an earlier read hangs", async () => {
+      await connect();
+      gateway.hold = new Promise(() => {});
+      client.quotas["dueAt"] = 0;
+      client.quotas.requestUpdate();
+      await vi.waitFor(() => expect(reads()).toBe(2));
+
+      gateway.hold = undefined;
+      gateway.reports = [];
+      expect(await client.quotas.refresh()).toBeUndefined();
+      expect(reads()).toBe(3);
+      expect(client.quotas.accounts).toEqual([]);
     });
 
     it("are forgotten together with the gateway they came from", async () => {
