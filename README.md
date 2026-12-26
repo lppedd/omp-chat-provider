@@ -52,11 +52,10 @@ needs your attention, you find it there too.
   <img src="docs/images/notices.png" width="49%" alt="An error that the OMP gateway can't be reached, shown above the status bar">
 </p>
 
-Click the status bar item to open the extension's menu, where **Show Quotas** gets you the latest numbers.
-
 - **A quota is missing?** OMP can't read the quotas of every provider, and it leaves out accounts whose login has expired. Run `omp usage` in
   a terminal to see what OMP knows. Quotas also need the gateway's main token, not one from `omp auth-gateway serve --clients`.
-- **The numbers look old?** They are updated after a chat reply, but at most every 5 minutes.
+- **The numbers look old?** The tooltip gets new ones after a chat reply, and when you click the status bar item and choose
+  **Show Quotas**. OMP keeps the numbers of each account for about 5 minutes, so even then they can be that old.
 - **You have saved resets?** Run `omp usage reset` in a terminal to use one.
 - **The status bar shows an error?** The gateway can't be used. Hover over the status bar item to see why, or run **OMP Chat Provider: Show Logs**
   for the details. Is the gateway running again? Click the item and choose **Retry Connection** to connect right away.
@@ -67,6 +66,12 @@ Run **OMP Chat Provider: Set Utility Model** to choose the OMP model that writes
 changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user settings.
 
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
+
+### Find everything in one menu
+
+Click **OMP Chat Provider** in the status bar to open the extension's menu. You can also run its entries from the Command Palette.
+
+<img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility model and the logs">
 
 ## Set up
 
