@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - **VS Code now knows the models under `omp-chat-provider` instead of `omp`**, so that they can't clash with those of another extension. The
   models look the same, but VS Code treats them as new ones:
