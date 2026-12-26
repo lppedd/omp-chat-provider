@@ -340,6 +340,23 @@ describe("the commands", () => {
       },
     );
 
+    it("say that the gateway is connected without waiting for them", async () => {
+      const show = vi.spyOn(window, "showInformationMessage").mockClear();
+      const refresh = vi.spyOn(client.quotas, "refresh").mockReturnValue(new Promise(() => {}));
+      await registered.get(CommandId.RefreshModels)!();
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(show).toHaveBeenCalledExactlyOnceWith("OMP gateway connected: 1 chat models.");
+    });
+
+    it("try to connect only once, and don't read them if that fails", async () => {
+      gateway.version = "away";
+      await registered.get(CommandId.RetryConnection)!();
+      await client.quotas["latest"]["running"];
+      expect(client.connection.state).toBe("failed");
+      expect(requestsTo("/healthz")).toBe(2);
+      expect(reads()).toBe(1);
+    });
+
     it("don't read them if the extension stops while Refresh Models connects", async () => {
       client.log.logLevel = 2;
       gateway.hold = new Promise(() => {});
