@@ -1,10 +1,11 @@
 # Testing
 
-| Command                | OMP gateway                 | VS Code                | Needs                   |
-| ---------------------- | --------------------------- | ---------------------- | ----------------------- |
-| `npm test`             | Mock                        | Stand-in               | Nothing                 |
-| `npm run test:gateway` | Real, scripted provider API | Stand-in               | `OMP_BIN`               |
-| `npm run test:vscode`  | Real, scripted provider API | Real, with the `.vsix` | `OMP_BIN`, `VSCODE_BIN` |
+| Command                   | OMP gateway                 | VS Code                | Needs                   |
+| ------------------------- | --------------------------- | ---------------------- | ----------------------- |
+| `npm test`                | Mock                        | Stand-in               | Nothing                 |
+| `npm run test:gateway`    | Real, scripted provider API | Stand-in               | `OMP_BIN`               |
+| `npm run test:vscode`     | Real, scripted provider API | Real, with the `.vsix` | `OMP_BIN`, `VSCODE_BIN` |
+| `npm run capture:prompts` | Mock                        | Real, with the `.vsix` | `VSCODE_BIN`            |
 
 `npm run check` includes `npm test`. No test needs an account, and nothing is sent to a real provider.
 
@@ -25,6 +26,9 @@ OMP_BIN=/path/to/omp VSCODE_BIN=/path/to/code xvfb-run -a npm run test:vscode
 Both variables take other versions too. The tests start OMP with the option `--no-extensions`, which it has since 19.8.12. To move the
 project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 
+`npm run capture:prompts` is not a test of the whole extension. It compares VS Code's system prompts, also those of subagents, with
+the sentences that we remove. [updateCopilotMentions.md](updateCopilotMentions.md) says when to run it, and how to read its report.
+
 ## How the tests are built
 
 - `test/support/vscode.ts` is a small stand-in for the `vscode` module, which exists only inside VS Code. Tests import from `vscode`,
@@ -33,8 +37,8 @@ project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 - `test/support/gateway.ts` is the mock gateway, and `test/support/client.ts` connects the extension's components to a gateway without
   VS Code.
 - `test/live/stack.ts` starts the real broker and gateway against scripted APIs of Anthropic, Kimi and OMP's own pass.
-- `test/live/vscode.ts` runs without a build step, because Node 22.18 and newer ignore types. This only works for types that can simply
-  be left out, so use no enums or parameter properties in it and the files it imports.
+- `test/live/vscode.ts` and `test/live/prompts.ts` run without a build step, because Node 22.18 and newer ignore types. This only works
+  for types that can simply be left out, so use no enums or parameter properties in them and the files they import.
 - `test/live/driver/driver.cjs` is a tiny extension that lets the test run VS Code's commands. It stays JavaScript, because VS Code
   loads it.
 
@@ -43,8 +47,8 @@ project to a newer OMP, follow [updateOmp.md](updateOmp.md).
 - `.github/workflows/ci.yml` runs for every pull request, every push to `main` and every version tag: formatting and lint, and at the
   same time types, `npm test` and the package. If the latter pass, the gateway tests follow. All of it runs on Linux.
 - The gateway tests are `npm run test:gateway`, with the OMP version named in `ci.yml`.
-- `npm run test:vscode` and `npm run compare:omp` don't run there. Run them by hand, as [CONTRIBUTING.md](../CONTRIBUTING.md) and
-  [updateOmp.md](updateOmp.md) say.
+- `npm run test:vscode`, `npm run capture:prompts` and `npm run compare:omp` don't run there. Run them by hand, as
+  [CONTRIBUTING.md](../CONTRIBUTING.md), [updateCopilotMentions.md](updateCopilotMentions.md) and [updateOmp.md](updateOmp.md) say.
 - For a version tag, such as `v0.7.0`, the build also keeps the `.vsix` as an artifact of the run for 90 days. The tag must match the
   version in `package.json`. To make the `.vsix` again, start the workflow by hand for the tag. The `.vsix` is there before the gateway
   tests end, so wait until the whole run has passed, and then attach it to the GitHub release by hand.
@@ -63,6 +67,9 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 - The message ids and phases of an OpenAI model over two turns in the Copilot harness.
 - Two Local chats with an OpenAI model that start the same, each with a name of its own in all its requests.
 - `/compact` in both harnesses: Copilot's request uses the prompt cache, and Local's stays out of it.
+- VS Code's prompt unchanged by default, and without the mentions of Copilot with `removeCopilotMentions` on, with a Claude model in the
+  Local harness and an OpenAI model in both. This fails if VS Code has a new wording with the full name. Then follow
+  [updateCopilotMentions.md](updateCopilotMentions.md).
 - A commit message generated by the utility model.
 - The token count of a full HD image, asked through VS Code's API for a high-resolution and an older Claude model.
 - The glyph in the status bar, and quotas and saved resets in its tooltip and the list.

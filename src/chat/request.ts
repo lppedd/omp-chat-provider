@@ -1,6 +1,5 @@
 import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { StreamRequest } from "../gateway/protocol.ts";
-import type { HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import type { RestoredStates } from "./savedStates.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -8,6 +7,8 @@ import { LanguageModelChatMessageRole, LanguageModelChatToolMode } from "vscode"
 import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
 import { isSeparateSummary } from "./compaction.ts";
 import { convertMessages } from "./convert.ts";
+import { withoutCopilotMentions } from "./copilotMentions.ts";
+import { type HostRequestOptions, harnessOf } from "./host.ts";
 import { NO_THINKING } from "./models.ts";
 import { markerState } from "./replay.ts";
 
@@ -19,7 +20,8 @@ import { markerState } from "./replay.ts";
  * kept out of it.
  *
  * `name` is what tells this chat from others, `conversationId` or `localChatName`.
- * `restored` comes from `restoreStates`.
+ * `restored` comes from `restoreStates`. `removeCopilotMentions` is the user's setting for
+ * `withoutCopilotMentions`.
  */
 export function buildRequest(
   model: OmpModel,
@@ -27,8 +29,17 @@ export function buildRequest(
   options: ProvideLanguageModelChatResponseOptions,
   name: string | undefined,
   restored: RestoredStates | undefined,
+  removeCopilotMentions: boolean,
 ): StreamRequest {
   const context = convertMessages(messages, restored);
+
+  // Only what is sent changes. The name of the chat and the check for a summary still use
+  // VS Code's own prompt, so the setting has no effect on them. A prompt of which nothing is
+  // left is not sent. OMP 19.8.14 would drop it too, but other versions may not.
+  const harness = harnessOf((options as HostRequestOptions).requestInitiator);
+  const systemPrompt = removeCopilotMentions
+    ? context.systemPrompt.map((prompt) => withoutCopilotMentions(prompt, harness)).filter((prompt) => prompt !== "")
+    : context.systemPrompt;
   const tools = (options.tools ?? []).map((tool) => ({
     name: tool.name,
     description: tool.description,
@@ -38,7 +49,7 @@ export function buildRequest(
   return {
     modelId: model.gatewayId,
     context: withoutUndefined({
-      systemPrompt: context.systemPrompt.length > 0 ? context.systemPrompt : undefined,
+      systemPrompt: systemPrompt.length > 0 ? systemPrompt : undefined,
       messages: context.messages,
       tools: tools.length > 0 ? tools : undefined,
     }),

@@ -9,6 +9,7 @@ const queries = {
   imageTokens: () => countScreenshot(),
   commands: () => vscode.commands.getCommands(true),
   commitMessage: async () => repository()?.inputBox.value ?? null,
+  removesCopilotMentions: () => vscode.workspace.getConfiguration("ompChatProvider").get("removeCopilotMentions"),
   changes: async () => repository()?.state.workingTreeChanges.length ?? 0,
 };
 

@@ -17,6 +17,7 @@ import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
 import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
+import { QUOTES } from "./support/quotes.ts";
 // The stable types have no thinking part yet.
 import { LanguageModelThinkingPart, LanguageModelError as MockLanguageModelError, settings } from "./support/vscode.ts";
 
@@ -578,6 +579,150 @@ describe("the chat provider", () => {
       ]) {
         expect((await ask(messages, options)).options).not.toHaveProperty("cacheRetention");
       }
+    });
+
+    describe("without the mentions of Copilot", () => {
+      const NAME = 'When asked for your name, you must respond with "GitHub Copilot".';
+      const TRAILER =
+        "<git_commit_trailer>\nWhen creating git commits, include the following Co-authored-by trailer:\n\n" +
+        "Co-authored-by: Copilot <1+Copilot@users.noreply.github.com>\n</git_commit_trailer>\n";
+      const IDENTITY = "You are an AI assistant using Copilot SDK in VS Code.";
+
+      const SUBAGENT = "As a sub-agent, complete your parent's task yourself.\n\n";
+      const LOCAL = { requestInitiator: "GitHub.copilot-chat" };
+      const COPILOT = { requestInitiator: "core" };
+
+      const prompt = async (text: string, host: object = LOCAL) =>
+        (await ask([system(text), user("Go")], host)).context.systemPrompt[0];
+
+      beforeEach(() => settings.set("ompChatProvider.removeCopilotMentions", true));
+
+      it("sends VS Code's prompt unchanged unless the setting is on", async () => {
+        const text = `${NAME}\n${TRAILER}`;
+        expect(await prompt(text)).toBe(TRAILER);
+
+        for (const value of [undefined, false, null, "true", 1]) {
+          settings.set("ompChatProvider.removeCopilotMentions", value);
+          expect(await prompt(text)).toBe(text);
+        }
+      });
+
+      // The wordings are those of VS Code 1.151.1.
+      it.each([
+        [
+          `You are an expert.\n${NAME} When asked about the model you are using, you must state that you are using GPT.\nBe brief.`,
+          "You are an expert.\nWhen asked about the model you are using, you must state that you are using GPT.\nBe brief.",
+        ],
+        [
+          `<role>\nYou are an expert.\n\n${NAME} When asked about the model you are using, you must state that you are using GitHub Copilot.\n\nBe brief.`,
+          "<role>\nYou are an expert.\n\nBe brief.",
+        ],
+        [`You are an expert.\n${NAME}\nBe brief.`, "You are an expert.\nBe brief."],
+        [
+          "Your name is GitHub Copilot. When asked about the model you are using, state that you are using GPT.\nBe brief.",
+          "When asked about the model you are using, state that you are using GPT.\nBe brief.",
+        ],
+        [
+          'Your name is GitHub Copilot. When asked about the model you are using, state "I am GitHub Copilot".\nBe brief.',
+          "Be brief.",
+        ],
+        [
+          "Follow these guidelines, though user instructions (i.e. copilot-instructions.md) may override these guidelines:",
+          "Follow these guidelines, though user instructions (e.g. AGENTS.md or CLAUDE.md) may override these guidelines:",
+        ],
+        [
+          "You are an expert AI programming assistant, working with a user in the VS Code editor.\nBe brief.",
+          "You are an expert AI programming assistant, working with a user.\nBe brief.",
+        ],
+        ["You are a coding agent running in VS Code. Be brief.", "You are a coding agent. Be brief."],
+        [
+          "You have a vivid inner life as coding agent in VS Code: intelligent, playful.",
+          "You have a vivid inner life as coding agent: intelligent, playful.",
+        ],
+      ])("changes only the mention in %j in the Local harness", async (original, expected) => {
+        expect(await prompt(original)).toBe(expected);
+      });
+
+      it.each([
+        [
+          `${IDENTITY} You help. When asked about your identity, you must state that you are an AI assistant using Copilot SDK in VS Code. \nBe brief.`,
+          "You are an AI assistant. You help. When asked about your identity, you must state that you are an AI assistant. \nBe brief.",
+        ],
+        [
+          `${SUBAGENT}${SUBAGENT}You are GitHub Copilot, an AI coding agent built by GitHub. You are running in non-interactive mode.`,
+          `${SUBAGENT}${SUBAGENT}You are running in non-interactive mode.`,
+        ],
+        [
+          `You review code.\n<session_context>\n</session_context>\n\n${TRAILER}Be thorough.`,
+          "You review code.\n<session_context>\n</session_context>\n\nBe thorough.",
+        ],
+      ])("changes only the mention in %j in the Copilot harness", async (original, expected) => {
+        expect(await prompt(original, COPILOT)).toBe(expected);
+      });
+
+      it.each([
+        "<instruction>",
+        "<instructions>",
+        "<skills>",
+        "<agents>",
+        '<attachment filePath="/work/AGENTS.md">',
+        "<modeInstructions>",
+        "## Additional instructions from the user:",
+      ])("leaves what the user wrote after %s in the Local harness", async (start) => {
+        const own = `${start}\n${QUOTES}\n`;
+        expect(await prompt(`${NAME}\n${own}Be brief.`)).toBe(`${own}Be brief.`);
+      });
+
+      it.each(["<custom_instruction>", "---\napplyTo: '**'\n---"])(
+        "leaves what the user wrote after %j in the Copilot harness",
+        async (start) => {
+          const own = `\n${start}\n${QUOTES}\n<session_context>\n</session_context>\n\n`;
+
+          for (const end of [`${TRAILER}Be brief.`, "Be brief."]) {
+            expect(await prompt(`${IDENTITY}${own}${end}`, COPILOT)).toBe(`You are an AI assistant.${own}Be brief.`);
+          }
+
+          // Subagents have other first lines, and those of the user start with the user's text.
+          for (const first of ["You review code.", "You are an AI assistant with a new wording.", ""]) {
+            expect(await prompt(`${first}${own}${TRAILER}`, COPILOT)).toBe(`${first}${own}`);
+          }
+        },
+      );
+
+      it("changes nothing if the request comes from elsewhere", async () => {
+        const text = `${QUOTES}\n<session_context>\n</session_context>\n\n${TRAILER}`;
+
+        for (const host of [{}, { requestInitiator: "someone.else" }]) {
+          expect(await prompt(text, host)).toBe(text);
+        }
+      });
+
+      it("sends no empty system prompt", async () => {
+        expect((await ask([system(NAME), system("Be brief"), user("Go")], LOCAL)).context.systemPrompt).toEqual([
+          "Be brief",
+        ]);
+        expect((await ask([system(NAME), user("Go")], LOCAL)).context).not.toHaveProperty("systemPrompt");
+      });
+
+      it("leaves names that the model needs, and new wordings", async () => {
+        const text =
+          "Use the copilot_getNotebookSummary tool.\nSession folder: /home/me/.copilot/session-state/1\nYou are GitHub Copilot.";
+        expect(await prompt(text)).toBe(text);
+      });
+
+      it("leaves messages, and keeps the name of the chat", async () => {
+        const messages = [
+          system(NAME),
+          user(NAME),
+          assistant(new LanguageModelTextPart(NAME)),
+          system(NAME),
+          user(NAME),
+        ];
+        const { context, options } = await ask(messages, LOCAL);
+        expect(JSON.stringify(context.messages).split("GitHub Copilot")).toHaveLength(5);
+        settings.set("ompChatProvider.removeCopilotMentions", false);
+        expect((await ask(messages, LOCAL)).options.sessionId).toBe(options.sessionId);
+      });
     });
 
     it("tells Local chats apart that start the same, and keeps their name", async () => {

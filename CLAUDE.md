@@ -15,5 +15,7 @@ Read these when the task touches their subject:
 - `docs/tokenCounts.md`: read it before changing which thinking the token estimate counts.
 - `docs/updateOmp.md`: follow it to test with a newer OMP and to move the project to it. Never just replace the version number.
 - `docs/updateImageTokens.md`: follow it to update the image token formulas from OMP.
+- `docs/updateCopilotMentions.md`: follow it to check a new VS Code for changed mentions of Copilot in its system prompts, and before
+  changing `src/chat/copilotMentions.ts`.
 
 When reporting, say what was run live and what was only read in source code.

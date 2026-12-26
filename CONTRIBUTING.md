@@ -12,6 +12,8 @@ that the approach can be discussed before you put work into it.
 - [docs/tokenCounts.md](docs/tokenCounts.md): which thinking the token estimate counts, and why.
 - [docs/updateOmp.md](docs/updateOmp.md): how to test with a newer OMP, and move the project to it.
 - [docs/updateImageTokens.md](docs/updateImageTokens.md): how to bring the image token formulas up to date with a newer OMP.
+- [docs/updateCopilotMentions.md](docs/updateCopilotMentions.md): how to follow VS Code when it changes what its system prompts say about
+  Copilot.
 
 ## Reporting a bug
 
@@ -35,16 +37,17 @@ npm run check
 To try a change, press F5 in VS Code. This builds the extension and opens a second window with it. To chat there, you also need a
 running OMP gateway, as described in the [README](README.md).
 
-| Command                | What it does                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `npm run format:fix`   | Formats everything with Prettier                                                 |
-| `npm run lint:fix`     | Corrects blank lines and long objects                                            |
-| `npm run check`        | Formatting, lint, types, tests against a mock gateway, and the build             |
-| `npm run package`      | Writes the `.vsix`, with minified code                                           |
-| `npm run test:gateway` | Tests against a real OMP gateway, see [docs/testing.md](docs/testing.md)         |
-| `npm run test:vscode`  | Tests in a real VS Code, see [docs/testing.md](docs/testing.md)                  |
-| `npm run icons`        | Makes `icon.png` and `icons.woff` again, after a change of a drawing in `media/` |
-| `npm run compare:omp`  | Compares the image tokens with an OMP release. Needs access to npm               |
+| Command                   | What it does                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `npm run format:fix`      | Formats everything with Prettier                                                 |
+| `npm run lint:fix`        | Corrects blank lines and long objects                                            |
+| `npm run check`           | Formatting, lint, types, tests against a mock gateway, and the build             |
+| `npm run package`         | Writes the `.vsix`, with minified code                                           |
+| `npm run test:gateway`    | Tests against a real OMP gateway, see [docs/testing.md](docs/testing.md)         |
+| `npm run test:vscode`     | Tests in a real VS Code, see [docs/testing.md](docs/testing.md)                  |
+| `npm run icons`           | Makes `icon.png` and `icons.woff` again, after a change of a drawing in `media/` |
+| `npm run capture:prompts` | Compares the system prompts of a VS Code with the sentences that we remove       |
+| `npm run compare:omp`     | Compares the image tokens with an OMP release. Needs access to npm               |
 
 ## Pull requests
 
