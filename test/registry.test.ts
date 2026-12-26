@@ -57,7 +57,7 @@ describe("the model registry", () => {
       expect(await adding).toHaveLength(1);
       expect(run).not.toHaveBeenCalled();
       gateway.models = [];
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       await client.provider.provideLanguageModelChatInformation({ silent: false }, {} as never);
       expect(run).toHaveBeenCalledOnce();
     });

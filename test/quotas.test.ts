@@ -275,7 +275,7 @@ describe("quotas and the status bar", () => {
         ["Click to open the menu, then choose Set Gateway Token."],
       ]);
       client.endpoint.token = TOKEN;
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(tooltip()).not.toContain("codicon");
     });
@@ -315,7 +315,7 @@ describe("quotas and the status bar", () => {
 
       gateway = await startGateway();
       client.endpoint.url = gateway.url;
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(client.connection.notices).toEqual([]);
       expect(item().text).toBe("$(omp-chat-provider) OMP Chat Provider");
     });
@@ -331,7 +331,7 @@ describe("quotas and the status bar", () => {
         const [model] = await client.models();
         await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
         gateway.version = "away";
-        await client.connection.refresh(true);
+        await client.connection.reconnect();
         expect(item().text).toBe("$(error) OMP Chat Provider");
         // The quotas are due too, and also want the connection.
         client.quotas["dueAt"] = 0;
@@ -400,7 +400,7 @@ describe("quotas and the status bar", () => {
         ["This extension was tested with version 19, so some features may not work."],
       ]);
       await gateway.stop();
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(client.connection.notices).toMatchObject([{ severity: "error" }]);
     });
 
@@ -415,7 +415,7 @@ describe("quotas and the status bar", () => {
       await connect();
       logged("info");
       gateway.models = [...gateway.models, {}];
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       logged("warn");
 
       gateway.reports = undefined as never;
@@ -429,7 +429,7 @@ describe("quotas and the status bar", () => {
       expect(client.levels.at(-1)).toBe("warn");
 
       client.endpoint.token = undefined;
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       logged("error");
       expect(client.logs.at(-1)).toContain('Run "OMP Chat Provider: Set Gateway Token"');
     });
@@ -439,7 +439,7 @@ describe("quotas and the status bar", () => {
       await client.connection.refresh();
       const before = item().tooltip;
       expect(tooltip()).toContain("Is <code>omp auth-gateway serve</code> running?");
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(item().tooltip).toBe(before);
     });
 

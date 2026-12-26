@@ -247,7 +247,7 @@ describe("the commands", () => {
     client.reconnect();
     expect(await status()).toMatch(/^Connecting to http/);
     await gateway.stop();
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     expect(await status()).toMatch(/^Error: Cannot reach/);
   });
 
@@ -287,7 +287,7 @@ describe("the commands", () => {
 
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     const detail = async () => {
       const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
       return shown[0]!.items[0].detail;
@@ -295,7 +295,7 @@ describe("the commands", () => {
 
     expect(await detail()).toBe("The gateway has no models for chats.");
     await gateway.stop();
-    await client.connection.refresh(true);
+    await client.connection.reconnect();
     expect(await detail()).toContain("Cannot reach");
     expect(settings.size).toBe(0);
   });

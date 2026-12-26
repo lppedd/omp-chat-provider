@@ -11,22 +11,12 @@ import { LatestRun } from "../latestRun.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
+import { RetryTimer } from "./retryTimer.ts";
 
 /**
  * How long the last answer counts as current: 15 seconds.
  */
 const FRESH_MS = 15_000;
-
-/**
- * How long to wait after the first failure: 10 seconds. The wait doubles with every
- * automatic attempt.
- */
-const FIRST_RETRY_MS = 10_000;
-
-/**
- * The longest wait between two attempts: 5 minutes.
- */
-const MAX_RETRY_MS = 5 * 60_000;
 
 /**
  * `connecting` lasts until the first attempt to reach the current gateway has ended.
@@ -40,13 +30,14 @@ export type ConnectionState = "connecting" | "connected" | "failed";
  * Connecting means reading the models, because only that request shows whether the
  * gateway accepts the token. The answer is kept in `discovery`, and `ModelRegistry` makes
  * VS Code's models of it. VS Code asks for them often and at any time, so an answer is
- * good for 15 seconds. If the gateway can't be reached, the last answer stays, and it is
- * tried again after 10 seconds, then at growing intervals of up to 5 minutes.
+ * good for 15 seconds. If the gateway can't be reached, the last answer stays, and
+ * `RetryTimer` decides when it is tried again.
  */
 export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
   private readonly noticesChanged = new EventEmitter<void>();
   private readonly latest = new LatestRun();
+  private readonly retryTimer = new RetryTimer(() => void this.reconnect());
   private readonly log: OutcomeLog;
   private readonly subscription: Disposable;
   private lastDiscovery: Discovery | undefined;
@@ -64,8 +55,6 @@ export class GatewayConnection implements NoticeSource {
    */
   private remarks: readonly Notice[] = [];
 
-  private retry: NodeJS.Timeout | undefined;
-  private retryDelay = FIRST_RETRY_MS;
   private disposed = false;
 
   /**
@@ -84,7 +73,7 @@ export class GatewayConnection implements NoticeSource {
     this.log = new OutcomeLog(log, "connection");
     this.subscription = endpoint.onDidChange(() => {
       this.reset();
-      void this.refresh(true);
+      void this.reconnect();
     });
   }
 
@@ -119,20 +108,26 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
-   * Connects, unless the last attempt is less than 15 seconds old.
+   * Makes sure that the models are up to date, because VS Code wants them. This only asks
+   * the gateway if the last attempt is at least 15 seconds old, and joins an attempt that
+   * is already running.
    *
-   * It never throws. After a failure, `error` says what went wrong. `force` always asks
-   * the gateway. It replaces an attempt that is already running, because that one may use
-   * an old address or token.
+   * Like `reconnect`, it never throws. After a failure, `error` says what went wrong.
    */
-  async refresh(force = false): Promise<void> {
-    if (force) {
-      this.latest.abandon();
-    }
-
-    if (force || this.latest.isRunning || Date.now() - this.refreshedAt >= FRESH_MS) {
+  async refresh(): Promise<void> {
+    if (this.latest.isRunning || Date.now() - this.refreshedAt >= FRESH_MS) {
       await this.latest.run((signal) => this.discover(signal));
     }
+  }
+
+  /**
+   * Asks the gateway in any case. This replaces an attempt that is already running,
+   * because that one may use an old address or token, or have begun before the gateway
+   * went away.
+   */
+  async reconnect(): Promise<void> {
+    this.latest.abandon();
+    await this.latest.run((signal) => this.discover(signal));
   }
 
   /**
@@ -142,7 +137,7 @@ export class GatewayConnection implements NoticeSource {
    */
   async reportFailure(error: unknown): Promise<void> {
     if (isConnectionError(error)) {
-      await this.refresh(true);
+      await this.reconnect();
     }
   }
 
@@ -153,7 +148,7 @@ export class GatewayConnection implements NoticeSource {
    */
   async reportSuccess(): Promise<void> {
     if (this.state === "failed") {
-      await this.refresh(true);
+      await this.reconnect();
     }
   }
 
@@ -161,7 +156,7 @@ export class GatewayConnection implements NoticeSource {
     this.disposed = true;
     this.subscription.dispose();
     this.latest.abandon();
-    clearTimeout(this.retry);
+    this.retryTimer.cancel();
     this.stateChanged.dispose();
     this.noticesChanged.dispose();
   }
@@ -173,7 +168,7 @@ export class GatewayConnection implements NoticeSource {
     this.latest.abandon();
     this.log.reset("The address or the token has changed.");
     this.refreshedAt = 0;
-    this.retryDelay = FIRST_RETRY_MS;
+    this.retryTimer.reset();
     this.lastError = undefined;
     this.remarks = [];
     this.lastDiscovery = undefined;
@@ -185,7 +180,13 @@ export class GatewayConnection implements NoticeSource {
    * Connects once and records the outcome, unless `signal` was aborted in the meantime.
    */
   private async discover(signal: AbortSignal): Promise<void> {
-    clearTimeout(this.retry);
+    // A chat that is cut off when the extension stops still reports its failure. The log
+    // is closed by then, and nobody would stop another attempt.
+    if (this.disposed) {
+      return;
+    }
+
+    this.retryTimer.cancel();
 
     try {
       const url = this.endpoint.getUrl();
@@ -197,7 +198,7 @@ export class GatewayConnection implements NoticeSource {
       }
 
       this.lastError = undefined;
-      this.retryDelay = FIRST_RETRY_MS;
+      this.retryTimer.reset();
       this.lastDiscovery = discovery;
       const { version, models, otherKinds, malformed } = discovery;
       this.remarks = remarksAbout(version, malformed.length);
@@ -215,34 +216,13 @@ export class GatewayConnection implements NoticeSource {
 
       this.lastError = error;
       // Only a change of the settings can help here, and that is noticed anyway.
-      const retry = !(error instanceof GatewayUrlError);
-      this.log.failed("error", describeError(error), retry ? this.retryDelay : undefined);
-
-      if (retry) {
-        this.scheduleRetry();
-      }
+      const wait = error instanceof GatewayUrlError ? undefined : this.retryTimer.schedule();
+      this.log.failed("error", describeError(error), wait);
     }
 
     this.refreshedAt = Date.now();
     this.stateChanged.fire(this.state);
     this.noticesChanged.fire();
-  }
-
-  /**
-   * Tries again later. Only these attempts make the next wait longer. Others, such as
-   * those after a failed chat, can come many at a time and say nothing about how long the
-   * gateway has been away.
-   */
-  private scheduleRetry(): void {
-    if (this.disposed) {
-      return;
-    }
-
-    this.retry = setTimeout(() => {
-      this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
-      void this.refresh(true);
-    }, this.retryDelay);
-    this.retry.unref?.();
   }
 }
 

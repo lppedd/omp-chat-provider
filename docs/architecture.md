@@ -27,8 +27,8 @@ explains much of what follows.
 - `src/log.ts`: how messages look in the log, and how errors are described there. See [Log](#log).
 - `src/latestRun.ts`: what the models and the quotas share for reading them in the background.
 - `src/extension/`: settings, the connection and its setup, commands, the utility model, and the status bar item with its notices.
-  `gatewayConnection.ts` connects, tries again after a failure and knows the state. `settings.ts` checks the extension's own settings, and
-  `storedGatewayEndpoint.ts` has the address and the token.
+  `gatewayConnection.ts` connects and knows the state, and `retryTimer.ts` decides when to try again after a failure. `settings.ts` checks
+  the extension's own settings, and `storedGatewayEndpoint.ts` has the address and the token.
 - `src/wizard/`: everything that asks the user in a list or an input box. `managementWizard.ts` has the steps, `panel.ts` shows them, and
   `rows.ts` has the rows of the longer lists.
 - `src/gateway/`: address and token, HTTP client, SSE events, validation, errors. No `vscode` import.
@@ -110,6 +110,8 @@ What the saved copy can't do:
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.
+- **`GatewayConnection.refresh` is satisfied with a recent answer, and `reconnect` always asks the gateway.** After a failure, `RetryTimer`
+  tries again by itself. Only these automatic attempts make the next wait longer.
 - The token is stored together with the address it was entered for, and is only sent there. `StoredGatewayEndpoint.save` stores both and
   reports it as one change, so that nobody connects without the token in between.
 - `fetch` is not used, because VS Code's version of it can hang while it loads the system's certificates. `src/gateway/http.ts` has the details.

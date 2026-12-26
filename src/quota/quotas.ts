@@ -215,7 +215,7 @@ export class Quotas implements NoticeSource {
   private async fetch(signal: AbortSignal): Promise<void> {
     try {
       if (this.connection.state !== "connected") {
-        await this.connection.refresh(this.connection.state === "failed");
+        await (this.connection.state === "failed" ? this.connection.reconnect() : this.connection.refresh());
 
         if (this.connection.error !== undefined) {
           return;

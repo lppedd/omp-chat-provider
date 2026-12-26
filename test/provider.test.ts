@@ -855,7 +855,7 @@ describe("the chat provider", () => {
   describe("models", () => {
     const list = async (...models: unknown[]) => {
       gateway.models = models;
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       return client.models();
     };
 
@@ -999,7 +999,7 @@ describe("the chat provider", () => {
 
     it("keeps the known models while the gateway is away", async () => {
       await gateway.stop();
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(client.registry.models).toHaveLength(1);
       expect(String(client.connection.error)).toContain("omp auth-gateway serve");
     });
@@ -1009,7 +1009,7 @@ describe("the chat provider", () => {
       ["nonsense", "not an OMP gateway"],
     ])("rejects gateway version %s", async (version, message) => {
       gateway.version = version;
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(String(client.connection.error)).toContain(message);
     });
 
@@ -1030,7 +1030,7 @@ describe("the chat provider", () => {
 
     it("accepts a newer major version, but mentions it", async () => {
       gateway.version = "20.0.0";
-      await client.connection.refresh(true);
+      await client.connection.reconnect();
       expect(client.connection.error).toBeUndefined();
       expect(client.logs.at(-1)).toContain("tested with version 19");
     });
