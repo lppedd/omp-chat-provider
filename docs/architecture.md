@@ -173,6 +173,9 @@ What the saved copy can't do:
   no model can be used. Anything more would annoy people who start their gateway only when they need it.
 - A click opens the menu, as it is and without reading the quotas. The tooltip has the quotas already, and **Show Quotas** in the menu reads them
   again. It doesn't connect either: while the gateway can't be reached, the first entry is **Retry Connection**.
+- **The Command Palette follows the menu**: it has either **Refresh Models** or **Retry Connection**. They are two commands that do the same, because
+  VS Code allows one title per command. `Commands` sets the context key for the `when` conditions in `package.json`. Both commands still run while
+  they are hidden, so keyboard shortcuts for them always work.
 - Times always have the date, as in "Dec 25, 20:45", because VS Code doesn't say when it opens the tooltip, so a text can still be there the next
   day. For the same reason, reset times are moments, not countdowns.
 - Times use a 24-hour clock and English names, whatever the computer's language, like the rest of the texts. The time zone is shown once, because in

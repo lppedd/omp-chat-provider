@@ -100,6 +100,15 @@ export class GatewayConnection implements NoticeSource {
   }
 
   /**
+   * Whether there is no connection, and trying again can help. A rejected token or an
+   * address that isn't valid has to be corrected instead.
+   */
+  get canRetry(): boolean {
+    const error = this.lastError;
+    return error !== undefined && !(error instanceof GatewayTokenError) && !(error instanceof GatewayUrlError);
+  }
+
+  /**
    * Tells the user why there is no connection, or what is unusual about it. While the
    * first attempt is still running, there is nothing to tell.
    */

@@ -72,8 +72,13 @@
         "category": "OMP Chat Provider"
       },
       {
-        "command": "ompChatProvider.refresh",
+        "command": "ompChatProvider.refreshModels",
         "title": "Refresh Models",
+        "category": "OMP Chat Provider"
+      },
+      {
+        "command": "ompChatProvider.retryConnection",
+        "title": "Retry Connection",
         "category": "OMP Chat Provider"
       },
       {
@@ -92,6 +97,18 @@
         "category": "OMP Chat Provider"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ompChatProvider.refreshModels",
+          "when": "!ompChatProvider.canRetryConnection"
+        },
+        {
+          "command": "ompChatProvider.retryConnection",
+          "when": "ompChatProvider.canRetryConnection"
+        }
+      ]
+    },
     "icons": {
       "omp-chat-provider": {
         "description": "OMP Chat Provider",
