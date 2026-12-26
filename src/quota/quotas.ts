@@ -57,6 +57,7 @@ export class Quotas implements NoticeSource {
    * `latest` takes over, so a read is either planned or running.
    */
   private timer: NodeJS.Timeout | undefined;
+  private disposed = false;
 
   /**
    * Fires when the quotas, or the reason why they are missing, may have changed. This is
@@ -170,6 +171,7 @@ export class Quotas implements NoticeSource {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.cancel();
 
     for (const subscription of this.subscriptions) {
@@ -238,6 +240,12 @@ export class Quotas implements NoticeSource {
    * again, so that opening the list also helps right after starting the gateway.
    */
   private async fetch(signal: AbortSignal): Promise<void> {
+    // If the extension stops while Refresh Models still connects, that asks for the quotas
+    // afterwards. The log is closed by then, and nobody would stop another attempt.
+    if (this.disposed) {
+      return;
+    }
+
     try {
       if (this.connection.state !== "connected") {
         await (this.connection.state === "failed" ? this.connection.reconnect() : this.connection.refresh());

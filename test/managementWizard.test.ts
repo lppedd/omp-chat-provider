@@ -312,7 +312,8 @@ describe("the commands", () => {
   });
 
   describe("and the quotas", () => {
-    const reads = () => gateway.requests.filter(({ path }) => path === "/v1/usage").length;
+    const requestsTo = (route: string) => gateway.requests.filter(({ path }) => path === route).length;
+    const reads = () => requestsTo("/v1/usage");
 
     // Every test starts after the first read, and with one attempt to connect.
     beforeEach(async () => {
@@ -338,6 +339,20 @@ describe("the commands", () => {
         expect(reads()).toBe(3);
       },
     );
+
+    it("don't read them if the extension stops while Refresh Models connects", async () => {
+      client.log.logLevel = 2;
+      gateway.hold = new Promise(() => {});
+      const refreshing = registered.get(CommandId.RefreshModels)!();
+      await vi.waitFor(() => expect(requestsTo("/healthz")).toBe(2));
+      const logged = client.logs.length;
+
+      client.dispose();
+      await refreshing;
+      await client.quotas["latest"]["running"];
+      expect(reads()).toBe(1);
+      expect(client.logs).toHaveLength(logged);
+    });
   });
 
   it("end when an entry is cancelled", async () => {
