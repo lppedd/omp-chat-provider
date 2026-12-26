@@ -34,7 +34,7 @@ export class RequestLog {
    * the Agent Host. Titles, commit messages and Copilot's separate summaries have no id
    * (seen with VS Code 1.151.1).
    */
-  request(request: StreamRequest, conversation: string | undefined, initiator = "unknown"): void {
+  request(request: StreamRequest, conversation: string | undefined, initiator: string = "unknown"): void {
     this.debug(() => {
       const { modelId, context, options } = request;
       const harness = {

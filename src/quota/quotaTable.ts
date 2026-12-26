@@ -63,7 +63,7 @@ function wideRow(content: string): string {
  * A row with a cell in each column. Only the title may wrap. VS Code allows no styles
  * here, so the other texts get non-breaking spaces, which also separate the columns.
  */
-function quotaRow(title: string, bar: string, amount: string, time = ""): string {
+function quotaRow(title: string, bar: string, amount: string, time: string = ""): string {
   const fixed = (text: string): string => escapeHtml(text).replaceAll(" ", "&nbsp;");
   return (
     `<tr><td>${escapeHtml(title)}&nbsp;&nbsp;</td><td>${fixed(bar)}&nbsp;&nbsp;</td>` +

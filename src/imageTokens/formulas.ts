@@ -95,7 +95,7 @@ export function imageTokens(rule: ImageRule, size: ImageSize): number {
  * If the image has too many squares, it is shrunk so that a whole number of them fits
  * along each side. That is why the result can be a little below the budget.
  */
-function openAiPatches(size: ImageSize, maxEdge: number, patchBudget = Infinity): number {
+function openAiPatches(size: ImageSize, maxEdge: number, patchBudget: number = Infinity): number {
   const { width, height } = fitLongEdge(size, maxEdge);
   const patches = countPatches(width, height, OPENAI_PATCH);
 

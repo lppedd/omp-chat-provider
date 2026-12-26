@@ -21,7 +21,7 @@ const zoneName = new Intl.DateTimeFormat("en", { timeZoneName: "shortOffset" });
  * The time zone is only added if it differs from the current one, such as "Mar 30, 09:00
  * GMT+2" in winter. Whoever shows a time therefore also has to show `timeZone()` once.
  */
-export function moment(time: number, now = Date.now()): string {
+export function moment(time: number, now: number = Date.now()): string {
   const zone = timeZone(time);
   return `${date.format(time)}, ${clock.format(time)}${zone === timeZone(now) ? "" : ` ${zone}`}`;
 }
@@ -31,7 +31,7 @@ export function moment(time: number, now = Date.now()): string {
  * It is the zone of the computer that the extension runs on, which in a remote window is
  * the remote one.
  */
-export function timeZone(time = Date.now()): string {
+export function timeZone(time: number = Date.now()): string {
   const parts = zoneName.formatToParts(time);
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? "";
 }

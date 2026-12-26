@@ -75,7 +75,7 @@ export class ReplyStore {
    * Deletes conversations that were not continued for 30 days. One that can't be deleted
    * doesn't keep the others, such as one that another window is deleting at the same time.
    */
-  async prune(now = Date.now()): Promise<void> {
+  async prune(now: number = Date.now()): Promise<void> {
     let names: string[] = [];
 
     try {

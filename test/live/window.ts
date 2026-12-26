@@ -269,7 +269,7 @@ async function connectPage(port: number) {
 export async function until<Result>(
   what: string,
   check: () => Result | Promise<Result>,
-  timeout = 30_000,
+  timeout: number = 30_000,
 ): Promise<Truthy<Awaited<Result>>> {
   for (const end = Date.now() + timeout; Date.now() < end; await sleep(250)) {
     const result = await check();

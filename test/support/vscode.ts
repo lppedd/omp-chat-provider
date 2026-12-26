@@ -51,7 +51,7 @@ export class LanguageModelDataPart {
 export class LanguageModelError extends Error {
   code = "";
 
-  static make(code: string, message = "") {
+  static make(code: string, message: string = "") {
     return Object.assign(new LanguageModelError(message), { code: code });
   }
 
