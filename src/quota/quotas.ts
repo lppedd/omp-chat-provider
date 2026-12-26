@@ -4,10 +4,10 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
+import { BackgroundTask } from "../backgroundTask.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
-import { LatestRun } from "../latestRun.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
@@ -36,7 +36,7 @@ const NOT_UPDATED = "The quotas could not be updated.";
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
   private readonly subscriptions: Disposable[];
-  private readonly latest = new LatestRun();
+  private readonly task = new BackgroundTask((signal, scheduled) => this.fetch(signal, scheduled));
   private readonly log: OutcomeLog;
   private known: readonly AccountQuota[] = [];
 
@@ -51,12 +51,6 @@ export class Quotas implements NoticeSource {
   private dueAt = 0;
 
   private lastError: unknown;
-
-  /**
-   * Set while a read is planned for later. Once that read starts, this is cleared and
-   * `latest` takes over, so a read is either planned or running.
-   */
-  private timer: NodeJS.Timeout | undefined;
   private disposed = false;
 
   /**
@@ -137,15 +131,14 @@ export class Quotas implements NoticeSource {
 
   /**
    * Reads the quotas now, because the user asks for them. This replaces a read that is
-   * planned or already running, because a running one may hang, for example after the
+   * scheduled or already running, because a running one may hang, for example after the
    * computer slept.
    *
    * It never throws. After a failure the last known quotas stay, and the result is what
    * went wrong.
    */
   async refresh(): Promise<unknown> {
-    this.cancel();
-    await this.read();
+    await this.task.restart();
     return this.failure;
   }
 
@@ -156,57 +149,28 @@ export class Quotas implements NoticeSource {
    * once it is there.
    */
   requestUpdate(): void {
-    if (this.connection.state !== "connected" || this.timer !== undefined || this.latest.isRunning) {
+    if (this.connection.state !== "connected" || this.task.isScheduled || this.task.isRunning) {
       return;
     }
 
     const wait = this.dueAt - Date.now();
 
     if (wait <= 0) {
-      void this.read();
-      return;
+      void this.task.run();
+    } else {
+      this.task.schedule(wait);
     }
-
-    this.schedule(wait);
   }
 
   dispose(): void {
     this.disposed = true;
-    this.cancel();
+    this.task.stop();
 
     for (const subscription of this.subscriptions) {
       subscription.dispose();
     }
 
     this.changed.dispose();
-  }
-
-  /**
-   * Reads the quotas, or joins a read that is already running.
-   */
-  private async read(): Promise<void> {
-    await this.latest.run((signal) => this.fetch(signal));
-  }
-
-  /**
-   * Drops the read that is planned and the one that is running, if any.
-   */
-  private cancel(): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    this.latest.abandon();
-  }
-
-  /**
-   * Asks for new numbers again after `wait` milliseconds. If the connection has failed by
-   * then, nothing is read, because trying it again is the job of `GatewayConnection`.
-   */
-  private schedule(wait: number): void {
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.requestUpdate();
-    }, wait);
-    this.timer.unref?.();
   }
 
   /**
@@ -222,8 +186,8 @@ export class Quotas implements NoticeSource {
    * the new one.
    */
   private clear(): void {
-    const wasRunning = this.latest.isRunning;
-    this.cancel();
+    const wasRunning = this.task.isRunning;
+    this.task.stop();
     this.known = [];
     this.fetchedAt = 0;
     this.dueAt = 0;
@@ -231,7 +195,7 @@ export class Quotas implements NoticeSource {
     this.changed.fire();
 
     if (wasRunning) {
-      void this.read();
+      void this.task.run();
     }
   }
 
@@ -240,10 +204,11 @@ export class Quotas implements NoticeSource {
    * It first waits until the gateway is connected. If that failed before, it is tried
    * again, so that opening the list also helps right after starting the gateway.
    */
-  private async fetch(signal: AbortSignal): Promise<void> {
+  private async fetch(signal: AbortSignal, scheduled: boolean): Promise<void> {
     // If the extension stops while Refresh Models still connects, that asks for the quotas
     // afterwards. The log is closed by then, and nobody would stop another attempt.
-    if (this.disposed) {
+    // A scheduled read doesn't connect, because that is the job of `GatewayConnection`.
+    if (this.disposed || (scheduled && this.connection.state !== "connected")) {
       return;
     }
 
@@ -291,7 +256,7 @@ export class Quotas implements NoticeSource {
       if (error instanceof QuotaAccessError) {
         this.log.succeeded("info", error.message);
       } else {
-        this.schedule(INTERVAL_MS);
+        this.task.schedule(INTERVAL_MS);
         this.log.failed("warn", `${NOT_UPDATED} ${describeError(error)}`, INTERVAL_MS);
       }
     }

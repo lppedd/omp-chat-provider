@@ -1,6 +1,7 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noticeTable, sortNotices } from "../src/extension/noticeTable.ts";
+import { GatewayUrlError } from "../src/gateway/errors.ts";
 import { moment, timeZone } from "../src/time.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
@@ -373,7 +374,7 @@ describe("quotas and the status bar", () => {
         const before = attempts();
         gateway.replies = [{ events: reply }];
         await client.chat(model, [user("Hi")]);
-        await client.connection["latest"]["running"];
+        await client.connection["task"]["running"];
         expect(attempts()).toBe(before + 1);
         expect(item().text).toBe("$(error) OMP Chat Provider");
       });
@@ -526,14 +527,14 @@ describe("quotas and the status bar", () => {
       }
 
       vi.advanceTimersByTime(4 * 60_000);
-      expect(client.quotas["latest"]["running"]).toBeUndefined();
+      expect(client.quotas["task"]["running"]).toBeUndefined();
       vi.advanceTimersByTime(60_000);
       vi.useRealTimers();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(reads()).toBe(2);
     });
 
-    it("don't connect again if a read was planned before the connection failed", async () => {
+    it("don't connect again if a read was scheduled before the connection failed", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
       vi.useFakeTimers({
@@ -542,20 +543,22 @@ describe("quotas and the status bar", () => {
       });
       gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
       await client.chat(model!, [user("Hi")]);
-      expect(client.quotas["timer"]).toBeDefined();
+      expect(client.quotas["task"].isScheduled).toBe(true);
 
       const { version } = gateway;
       gateway.version = "away";
       await client.connection.reconnect();
       // Only the timer of the quotas is left.
-      client.connection["retryTimer"].cancel();
+      client.connection["task"].stop();
+      const before = gateway.requests.length;
       vi.advanceTimersByTime(5 * 60_000);
-      expect(client.connection["latest"].isRunning).toBe(false);
-      expect(client.quotas["latest"].isRunning).toBe(false);
+      await client.quotas["task"]["running"];
+      expect(client.connection["task"].isRunning).toBe(false);
+      expect(gateway.requests).toHaveLength(before);
 
       gateway.version = version;
       await client.connection.reconnect();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(reads()).toBe(2);
     });
 
@@ -571,7 +574,7 @@ describe("quotas and the status bar", () => {
       for (let turn = 0; turn < 3; turn++) {
         gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
         await client.chat(model!, [user("Hi")]);
-        await client.quotas["latest"]["running"];
+        await client.quotas["task"]["running"];
       }
 
       expect(reads()).toBe(1);
@@ -586,21 +589,21 @@ describe("quotas and the status bar", () => {
       });
       gateway.reports = undefined as never;
       await client.connection.refresh();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(client.quotas.notices).toHaveLength(1);
 
       for (const state of ["outdated", "current"]) {
         vi.advanceTimersByTime(4 * 60_000);
-        expect(client.quotas["latest"].isRunning).toBe(false);
+        expect(client.quotas["task"].isRunning).toBe(false);
         gateway.reports = state === "current" ? [REPORT] : (undefined as never);
         vi.advanceTimersByTime(60_000);
-        await client.quotas["latest"]["running"];
+        await client.quotas["task"]["running"];
         expect(client.quotas.state).toBe(state);
       }
 
       expect(client.quotas.notices).toEqual([]);
       vi.advanceTimersByTime(HOUR);
-      expect(client.quotas["latest"].isRunning).toBe(false);
+      expect(client.quotas["task"].isRunning).toBe(false);
       expect(reads()).toBe(3);
     });
 
@@ -611,19 +614,19 @@ describe("quotas and the status bar", () => {
       });
       gateway.limited = true;
       const [model] = await client.models();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(client.statusBar["item"].text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(rows()).toEqual([
         [expect.stringMatching(/codicon-info.*This gateway token can't read quotas\.$/)],
         ["Chats work as usual. To see quotas, use the gateway's main token."],
       ]);
       vi.advanceTimersByTime(8 * HOUR);
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(reads()).toBe(1);
 
       gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
       await client.chat(model!, [user("Hi")]);
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(reads()).toBe(2);
 
       expect(await list()).toEqual([
@@ -636,7 +639,7 @@ describe("quotas and the status bar", () => {
       gateway.limited = false;
       client.reconnect();
       await client.connection.refresh();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(client.quotas.notices).toEqual([]);
       expect(client.quotas.accounts).toHaveLength(1);
     });
@@ -653,6 +656,21 @@ describe("quotas and the status bar", () => {
       expect(await client.quotas.refresh()).toBeUndefined();
       expect(reads()).toBe(3);
       expect(client.quotas.accounts).toEqual([]);
+    });
+
+    it("don't connect a second time if the address becomes invalid while they are read", async () => {
+      await connect();
+      gateway.hold = new Promise(() => {});
+      const loading = client.quotas.refresh();
+      await vi.waitFor(() => expect(reads()).toBe(2));
+
+      client.endpoint.getUrl = () => {
+        throw new GatewayUrlError("Enter a valid URL.");
+      };
+
+      client.reconnect();
+      expect(await loading).toBeInstanceOf(GatewayUrlError);
+      expect(client.logs.filter((line) => line.startsWith("[connection] Attempt"))).toHaveLength(1);
     });
 
     it("are forgotten together with the gateway they came from", async () => {

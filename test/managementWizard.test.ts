@@ -325,17 +325,17 @@ describe("the commands", () => {
       async (command) => {
         // Connecting alone leaves them as they are for 5 minutes.
         await client.connection.reconnect();
-        await client.quotas["latest"]["running"];
+        await client.quotas["task"]["running"];
         expect(reads()).toBe(1);
 
         await registered.get(command)!();
-        await client.quotas["latest"]["running"];
+        await client.quotas["task"]["running"];
         expect(reads()).toBe(2);
 
         // If they are due anyway, they are still read only once.
         client.quotas["dueAt"] = 0;
         await registered.get(command)!();
-        await client.quotas["latest"]["running"];
+        await client.quotas["task"]["running"];
         expect(reads()).toBe(3);
       },
     );
@@ -351,7 +351,7 @@ describe("the commands", () => {
     it("try to connect only once, and don't read them if that fails", async () => {
       gateway.version = "away";
       await registered.get(CommandId.RetryConnection)!();
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(client.connection.state).toBe("failed");
       expect(requestsTo("/healthz")).toBe(2);
       expect(reads()).toBe(1);
@@ -366,7 +366,7 @@ describe("the commands", () => {
 
       client.dispose();
       await refreshing;
-      await client.quotas["latest"]["running"];
+      await client.quotas["task"]["running"];
       expect(reads()).toBe(1);
       expect(client.logs).toHaveLength(logged);
     });

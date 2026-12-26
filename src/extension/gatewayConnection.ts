@@ -4,19 +4,29 @@ import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
+import { BackgroundTask } from "../backgroundTask.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError, GatewayUrlError, isConnectionError } from "../gateway/errors.ts";
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
-import { LatestRun } from "../latestRun.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
-import { RetryTimer } from "./retryTimer.ts";
+import { RetryWait } from "./retryWait.ts";
 
 /**
  * How long the last answer counts as current: 15 seconds.
  */
 const FRESH_MS = 15_000;
+
+/**
+ * How long to wait after the first failure before trying again: 10 seconds.
+ */
+const FIRST_RETRY_MS = 10_000;
+
+/**
+ * The longest wait between two automatic attempts: 5 minutes.
+ */
+const MAX_RETRY_MS = 5 * 60_000;
 
 /**
  * `connecting` lasts until the first attempt to reach the current gateway has ended.
@@ -30,14 +40,14 @@ export type ConnectionState = "connecting" | "connected" | "failed";
  * Connecting means reading the models, because only that request shows whether the
  * gateway accepts the token. The answer is kept in `discovery`, and `ModelRegistry` makes
  * VS Code's models of it. VS Code asks for them often and at any time, so an answer is
- * good for 15 seconds. If the gateway can't be reached, the last answer stays, and
- * `RetryTimer` decides when it is tried again.
+ * good for 15 seconds. If the gateway can't be reached, the last answer stays, and it is
+ * tried again after a wait, which grows as long as the gateway is away.
  */
 export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
   private readonly noticesChanged = new EventEmitter<void>();
-  private readonly latest = new LatestRun();
-  private readonly retryTimer = new RetryTimer(() => void this.reconnect());
+  private readonly task = new BackgroundTask((signal, scheduled) => this.discover(signal, scheduled));
+  private readonly retryWait = new RetryWait(FIRST_RETRY_MS, MAX_RETRY_MS);
   private readonly log: OutcomeLog;
   private readonly subscription: Disposable;
   private lastDiscovery: Discovery | undefined;
@@ -124,8 +134,8 @@ export class GatewayConnection implements NoticeSource {
    * Like `reconnect`, it never throws. After a failure, `error` says what went wrong.
    */
   async refresh(): Promise<void> {
-    if (this.latest.isRunning || Date.now() - this.refreshedAt >= FRESH_MS) {
-      await this.latest.run((signal) => this.discover(signal));
+    if (this.task.isRunning || Date.now() - this.refreshedAt >= FRESH_MS) {
+      await this.task.run();
     }
   }
 
@@ -135,8 +145,7 @@ export class GatewayConnection implements NoticeSource {
    * went away.
    */
   async reconnect(): Promise<void> {
-    this.latest.abandon();
-    await this.latest.run((signal) => this.discover(signal));
+    await this.task.restart();
   }
 
   /**
@@ -164,8 +173,7 @@ export class GatewayConnection implements NoticeSource {
   dispose(): void {
     this.disposed = true;
     this.subscription.dispose();
-    this.latest.abandon();
-    this.retryTimer.cancel();
+    this.task.stop();
     this.stateChanged.dispose();
     this.noticesChanged.dispose();
   }
@@ -174,10 +182,10 @@ export class GatewayConnection implements NoticeSource {
    * Forgets the answer, because it came from another gateway or with another token.
    */
   private reset(): void {
-    this.latest.abandon();
+    this.task.stop();
     this.log.reset("The address or the token has changed.");
     this.refreshedAt = 0;
-    this.retryTimer.reset();
+    this.retryWait.reset();
     this.lastError = undefined;
     this.remarks = [];
     this.lastDiscovery = undefined;
@@ -187,15 +195,21 @@ export class GatewayConnection implements NoticeSource {
 
   /**
    * Connects once and records the outcome, unless `signal` was aborted in the meantime.
+   *
+   * Only automatic attempts, which are `scheduled`, make the next wait longer.
+   * Others, such as those after a failed chat, can come many at a time and say nothing
+   * about how long the gateway has been away.
    */
-  private async discover(signal: AbortSignal): Promise<void> {
+  private async discover(signal: AbortSignal, scheduled: boolean): Promise<void> {
     // A chat that is cut off when the extension stops still reports its failure. The log
     // is closed by then, and nobody would stop another attempt.
     if (this.disposed) {
       return;
     }
 
-    this.retryTimer.cancel();
+    if (scheduled) {
+      this.retryWait.increase();
+    }
 
     try {
       const url = this.endpoint.getUrl();
@@ -207,7 +221,7 @@ export class GatewayConnection implements NoticeSource {
       }
 
       this.lastError = undefined;
-      this.retryTimer.reset();
+      this.retryWait.reset();
       this.lastDiscovery = discovery;
       const { version, models, otherKinds, malformed } = discovery;
       this.remarks = remarksAbout(version, malformed.length);
@@ -224,9 +238,14 @@ export class GatewayConnection implements NoticeSource {
       }
 
       this.lastError = error;
-      // Only a change of the settings can help here, and that is noticed anyway.
-      const wait = error instanceof GatewayUrlError ? undefined : this.retryTimer.schedule();
-      this.log.failed("error", describeError(error), wait);
+
+      if (error instanceof GatewayUrlError) {
+        // Only a change of the settings can help here, and that is noticed anyway.
+        this.log.failed("error", describeError(error));
+      } else {
+        this.task.schedule(this.retryWait.ms);
+        this.log.failed("error", describeError(error), this.retryWait.ms);
+      }
     }
 
     this.refreshedAt = Date.now();
