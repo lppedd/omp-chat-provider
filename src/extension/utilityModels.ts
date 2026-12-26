@@ -7,7 +7,7 @@ import { utilityModelId } from "../chat/models.ts";
  * What stands before a model's id in VS Code's settings. It is the name under which this
  * extension registers its models.
  */
-const PREFIX = "omp/";
+const PREFIX = "omp-chat-provider/";
 
 /**
  * VS Code's settings for utility models. `utilityModel` is for titles and summaries,

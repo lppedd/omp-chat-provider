@@ -67,13 +67,13 @@ try {
     workspace: workspace,
     settings: {
       "ompChatProvider.gatewayUrl": stack.url,
-      "chat.utilityModel": `omp/${UTILITY_MODEL}`,
-      "chat.utilitySmallModel": `omp/${UTILITY_MODEL}`,
+      "chat.utilityModel": `omp-chat-provider/${UTILITY_MODEL}`,
+      "chat.utilitySmallModel": `omp-chat-provider/${UTILITY_MODEL}`,
       "telemetry.telemetryLevel": "off",
     },
     // VS Code writes such a group when someone picks a thinking effort. Signed out, Local
     // chat needs one.
-    modelGroups: [{ name: "OMP Chat Provider", vendor: "omp" }],
+    modelGroups: [{ name: "OMP Chat Provider", vendor: "omp-chat-provider" }],
   });
   opened = window;
   const { run } = window;
@@ -88,13 +88,15 @@ try {
     const found = (await run("models")) as string[];
     return found.length > 0 && found;
   });
-  assert(models.every((model) => model.startsWith("omp/")) && models.includes(`omp/${MODEL}`));
+  assert(
+    models.every((model) => model.startsWith("omp-chat-provider/")) && models.includes(`omp-chat-provider/${MODEL}`),
+  );
   pass(`token prompt and ${models.length} models`);
 
   const settingsFile = join(window.profile, "data", "User", "settings.json");
   const settings = JSON.parse(await readFile(settingsFile, "utf8"));
   const hasModel = async (id: string) => ((await run("models")) as string[]).includes(id);
-  const lowEffort = `omp/${UTILITY_MODEL}:utility-low`;
+  const lowEffort = `omp-chat-provider/${UTILITY_MODEL}:utility-low`;
   await writeFile(
     settingsFile,
     JSON.stringify({
@@ -102,9 +104,9 @@ try {
       "ompChatProvider.gatewayUrl": "http://127.0.0.1:1",
     }),
   );
-  await until("no models without a gateway", async () => !(await hasModel(`omp/${MODEL}`)));
+  await until("no models without a gateway", async () => !(await hasModel(`omp-chat-provider/${MODEL}`)));
   await writeFile(settingsFile, JSON.stringify(settings));
-  await until("the models again", () => hasModel(`omp/${MODEL}`));
+  await until("the models again", () => hasModel(`omp-chat-provider/${MODEL}`));
   await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilityModel": lowEffort }));
   await until("the utility model with its effort", () => hasModel(lowEffort));
   await writeFile(settingsFile, JSON.stringify(settings));
@@ -113,8 +115,8 @@ try {
 
   const imageTokens = await run("imageTokens");
   // The image itself, plus 7 for the message around it.
-  assert.equal(imageTokens[`omp/${MODEL}`], 2691 + 7);
-  assert.equal(imageTokens["omp/anthropic/claude-haiku-4-5"], 1560 + 7);
+  assert.equal(imageTokens[`omp-chat-provider/${MODEL}`], 2691 + 7);
+  assert.equal(imageTokens["omp-chat-provider/anthropic/claude-haiku-4-5"], 1560 + 7);
   pass("image tokens by size and model");
 
   // The class exists only if VS Code accepted the icon, and the font only loads if the
@@ -176,7 +178,10 @@ try {
   pass("quotas and saved resets in the status bar's tooltip and the list from its menu, and the way back");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
-    modelSelector: { vendor: "agent-host-copilotcli", id: `omp/${MODEL}` },
+    modelSelector: {
+      vendor: "agent-host-copilotcli",
+      id: `omp-chat-provider/${MODEL}`,
+    },
   });
   await copilot.turn("Look around.");
   await copilot.turn("Look around again.");
@@ -226,7 +231,7 @@ try {
 
   const local = await openChat("Local", "local", {
     mode: "agent",
-    modelSelector: { vendor: "omp", id: MODEL },
+    modelSelector: { vendor: "omp-chat-provider", id: MODEL },
   });
   await local.turn("Look around.");
   await local.turn("Look around again.");
@@ -242,7 +247,7 @@ try {
   const gpt = await openChat("Copilot GPT", "agent-host-copilotcli", {
     modelSelector: {
       vendor: "agent-host-copilotcli",
-      id: `omp/${OPENAI_MODEL}`,
+      id: `omp-chat-provider/${OPENAI_MODEL}`,
     },
   });
   await gpt.ask("Look around.");
@@ -261,7 +266,7 @@ try {
     const start = stack.openAiRequests.length;
     const twin = await openChat("Local GPT", "local", {
       mode: "agent",
-      modelSelector: { vendor: "omp", id: OPENAI_MODEL },
+      modelSelector: { vendor: "omp-chat-provider", id: OPENAI_MODEL },
     });
     await twin.ask("Look around.");
     const requests = await until(`the requests of the ${chat} chat`, () => {

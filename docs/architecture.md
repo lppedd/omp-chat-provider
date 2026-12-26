@@ -94,6 +94,8 @@ What the saved copy can't do:
   harnesses send an id, `_conversationId` (live, VS Code 1.151.1). If the Local harness sends none, the first request makes one up, and the
   markers of the replies carry it from then on (`localChatName`).
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
+- **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
+  of the old name can't be opened anymore, not even to select another model (live).
 - Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.

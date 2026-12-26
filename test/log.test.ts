@@ -151,14 +151,14 @@ describe("the log", () => {
 
     it("are named if the settings use one as utility model, once until that changes", async () => {
       const warning = expect.stringMatching(/^\[extension\] .* settings: anthropic\/gone$/);
-      settings.set("chat.utilityModel", "omp/anthropic/gone");
-      settings.set("chat.utilitySmallModel", "omp/anthropic/claude-test:utility-low");
+      settings.set("chat.utilityModel", "omp-chat-provider/anthropic/gone");
+      settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-low");
       await client.models();
       await client.models();
       expect(warnings()).toEqual([warning]);
       settings.set("chat.utilityModel", "copilot/other");
       await client.models();
-      settings.set("chat.utilityModel", "omp/anthropic/gone");
+      settings.set("chat.utilityModel", "omp-chat-provider/anthropic/gone");
       await client.models();
       expect(warnings()).toEqual([warning, warning]);
     });

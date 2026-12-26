@@ -62,7 +62,7 @@ export function activate(context: ExtensionContext): void {
   container.resolve(StatusBar);
   context.subscriptions.push(
     { dispose: () => void container.dispose() },
-    lm.registerLanguageModelChatProvider("omp", container.resolve(OmpChatProvider)),
+    lm.registerLanguageModelChatProvider("omp-chat-provider", container.resolve(OmpChatProvider)),
     log,
   );
 

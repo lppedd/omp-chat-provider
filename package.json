@@ -45,7 +45,7 @@
   "contributes": {
     "languageModelChatProviders": [
       {
-        "vendor": "omp",
+        "vendor": "omp-chat-provider",
         "displayName": "OMP Chat Provider",
         "managementCommand": "ompChatProvider.manage"
       }

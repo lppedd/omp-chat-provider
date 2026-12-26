@@ -282,7 +282,7 @@ describe("the commands", () => {
       "← Set Utility Thinking Effort",
     ]);
     expect(shown[2]!.activeItems[0].label).toBe(MODEL.name);
-    expect(settings.get("chat.utilityModel")).toBe(`omp/${MODEL.provider}/${MODEL.id}:utility-low`);
+    expect(settings.get("chat.utilityModel")).toBe(`omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`);
   });
 
   it("explain why there are no models to choose from", async () => {

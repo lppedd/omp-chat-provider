@@ -53,7 +53,7 @@ describe("the connection to the gateway", () => {
       secretChanged.fire({ key: "omp.gatewayToken" });
       expect(changed).toHaveBeenCalledTimes(2);
       secretChanged.fire({ key: "other" });
-      await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
+      await workspace.getConfiguration("chat").update("utilityModel", "omp-chat-provider/x");
       expect(changed).toHaveBeenCalledTimes(2);
       endpoint.dispose();
       await extensionSettings.setGatewayUrl(OLD);
@@ -75,11 +75,11 @@ describe("the connection to the gateway", () => {
       const client = createClient(OLD, undefined);
       const changed = vi.fn();
       client.provider.onDidChangeLanguageModelChatInformation(changed);
-      await workspace.getConfiguration("chat").update("utilitySmallModel", "omp/x");
+      await workspace.getConfiguration("chat").update("utilitySmallModel", "omp-chat-provider/x");
       expect(changed).toHaveBeenCalledOnce();
       await extensionSettings.setGatewayUrl(NEW);
       client.dispose();
-      await workspace.getConfiguration("chat").update("utilityModel", "omp/x");
+      await workspace.getConfiguration("chat").update("utilityModel", "omp-chat-provider/x");
       expect(changed).toHaveBeenCalledOnce();
     });
   });
