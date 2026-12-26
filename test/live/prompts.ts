@@ -435,7 +435,10 @@ function report(prompts: readonly Prompt[]): boolean {
     }
 
     for (const line of remaining) {
-      if (/copilot|VS Code|Visual Studio/i.test(line) && !ACCEPTED.some(([accepted]) => accepted.test(line))) {
+      if (
+        /copilot|VS Code|Visual Studio|Microsoft/i.test(line) &&
+        !ACCEPTED.some(([accepted]) => accepted.test(line))
+      ) {
         add(left, line, prompt);
       }
     }
@@ -448,7 +451,7 @@ function report(prompts: readonly Prompt[]): boolean {
     .flatMap(([harness, labels]) => labels.map((label) => `${harness}: ${label}`))
     .filter((place) => !seen.has(place));
   print("Lines that are changed or removed", changed);
-  print("NEW: lines that name Copilot or VS Code and are neither changed nor accepted", left);
+  print("NEW: lines that name Copilot, VS Code or Microsoft and are neither changed nor accepted", left);
   print("WRONG: quotes in the user's own text that are changed", quotes);
   print("UNUSED: changes that no prompt needs", new Map(unused.map(([mention]) => [String(mention), new Set()])));
   print("MISSING: quotes that are in no prompt", new Map(missing.map((place) => [place, new Set()])));

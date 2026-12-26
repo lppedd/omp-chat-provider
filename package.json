@@ -131,7 +131,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "markdownDescription": "Don't tell the model that it is GitHub Copilot or works in VS Code, and don't ask it to name Copilot as a co-author of commits."
+          "markdownDescription": "Don't tell the model that it is GitHub Copilot, works in VS Code or must follow Microsoft's content policies, and don't ask it to name Copilot as a co-author of commits."
         }
       }
     }

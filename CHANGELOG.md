@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With `ompChatProvider.removeCopilotMentions` on, Local chats no longer tell the model to follow Microsoft's content policies.
+
 ## 0.7.0
 
 - **VS Code now knows the models under `omp-chat-provider` instead of `omp`**, so that they can't clash with those of another extension. The

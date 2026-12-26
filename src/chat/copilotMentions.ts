@@ -40,6 +40,10 @@ export const LOCAL_CHANGES: readonly Change[] = [
   // GPT-5 and newer, except for the Codex models.
   [/(?<=though user instructions )\(i\.e\. copilot-instructions\.md\)/g, "(e.g. AGENTS.md or CLAUDE.md)"],
 
+  // All models. The policies are those of Copilot's provider. The sentences after it, about
+  // copyright and harmful content, stay. With MiniMax, it stands between empty lines.
+  [/^Follow Microsoft content policies\.(?:\n{1,2}|$)/gm, ""],
+
   // The rest only says that the model works in VS Code, but introduces it just the same.
   // Text about VS Code's tools and its display stays. First, all models in agent mode.
   [/(?<=^You are an expert AI programming assistant, working with a user) in the VS Code editor(?=\.)/gm, ""],
@@ -71,8 +75,8 @@ export const COPILOT_CHANGES: readonly Change[] = [
 ];
 
 /**
- * Removes from a system prompt what tells the model that it is Copilot, or that it works
- * in VS Code.
+ * Removes from a system prompt what tells the model that it is Copilot, that it works in
+ * VS Code, or that it has to follow Microsoft's policies.
  *
  * Only VS Code's own sentences are changed, by their exact wording and place, because the
  * user's instructions are in the same prompt and may be about Copilot too. Names that the

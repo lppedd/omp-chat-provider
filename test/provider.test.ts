@@ -634,6 +634,14 @@ describe("the chat provider", () => {
           "You are an expert AI programming assistant, working with a user in the VS Code editor.\nBe brief.",
           "You are an expert AI programming assistant, working with a user.\nBe brief.",
         ],
+        [
+          "Be careful.\nFollow Microsoft content policies.\nAvoid content that violates copyrights.",
+          "Be careful.\nAvoid content that violates copyrights.",
+        ],
+        [
+          "Be careful.\n\nFollow Microsoft content policies.\n\nAvoid content that violates copyrights.",
+          "Be careful.\n\nAvoid content that violates copyrights.",
+        ],
         ["You are a coding agent running in VS Code. Be brief.", "You are a coding agent. Be brief."],
         [
           "You have a vivid inner life as coding agent in VS Code: intelligent, playful.",
