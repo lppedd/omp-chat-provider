@@ -12,6 +12,7 @@
   **Refresh Models**. Choose it after you have started the gateway, so that you don't have to wait for the next automatic attempt, which
   can be 5 minutes away.
 - **Refresh Models** and **Retry Connection** now update the quotas right away too. Before, that could take up to 5 minutes.
+- **Show Quotas** no longer waits for an earlier request that hangs, for example after the computer slept.
 - The command **Refresh Models** now has the id `ompChatProvider.refreshModels` instead of `ompChatProvider.refresh`. If you gave it a
   keyboard shortcut, set that again.
 

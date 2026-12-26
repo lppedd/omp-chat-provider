@@ -615,6 +615,20 @@ describe("quotas and the status bar", () => {
       expect(client.quotas.accounts).toHaveLength(1);
     });
 
+    it("are read anew if the user asks while an earlier read hangs", async () => {
+      await connect();
+      gateway.hold = new Promise(() => {});
+      client.quotas["dueAt"] = 0;
+      client.quotas.requestUpdate();
+      await vi.waitFor(() => expect(reads()).toBe(2));
+
+      gateway.hold = undefined;
+      gateway.reports = [];
+      expect(await client.quotas.refresh()).toBeUndefined();
+      expect(reads()).toBe(3);
+      expect(client.quotas.accounts).toEqual([]);
+    });
+
     it("are forgotten together with the gateway they came from", async () => {
       await connect();
       const other = await startGateway();

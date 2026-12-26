@@ -51,6 +51,11 @@ export class Quotas implements NoticeSource {
   private dueAt = 0;
 
   private lastError: unknown;
+
+  /**
+   * Set while a read is planned for later. Once that read starts, this is cleared and
+   * `latest` takes over, so a read is either planned or running.
+   */
   private timer: NodeJS.Timeout | undefined;
 
   /**
@@ -130,13 +135,16 @@ export class Quotas implements NoticeSource {
   }
 
   /**
-   * Reads the quotas now. It never throws. After a failure the last known quotas stay,
-   * and the result is what went wrong.
+   * Reads the quotas now, because the user asks for them. This replaces a read that is
+   * planned or already running, because a running one may hang, for example after the
+   * computer slept.
+   *
+   * It never throws. After a failure the last known quotas stay, and the result is what
+   * went wrong.
    */
   async refresh(): Promise<unknown> {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    await this.latest.run((signal) => this.fetch(signal));
+    this.cancel();
+    await this.read();
     return this.failure;
   }
 
@@ -154,7 +162,7 @@ export class Quotas implements NoticeSource {
     const wait = this.dueAt - Date.now();
 
     if (wait <= 0) {
-      void this.refresh();
+      void this.read();
       return;
     }
 
@@ -162,8 +170,7 @@ export class Quotas implements NoticeSource {
   }
 
   dispose(): void {
-    this.latest.abandon();
-    clearTimeout(this.timer);
+    this.cancel();
 
     for (const subscription of this.subscriptions) {
       subscription.dispose();
@@ -173,10 +180,29 @@ export class Quotas implements NoticeSource {
   }
 
   /**
+   * Reads the quotas, or joins a read that is already running.
+   */
+  private async read(): Promise<void> {
+    await this.latest.run((signal) => this.fetch(signal));
+  }
+
+  /**
+   * Drops the read that is planned and the one that is running, if any.
+   */
+  private cancel(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.latest.abandon();
+  }
+
+  /**
    * Reads the quotas after `wait` milliseconds.
    */
   private schedule(wait: number): void {
-    this.timer = setTimeout(() => void this.refresh(), wait);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.read();
+    }, wait);
     this.timer.unref?.();
   }
 
@@ -194,9 +220,7 @@ export class Quotas implements NoticeSource {
    */
   private clear(): void {
     const wasRunning = this.latest.isRunning;
-    this.latest.abandon();
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.cancel();
     this.known = [];
     this.fetchedAt = 0;
     this.dueAt = 0;
@@ -204,7 +228,7 @@ export class Quotas implements NoticeSource {
     this.changed.fire();
 
     if (wasRunning) {
-      void this.refresh();
+      void this.read();
     }
   }
 
