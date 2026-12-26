@@ -92,8 +92,7 @@ describe("token estimate", () => {
     api: "anthropic-messages",
   } as OmpModel;
   const png = images(1920, 1080)["PNG"]!;
-  const estimate = (...content: unknown[]) =>
-    estimateTokens({ role: 1, name: undefined, content: content } as never, model);
+  const estimate = (...content: unknown[]) => estimateTokens({ role: 1, name: undefined, content: content }, model);
 
   it("counts images in messages and tool results by size", () => {
     const image = new LanguageModelDataPart(png, "image/png");

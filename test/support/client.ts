@@ -77,8 +77,7 @@ export function createClient(url: string, token: string | undefined, storage: st
     utilityModels: utilityModels,
     dispose: () => container.dispose(),
     rejected: rejected,
-    models: async (): Promise<OmpModel[]> =>
-      provider.provideLanguageModelChatInformation({ silent: true }, never as never),
+    models: async (): Promise<OmpModel[]> => provider.provideLanguageModelChatInformation({ silent: true }, never),
     async chat(
       model: OmpModel,
       messages: readonly Message[],
@@ -88,9 +87,9 @@ export function createClient(url: string, token: string | undefined, storage: st
       const parts: Part[] = [];
       await provider.provideLanguageModelChatResponse(
         model,
-        messages as never,
-        { toolMode: 1, ...options } as unknown as ProvideLanguageModelChatResponseOptions,
-        { report: (part) => void parts.push(part as unknown as Part) },
+        messages,
+        { toolMode: 1, ...options } as ProvideLanguageModelChatResponseOptions,
+        { report: (part) => void parts.push(part as Part) },
         token as never,
       );
       return parts;
