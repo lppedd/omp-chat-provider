@@ -280,7 +280,7 @@ async function readJson(response: IncomingMessage): Promise<unknown> {
  * Checks the model list and keeps the chat models. A model without a `kind` is a chat model.
  * Broken rows are collected instead of thrown, so that one of them can't hide all the others.
  */
-export function parseModels(body: unknown): Omit<Discovery, "version"> {
+function parseModels(body: unknown): Omit<Discovery, "version"> {
   if (!isRecord(body) || !Array.isArray(body["models"])) {
     throw new GatewayProtocolError("The OMP gateway sent a model list in an unknown format.");
   }
@@ -385,7 +385,7 @@ function parseCost(value: unknown): ModelCost | undefined {
  * Compares the first three numbers of two versions. The result is negative if `a` is
  * older, positive if it is newer and 0 if they are equal.
  */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const parts = (version: string): number[] => version.split(/[.\-+]/, 3).map(Number);
   const [left, right] = [parts(a), parts(b)];
 

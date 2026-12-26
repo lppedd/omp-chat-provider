@@ -184,7 +184,7 @@ export function isConnectionError(error: unknown): boolean {
  * in the middle of an answer, the message is only "aborted". And if a name such as
  * `localhost` stands for several addresses and none answers, there is only a code.
  */
-export function networkReason(error: unknown): string {
+function networkReason(error: unknown): string {
   const reason = error instanceof Error && error.cause !== undefined ? error.cause : error;
   const message = errorMessage(reason);
 

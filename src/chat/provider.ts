@@ -25,7 +25,7 @@ import { Quotas } from "../quota/quotas.ts";
 import { errorMessage } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 import { lacksEarlierMessages } from "./convert.ts";
-import { rateLimitError } from "./host.ts";
+import { harnessOf, rateLimitError } from "./host.ts";
 import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
 import { ReplyStore } from "./replyStore.ts";
@@ -233,13 +233,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
  * Converts an error into the kind that VS Code shows best.
  *
  * VS Code has its own errors for a missing permission, an unknown model and a rate limit.
- * The built-in Copilot Chat extension also shows the stack trace of an error, so it gets
- * one without. Only plain errors can cross over to it like that.
+ * The built-in Copilot Chat extension, which runs the Local harness, also shows the stack
+ * trace of an error, so it gets one without. Only plain errors can cross over to it like
+ * that.
  */
 function hostError(error: unknown, initiator: string | undefined): Error {
   const message = errorMessage(error);
 
-  if (initiator?.toLowerCase() === "github.copilot-chat") {
+  if (harnessOf(initiator) === "Local") {
     const plain = new Error(message);
     plain.stack = "";
     return plain;

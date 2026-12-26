@@ -35,7 +35,7 @@ const NOT_UPDATED = "The quotas could not be updated.";
  */
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
-  private readonly subscriptions: Disposable[];
+  private readonly subscription: Disposable;
   private readonly task = new BackgroundTask((signal, scheduled) => this.fetch(signal, scheduled));
   private readonly log: OutcomeLog;
   private known: readonly AccountQuota[] = [];
@@ -65,21 +65,19 @@ export class Quotas implements NoticeSource {
     @Inject(ILog) log: LogOutputChannel,
   ) {
     this.log = new OutcomeLog(log, "quotas");
-    this.subscriptions = [
-      connection.onDidChangeState((state) => {
-        switch (state) {
-          case "connecting":
-            this.clear();
-            break;
-          case "connected":
-            this.requestUpdate();
-            break;
-          case "failed":
-            this.changed.fire();
-            break;
-        }
-      }),
-    ];
+    this.subscription = connection.onDidChangeState((state) => {
+      switch (state) {
+        case "connecting":
+          this.clear();
+          break;
+        case "connected":
+          this.requestUpdate();
+          break;
+        case "failed":
+          this.changed.fire();
+          break;
+      }
+    });
   }
 
   get accounts(): readonly AccountQuota[] {
@@ -164,12 +162,8 @@ export class Quotas implements NoticeSource {
 
   dispose(): void {
     this.disposed = true;
+    this.subscription.dispose();
     this.task.stop();
-
-    for (const subscription of this.subscriptions) {
-      subscription.dispose();
-    }
-
     this.changed.dispose();
   }
 

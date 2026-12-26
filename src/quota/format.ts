@@ -1,4 +1,4 @@
-import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.ts";
+import type { AccountQuota, QuotaLimit } from "../gateway/protocol.ts";
 import { shortNumber } from "../shared.ts";
 import { moment } from "../time.ts";
 
@@ -67,31 +67,29 @@ export function resetText(limit: QuotaLimit, now: number = Date.now()): string |
 }
 
 /**
- * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and
- * "next expires Jan 3, 20:45". The last one is missing if no expiry is known, or if it is over.
+ * Describes an account's saved resets in three parts, such as "2 saved resets", "1 usable
+ * now" and "next expires Jan 3, 20:45". The last one is missing if no expiry is known, or
+ * if it is over. The list has one entry, or none if there are no saved resets.
  */
-function savedResetsText(
-  resets: SavedResets,
-  now: number = Date.now(),
-): {
+export function savedResetsRows(account: AccountQuota): Array<{
   title: string;
   usable: string;
   expiry: string | undefined;
-} {
-  const { count, usable, expiries } = resets;
-  const next = expiries.find((time) => time > now);
-  return {
-    title: count === 1 ? "1 saved reset" : `${count} saved resets`,
-    usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
-    expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
-  };
-}
+}> {
+  if (account.savedResets === undefined) {
+    return [];
+  }
 
-/**
- * The texts for an account's saved resets, or nothing if it has none.
- */
-export function savedResetsRows(account: AccountQuota): Array<ReturnType<typeof savedResetsText>> {
-  return account.savedResets === undefined ? [] : [savedResetsText(account.savedResets)];
+  const { count, usable, expiries } = account.savedResets;
+  const now = Date.now();
+  const next = expiries.find((time) => time > now);
+  return [
+    {
+      title: count === 1 ? "1 saved reset" : `${count} saved resets`,
+      usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
+      expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
+    },
+  ];
 }
 
 /**

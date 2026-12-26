@@ -127,7 +127,7 @@ export function harnessOf(initiator: string | undefined): Harness | undefined {
  * A choice that the model picker offers for a model, such as the thinking effort.
  * What the user picks arrives in `modelConfiguration`, under the name of the property.
  */
-interface ConfigurationProperty {
+export interface ConfigurationProperty {
   readonly type: "string" | "number";
 
   /**

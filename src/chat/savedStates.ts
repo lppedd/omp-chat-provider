@@ -60,25 +60,18 @@ export async function restoreStates(
 ): Promise<RestoredStates> {
   const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
   const visible = visibleReplies(replies.map((reply) => reply.content.flatMap(visibleBlock)));
-  const alike = new Map<string, LanguageModelChatRequestMessage[]>();
-
-  for (const [index, message] of replies.entries()) {
-    const key = replyKey(visible[index]!);
-    alike.set(key, [...(alike.get(key) ?? []), message]);
-  }
-
+  const alike = Map.groupBy(replies, (_message, index) => replyKey(visible[index]!));
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
       const states = group.some(needsState) ? await store.find(conversation, key) : [];
       const matches = matchStates(group, states);
 
       if (states.length > 0) {
-        const matched = new Set(matches.map(([message]) => message));
         const unnamed = group.filter((message) => needsState(message) && replyIds(message).size === 0);
-        log.addUnmatched(unnamed.filter((message) => !matched.has(message)).length);
+        log.addUnmatched(unnamed.filter((message) => !matches.has(message)).length);
       }
 
-      return matches;
+      return [...matches];
     }),
   );
   return new Map(restored.flat());
@@ -112,11 +105,11 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
 function matchStates(
   messages: readonly LanguageModelChatRequestMessage[],
   states: ReadonlyArray<ReplayState | undefined>,
-): Array<[LanguageModelChatRequestMessage, ReplayState]> {
+): Map<LanguageModelChatRequestMessage, ReplayState> {
   const carried = new Set(messages.flatMap((message) => [...replyIds(message)]));
   const unnamed = messages.filter((message) => replyIds(message).size === 0);
   const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
-  const matches: Array<[LanguageModelChatRequestMessage, ReplayState]> = [];
+  const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
 
   for (const message of messages.filter(needsState)) {
     const [id] = replyIds(message);
@@ -124,7 +117,7 @@ function matchStates(
     const state = id === undefined ? inOrder : states.find((candidate) => candidate?.reply === id);
 
     if (state !== undefined) {
-      matches.push([message, state]);
+      matches.set(message, state);
     }
   }
 
