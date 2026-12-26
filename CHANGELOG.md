@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **VS Code now knows the models under `omp-chat-provider` instead of `omp`**, so that they can't clash with those of another extension. The
+  models look the same, but VS Code treats them as new ones:
+  - Copilot chats that used an OMP model can't be opened anymore. Finish them before you update.
+  - Local chats still open, but you have to select the model again.
+  - Choose the utility model again with **Set Utility Model**. If you set it in `settings.json`, replace `omp/` with `omp-chat-provider/`.
+  - Models that you pinned or hid, and the thinking effort you picked for a model, have to be set again.
+
 ## 0.6.0
 
 - An image that OMP doesn't accept, such as a BMP, no longer makes the request fail. The model is told that it was left out, and SVG

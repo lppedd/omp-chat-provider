@@ -941,7 +941,7 @@ describe("the chat provider", () => {
     });
 
     it("publishes the configured utility model with its fixed effort", async () => {
-      settings.set("chat.utilitySmallModel", "omp/anthropic/claude-test:utility-none");
+      settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-none");
       const alias = (await client.models()).find(({ id }) => id.endsWith(":utility-none"))!;
       expect(alias).toMatchObject({
         isUserSelectable: false,
@@ -957,18 +957,21 @@ describe("the chat provider", () => {
   });
 
   describe("the settings for utility models", () => {
-    it.each([null, 5, true, ["omp/x"], {}, "", "copilot/x", " omp/x"])("hide no models if one is %j", async (value) => {
-      settings.set("chat.utilityModel", value);
-      settings.set("chat.utilitySmallModel", "omp/anthropic/claude-test:utility-low");
-      expect((await client.models()).map(({ id }) => id)).toEqual([
-        "anthropic/claude-test",
-        "anthropic/claude-test:utility-low",
-      ]);
-    });
+    it.each([null, 5, true, ["omp-chat-provider/x"], {}, "", "copilot/x", " omp-chat-provider/x"])(
+      "hide no models if one is %j",
+      async (value) => {
+        settings.set("chat.utilityModel", value);
+        settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-low");
+        expect((await client.models()).map(({ id }) => id)).toEqual([
+          "anthropic/claude-test",
+          "anthropic/claude-test:utility-low",
+        ]);
+      },
+    );
 
     it("publish no copy of a model without a fixed effort", async () => {
-      settings.set("chat.utilityModel", "omp/anthropic/claude-test");
-      settings.set("chat.utilitySmallModel", "omp/anthropic/claude-test:utility-gone");
+      settings.set("chat.utilityModel", "omp-chat-provider/anthropic/claude-test");
+      settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-gone");
       expect(await client.models()).toHaveLength(1);
     });
   });

@@ -123,8 +123,9 @@ returned, so it may repeat work.
 
 **What was found out.** VS Code doesn't move the chat. It creates a new Copilot chat and copies the history into it.
 
-- **The model is lost** because VS Code passes on its id without the vendor, `anthropic/claude-opus-5-6` instead of `omp/anthropic/claude-opus-5-6`
-  (source). The Agent Host then waits 10 seconds for a model with that id and goes on without it (live, in its log).
+- **The model is lost** because VS Code passes on its id without the vendor, `anthropic/claude-opus-5-6` instead of
+  `omp-chat-provider/anthropic/claude-opus-5-6` (source). The Agent Host then waits 10 seconds for a model with that id and goes on without it
+  (live, in its log).
 - **Thinking, signatures of text, tool calls and their results are missing** in the requests, with a Claude and with an OpenAI model (live). VS Code
   copies the text of the thinking, but not our data (source). The chat still shows the tool calls.
 - **The copies on disk can't help.** The new chat has another `_conversationId`, so they are not found (live). A search in all chats would
