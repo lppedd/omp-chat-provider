@@ -96,7 +96,7 @@ No test covers these in a real VS Code. They worked when they were last tried, s
 | The settings                            | `null`, an empty text, a number and an address with a password as the gateway's address. The status bar and the menu say what is wrong, and the password is in no log                                                              |
 | The menu, its lists and input boxes     | Every way through it with the Back arrow and Escape, also with a slow gateway or a second command in between. The panel never closes between two steps, and the stored token stays hidden                                          |
 | The tooltip                             | Long account names, several accounts, no quotas, and notices above the quotas, in light, dark and high contrast themes. An open tooltip doesn't flicker while the extension tries to reconnect                                     |
-| What happens when the gateway goes away | Stop it during a chat and start it again: the error icon appears, and goes away while the next reply is still arriving                                                                                                             |
+| What happens when the gateway goes away | Stop it during a chat and start it again: the error icon appears, and goes away while the next reply is still arriving. Without a chat, **Retry Connection** in the menu brings the models back                                    |
 | Errors of a provider                    | A scripted 429 with a wait: chats in both harnesses say when to try again                                                                                                                                                          |
 
 ## Not tried
