@@ -92,9 +92,9 @@ function accountRows(account: AccountQuota): QuickPickItem[] {
       };
     }),
     ...(limits.length === 0 ? [{ label: "No limits reported" }] : []),
-    ...savedResetsRows(account).map(({ title, usable, expiry }) => ({
-      label: title,
-      description: [usable, expiry].filter((part) => part !== undefined).join(" · "),
+    ...savedResetsRows(account).map((row) => ({
+      label: row.title,
+      description: [row.usable, row.expiry].filter((part) => part !== undefined).join(" · "),
       detail: 'To use one, run "omp usage reset" in a terminal.',
     })),
     ...notes.map((note) => ({ label: `$(info) ${note}` })),

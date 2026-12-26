@@ -55,7 +55,7 @@ describe("quotas and the status bar", () => {
     await gateway.stop();
   });
 
-  const reads = () => gateway.requests.filter(({ path }) => path === "/v1/usage").length;
+  const reads = () => gateway.requests.filter((request) => request.path === "/v1/usage").length;
   const tooltip = () => (client.statusBar["item"].tooltip as { value: string }).value;
 
   /**
@@ -323,7 +323,7 @@ describe("quotas and the status bar", () => {
 
     describe("after an outage", () => {
       const reply = replyEvents([{ type: "text", text: "It works again" }]);
-      const attempts = () => gateway.requests.filter(({ path }) => path === "/healthz").length;
+      const attempts = () => gateway.requests.filter((request) => request.path === "/healthz").length;
 
       /**
        * Makes the connection fail, although chats work, and returns a model.
@@ -508,7 +508,7 @@ describe("quotas and the status bar", () => {
         },
       ];
       await connect();
-      expect(client.quotas.accounts.map(({ limits }) => limits.map(({ label }) => label))).toEqual([["A"]]);
+      expect(client.quotas.accounts.map((account) => account.limits.map((entry) => entry.label))).toEqual([["A"]]);
       expect(tooltip()).toContain("A (Pro)");
       expect(client.logs.at(-1)).toContain("Skipped 4 quotas");
     });

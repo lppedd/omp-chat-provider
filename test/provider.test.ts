@@ -225,7 +225,7 @@ describe("the chat provider", () => {
       await from.chat(model, history, inChat(id));
       return sent()
         .at(-1)
-        .context.messages.filter(({ role }: { role: string }) => role === "assistant");
+        .context.messages.filter((message: { role: string }) => message.role === "assistant");
     };
 
     it("get their reasoning back, also after a restart", async () => {
@@ -395,7 +395,7 @@ describe("the chat provider", () => {
       }
 
       const messages = await replayed(history);
-      expect(messages.map(({ content }: { content: unknown[] }) => content[1])).toEqual([
+      expect(messages.map((message: { content: unknown[] }) => message.content[1])).toEqual([
         { type: "text", text: "Done.", textSignature: "first" },
         { type: "text", text: "Done.", textSignature: "second" },
       ]);
@@ -905,7 +905,7 @@ describe("the chat provider", () => {
         expect(note).toMatch(/^_The model reached its output limit in the middle of a tool call.*_$/);
         await client.chat(model, [user("x"), toHistory(parts), user("Go on")]);
         const { content } = sent().at(-1).context.messages[1];
-        expect(content.filter(({ type }: { type: string }) => type === "thinking")).toEqual([THINKING, second]);
+        expect(content.filter((block: { type: string }) => block.type === "thinking")).toEqual([THINKING, second]);
         expect(text(toHistory(parts).content)).toBe(text(parts));
       },
     );
@@ -1041,7 +1041,7 @@ describe("the chat provider", () => {
         { ...MODEL, id: 5 },
         null,
       );
-      expect(models.map(({ id }) => id).sort()).toEqual(["anthropic/chat", "anthropic/claude-test"]);
+      expect(models.map((entry) => entry.id).sort()).toEqual(["anthropic/chat", "anthropic/claude-test"]);
       expect(client.logs.at(-1)).toContain("1 other models hidden. 2 models were skipped.");
       expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
@@ -1056,7 +1056,7 @@ describe("the chat provider", () => {
         },
         { ...MODEL, provider: "openrouter" },
       );
-      expect(models.map(({ name }) => name)).toEqual([
+      expect(models.map((entry) => entry.name)).toEqual([
         "Claude Test",
         "Claude Test (claude-test-2)",
         "Claude Test (claude-test)",
@@ -1100,7 +1100,7 @@ describe("the chat provider", () => {
 
     it("publishes the configured utility model with its fixed effort", async () => {
       settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-none");
-      const alias = (await client.models()).find(({ id }) => id.endsWith(":utility-none"))!;
+      const alias = (await client.models()).find((entry) => entry.id.endsWith(":utility-none"))!;
       expect(alias).toMatchObject({
         isUserSelectable: false,
         gatewayId: "anthropic/claude-test",
@@ -1120,7 +1120,7 @@ describe("the chat provider", () => {
       async (value) => {
         settings.set("chat.utilityModel", value);
         settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-low");
-        expect((await client.models()).map(({ id }) => id)).toEqual([
+        expect((await client.models()).map((entry) => entry.id)).toEqual([
           "anthropic/claude-test",
           "anthropic/claude-test:utility-low",
         ]);

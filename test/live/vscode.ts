@@ -376,7 +376,7 @@ function assertNoMentions(body: unknown): void {
     /GitHub Copilot|Copilot SDK|\(i\.e\. copilot-|Co-authored-by: Copilot/,
     /in the VS Code editor|agent (?:running )?in VS Code|Microsoft content policies/,
   ];
-  const mention = new RegExp(`.{0,200}(?:${mentions.map(({ source }) => source).join("|")}).{0,200}`);
+  const mention = new RegExp(`.{0,200}(?:${mentions.map((pattern) => pattern.source).join("|")}).{0,200}`);
   assert.equal(mention.exec(JSON.stringify(body))?.[0], undefined);
 }
 

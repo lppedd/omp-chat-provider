@@ -90,7 +90,7 @@ describe("the log", () => {
       for (const [name, content] of Object.entries(replies)) {
         it(`show that thinking of ${name} returns in a ${harness} chat, without its text`, async () => {
           const first = await ask(content, [user("SECRET question")]);
-          const results = calls(first).map(({ callId }) => toolResult(callId, "SECRET result"));
+          const results = calls(first).map((call) => toolResult(call.callId, "SECRET result"));
           await ask([TEXT], [user("SECRET question"), toHistory(first), ...results]);
           expect(gateway.requests.at(-1)!.body.context.messages[1].content).toEqual(content);
           expect(line(1, "Reply")).toContain("account 7");

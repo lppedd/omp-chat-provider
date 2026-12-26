@@ -41,7 +41,8 @@ const DRIVER = join(import.meta.dirname, "driver");
  * `run` runs a VS Code command and `page` controls the window. `page` changes after
  * `restart`, so don't keep it in a variable. Call `stop` at the end.
  */
-export async function startWindow({ binary, vsix, workspace, settings, modelGroups }: WindowOptions) {
+export async function startWindow(options: WindowOptions) {
+  const { binary, vsix, workspace, settings, modelGroups } = options;
   const profile = await mkdtemp(join(tmpdir(), "omp-vscode-"));
   const directories = [
     `--user-data-dir=${join(profile, "data")}`,
@@ -58,13 +59,13 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
   });
 
-  const options = {
+  const launchOptions = {
     binary: binary,
     workspace: workspace,
     directories: directories,
     profile: profile,
   };
-  let current = await launch(options);
+  let current = await launch(launchOptions);
   return {
     profile: profile,
     run: (command: string, ...args: unknown[]) => current.run(command, ...args),
@@ -78,7 +79,7 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
      */
     restart: async () => {
       await current.quit();
-      current = await launch(options);
+      current = await launch(launchOptions);
     },
 
     stop: async () => {
@@ -92,7 +93,8 @@ export async function startWindow({ binary, vsix, workspace, settings, modelGrou
  * Starts VS Code and waits until its window and the driver extension answer. The driver
  * listens on a local port and runs commands inside VS Code.
  */
-async function launch({ binary, workspace, directories, profile }: LaunchOptions) {
+async function launch(options: LaunchOptions) {
+  const { binary, workspace, directories, profile } = options;
   const driverPort = 20000 + Math.floor(Math.random() * 20000);
   const debugPort = driverPort + 1;
   const child = spawn(
@@ -186,7 +188,7 @@ async function launch({ binary, workspace, directories, profile }: LaunchOptions
 async function connectPage(port: number) {
   const response = await fetch(`http://127.0.0.1:${port}/json`);
   const targets = (await response.json()) as Array<{ type: string; url: string; webSocketDebuggerUrl: string }>;
-  const target = targets.find(({ type, url }) => type === "page" && url.includes("workbench"))!;
+  const target = targets.find((candidate) => candidate.type === "page" && candidate.url.includes("workbench"))!;
   const socket = new WebSocket(target.webSocketDebuggerUrl);
 
   await new Promise((resolve, reject) => {
@@ -197,15 +199,15 @@ async function connectPage(port: number) {
   const pending = new Map<number, (message: { result?: any; error?: { message: string } }) => void>();
   let id = 0;
 
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
     pending.get(message.id)?.(message);
     pending.delete(message.id);
   };
 
   const send = (method: string, params: object = {}): Promise<any> =>
     new Promise((resolve, reject) => {
-      pending.set(++id, ({ result, error }) => (error ? reject(new Error(error.message)) : resolve(result)));
+      pending.set(++id, (answer) => (answer.error ? reject(new Error(answer.error.message)) : resolve(answer.result)));
       socket.send(JSON.stringify({ id: id, method: method, params: params }));
     });
 

@@ -47,13 +47,13 @@ export class GatewayError extends Error {
 
   constructor(
     readonly title: string,
-    { detail, status, retryAfterMs }: GatewayErrorOptions = {},
+    options: GatewayErrorOptions = {},
   ) {
-    super(detail === undefined ? title : `${title} ${detail}`);
+    super(options.detail === undefined ? title : `${title} ${options.detail}`);
     this.name = "GatewayError";
-    this.detail = detail;
-    this.status = status;
-    this.retryAfterMs = retryAfterMs;
+    this.detail = options.detail;
+    this.status = options.status;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 

@@ -33,14 +33,14 @@ export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, Replay
  * `earlier` is the history that the reply answers.
  */
 export async function saveState(
-  { message, state }: FinishedReply,
+  reply: FinishedReply,
   earlier: readonly WireMessage[],
   conversation: string,
   store: ReplyStore,
 ): Promise<void> {
-  const replies = [...earlier.filter((item) => item.role === "assistant"), message];
-  const visible = visibleReplies(replies.map(({ content }) => content)).at(-1)!;
-  await store.save(conversation, replyKey(visible), state);
+  const replies = [...earlier.filter((item) => item.role === "assistant"), reply.message];
+  const visible = visibleReplies(replies.map((message) => message.content)).at(-1)!;
+  await store.save(conversation, replyKey(visible), reply.state);
 }
 
 /**
@@ -58,8 +58,8 @@ export async function restoreStates(
   store: ReplyStore,
   log: RequestLog,
 ): Promise<RestoredStates> {
-  const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
-  const visible = visibleReplies(replies.map(({ content }) => content.flatMap(visibleBlock)));
+  const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
+  const visible = visibleReplies(replies.map((reply) => reply.content.flatMap(visibleBlock)));
   const alike = new Map<string, LanguageModelChatRequestMessage[]>();
 
   for (const [index, message] of replies.entries()) {
@@ -163,9 +163,10 @@ function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleRe
  * The name of the file for a reply and all that look the same. Whitespace is ignored,
  * because VS Code may trim or wrap the text, which doesn't make it another reply.
  */
-function replyKey({ text, calls, previousCall }: VisibleReply): string {
+function replyKey(reply: VisibleReply): string {
+  const { text, calls, previousCall } = reply;
   return digest([
     text.replace(/\s+/g, ""),
-    calls.length > 0 ? calls.map(({ id, name }) => [id, name]) : (previousCall ?? null),
+    calls.length > 0 ? calls.map((call) => [call.id, call.name]) : (previousCall ?? null),
   ]);
 }

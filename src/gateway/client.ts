@@ -187,7 +187,8 @@ export class GatewayClient {
    *
    * `x-omp-app` tells OMP which program the usage belongs to.
    */
-  private async request(path: string, { headers, body, signal }: HttpRequest): Promise<IncomingMessage> {
+  private async request(path: string, options: HttpRequest): Promise<IncomingMessage> {
+    const { headers, body, signal } = options;
     let response: IncomingMessage;
 
     try {

@@ -41,7 +41,7 @@ export function scriptedUser() {
       input.triggered.fire(QuickInputButtons.Back);
     } else {
       input.value = next;
-      input.selectedItems = input.items.filter(({ label }) => label.includes(next)).slice(0, 1);
+      input.selectedItems = input.items.filter((item) => item.label.includes(next)).slice(0, 1);
       input.accepted.fire();
     }
   };

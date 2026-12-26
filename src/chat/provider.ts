@@ -218,7 +218,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       return;
     }
 
-    const offered = new Set(models.map(({ id }) => id));
+    const offered = new Set(models.map((model) => model.id));
     const missing = [...configured].filter((id) => !offered.has(id)).join(", ");
 
     if (missing !== "" && missing !== this.missingUtilityModels) {

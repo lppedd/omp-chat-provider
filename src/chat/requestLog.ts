@@ -71,17 +71,17 @@ export class RequestLog {
     restored: RestoredStates | undefined,
     request: StreamRequest,
   ): void {
-    const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
+    const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
 
     if (replies.length === 0) {
       return;
     }
 
     this.debug(() => {
-      const returned = replies.filter(({ content }) =>
-        content.some((part) => markerState(part) ?? thinkingState(part)),
+      const returned = replies.filter((reply) =>
+        reply.content.some((part) => markerState(part) ?? thinkingState(part)),
       );
-      const found = replies.filter((message) => !returned.includes(message) && restored?.has(message));
+      const found = replies.filter((reply) => !returned.includes(reply) && restored?.has(reply));
       const missing = replies.length - returned.length - found.length;
       const reason = this.unmatched > 0 ? `, too many or too few on disk for ${this.unmatched}` : "";
       const sent = request.context.messages.flatMap((message) => {
@@ -99,9 +99,9 @@ export class RequestLog {
    * Logs when the model begins to answer. If a chat hangs and this is missing, the reply
    * never began.
    */
-  event({ type }: StreamEvent): void {
+  event(event: StreamEvent): void {
     // OMP's own `start` is ignored too. It doesn't mean that the provider has answered.
-    if (!this.answered && type !== "ignored") {
+    if (!this.answered && event.type !== "ignored") {
       this.answered = true;
       this.debug(() => `First answer after ${this.seconds()} s`);
     }
@@ -116,7 +116,8 @@ export class RequestLog {
    */
   reply(message: AssistantMessage): void {
     this.debug(() => {
-      const count = (...types: string[]): number => message.content.filter(({ type }) => types.includes(type)).length;
+      const count = (...types: string[]): number =>
+        message.content.filter((block) => types.includes(block.type)).length;
       const usage = isRecord(message["usage"]) ? message["usage"] : {};
       const tokens = (key: string): number => finiteNumber(usage[key]) ?? 0;
       const account = finiteNumber(message["credentialId"]);

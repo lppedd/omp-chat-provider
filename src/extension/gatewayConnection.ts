@@ -227,11 +227,11 @@ export class GatewayConnection implements NoticeSource {
       this.remarks = remarksAbout(version, malformed.length);
       const message = [
         `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden.`,
-        ...this.remarks.map(({ title, detail }) => `${title} ${detail}`),
+        ...this.remarks.map((remark) => `${remark.title} ${remark.detail}`),
         ...(malformed.length > 0 ? [`Missing or invalid: ${shortList(malformed)}.`] : []),
       ].join(" ");
 
-      this.log.succeeded(this.remarks.some(({ severity }) => severity === "warning") ? "warn" : "info", message);
+      this.log.succeeded(this.remarks.some((remark) => remark.severity === "warning") ? "warn" : "info", message);
     } catch (error) {
       if (signal.aborted) {
         return;

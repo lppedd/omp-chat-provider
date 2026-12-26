@@ -149,11 +149,12 @@ export class Panel {
    */
   private async show<Content, Answer>(
     input: QuickPick<QuickPickItem> | InputBox,
-    { title, canGoBack = false }: StepOptions,
+    options: StepOptions,
     content: Content | Promise<Content>,
     fill: (content: Content) => void,
     read: () => Answer | undefined,
   ): Promise<Answer | Back | undefined> {
+    const { title, canGoBack = false } = options;
     input.title = title;
     input.buttons = canGoBack ? [QuickInputButtons.Back] : [];
 

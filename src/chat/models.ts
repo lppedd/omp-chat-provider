@@ -249,7 +249,9 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
 /**
  * The price in words, or `undefined` if OMP doesn't know it.
  */
-function formatPricing({ cost, pricingStatus }: GatewayModel): string | undefined {
+function formatPricing(model: GatewayModel): string | undefined {
+  const { cost, pricingStatus } = model;
+
   if (cost !== undefined && (cost.input > 0 || cost.output > 0)) {
     return `$${formatPrice(cost.input)} in / $${formatPrice(cost.output)} out per 1M tokens`;
   }

@@ -34,7 +34,7 @@ describe("a background task", () => {
     expect(state()).toEqual([false, false]);
     void task.run();
     await vi.advanceTimersByTimeAsync(0);
-    expect(runs.map(({ scheduled }) => scheduled)).toEqual([true, false]);
+    expect(runs.map((run) => run.scheduled)).toEqual([true, false]);
   });
 
   it("has only one scheduled run, which a new one replaces", async () => {
@@ -64,7 +64,7 @@ describe("a background task", () => {
     expect(runs).toHaveLength(1);
     void task.restart();
     await vi.advanceTimersByTimeAsync(0);
-    expect(runs.map(({ signal }) => signal.aborted)).toEqual([true, false]);
+    expect(runs.map((run) => run.signal.aborted)).toEqual([true, false]);
     runs[0]!.end();
     await vi.advanceTimersByTimeAsync(0);
     expect(ended).not.toHaveBeenCalled();

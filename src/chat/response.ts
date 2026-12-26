@@ -282,12 +282,12 @@ export class ResponseWriter {
  * The note for a reply that was cut off at the output limit. Returns `undefined` if it
  * needs none, because the caller wanted it short or it has no text that could look finished.
  */
-function cutOffNote({ content }: AssistantMessage, ownLimit: boolean): string | undefined {
-  if (content.some((block) => block.type === "toolCall")) {
+function cutOffNote(reply: AssistantMessage, ownLimit: boolean): string | undefined {
+  if (reply.content.some((block) => block.type === "toolCall")) {
     return `\n\n${CUT_CALL_NOTE}`;
   }
 
-  const hasText = content.some((block) => block.type === "text" && block["text"] !== "");
+  const hasText = reply.content.some((block) => block.type === "text" && block["text"] !== "");
   return hasText && !ownLimit ? `\n\n${CUT_TEXT_NOTE}` : undefined;
 }
 

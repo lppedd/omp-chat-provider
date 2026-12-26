@@ -30,11 +30,11 @@ const SUMMARY_INSTRUCTION = "Summarize the conversation history so far";
  * Both sentences must be there, because an ordinary chat may quote one of them.
  * If Copilot changes them, the request is sent like any other, which is only more expensive.
  */
-export function isSeparateSummary({ systemPrompt, messages }: ReturnType<typeof convertMessages>): boolean {
-  const last = messages.at(-1);
+export function isSeparateSummary(context: ReturnType<typeof convertMessages>): boolean {
+  const last = context.messages.at(-1);
   return (
     last?.role === "user" &&
-    systemPrompt.some((prompt) => prompt.includes(SUMMARY_SYSTEM_PROMPT)) &&
+    context.systemPrompt.some((prompt) => prompt.includes(SUMMARY_SYSTEM_PROMPT)) &&
     last.content.some((block) => block.type === "text" && block.text.trimStart().startsWith(SUMMARY_INSTRUCTION))
   );
 }

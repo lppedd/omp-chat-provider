@@ -598,7 +598,7 @@ export function phaseProblems(requests: readonly OpenAiRequest[]): string[] {
       }
     }
 
-    if (new Set(replies.map(({ id }) => id)).size !== replies.length) {
+    if (new Set(replies.map((reply) => reply.id)).size !== replies.length) {
       problems.push(`request ${number + 1}: two messages share an id`);
     }
   }
@@ -640,7 +640,7 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
     replies.length -
     1 -
     replies.findLastIndex(
-      ({ content }) => !Array.isArray(content) || !content.some((block) => block.type === "tool_use"),
+      (reply) => !Array.isArray(reply.content) || !reply.content.some((block) => block.type === "tool_use"),
     );
   const thinking: ScriptedBlock[] =
     body.thinking !== undefined && body.thinking.type !== "disabled"

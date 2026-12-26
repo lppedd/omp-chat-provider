@@ -107,7 +107,7 @@ describe("the extension with a real gateway", () => {
       }
     }
 
-    const names = stack.openAiRequests.slice(before).map(({ prompt_cache_key }) => prompt_cache_key);
+    const names = stack.openAiRequests.slice(before).map((request) => request.prompt_cache_key);
     expect(names[0]).toMatch(/^[0-9a-f]{32}$/);
     expect(names).toEqual([0, 0, 0, 3, 3, 3].map((index) => names[index]));
     expect(names[0]).not.toBe(names[3]);
@@ -118,7 +118,7 @@ describe("the extension with a real gateway", () => {
     const client = createClient(stack.url, stack.token);
     const model = (await client.models()).find((candidate) => candidate.id === "stencil/deepseek/deepseek-v4.1-flash")!;
     const parts = await client.chat(model, [user("Weather?")], { tools: TOOLS });
-    expect(calls(parts).map(({ input }) => input)).toEqual(PARALLEL_INPUTS);
+    expect(calls(parts).map((call) => call.input)).toEqual(PARALLEL_INPUTS);
     client.dispose();
   });
 

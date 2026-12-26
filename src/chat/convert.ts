@@ -307,8 +307,8 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
   const states = parts.map(thinkingState);
   const known = states.filter((state) => state !== undefined);
   const latest = new Map(
-    known.flatMap(({ reply, entries }) =>
-      entries.map(({ index, block }): [string, WireBlock] => [`${reply}:${index}`, block]),
+    known.flatMap((state) =>
+      state.entries.map((entry): [string, WireBlock] => [`${state.reply}:${entry.index}`, entry.block]),
     ),
   );
   const callExtras = new Map(
