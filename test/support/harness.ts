@@ -58,7 +58,7 @@ export function calls(parts: readonly Part[]): LanguageModelToolCallPart[] {
  * What the Local harness makes of a reply: the marker with another prefix, then thinking,
  * then text, then tool calls. It keeps thinking only during the current turn.
  */
-export function localHistory(parts: readonly Part[], currentTurn = true): Message {
+export function localHistory(parts: readonly Part[], currentTurn: boolean = true): Message {
   const marker = parts.findLast(
     (part) => part instanceof LanguageModelDataPart && part.mimeType === "stateful_marker",
   ) as LanguageModelDataPart | undefined;

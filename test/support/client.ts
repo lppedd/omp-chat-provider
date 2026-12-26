@@ -18,7 +18,7 @@ import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "../../
  * models and to chat as VS Code would. It uses the same container as `activate`, but
  * replaces everything that would ask the user.
  */
-export function createClient(url: string, token: string | undefined, storage = "/nonexistent") {
+export function createClient(url: string, token: string | undefined, storage: string = "/nonexistent") {
   const logs: string[] = [];
   const levels: string[] = [];
   const log = {

@@ -58,7 +58,7 @@ export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): s
  * countdown, because the text stays on screen while time passes. Returns `undefined` if
  * the moment is unknown or over.
  */
-export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()): string | undefined {
+export function resetText({ resetsAt, resetLabel }: QuotaLimit, now: number = Date.now()): string | undefined {
   return resetsAt === undefined || resetsAt <= now ? undefined : `${resetLabel ?? "resets"} ${moment(resetsAt, now)}`;
 }
 
@@ -68,7 +68,7 @@ export function resetText({ resetsAt, resetLabel }: QuotaLimit, now = Date.now()
  */
 function savedResetsText(
   { count, usable, expiries }: SavedResets,
-  now = Date.now(),
+  now: number = Date.now(),
 ): {
   title: string;
   usable: string;

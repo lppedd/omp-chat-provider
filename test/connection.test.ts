@@ -153,7 +153,7 @@ describe("the connection to the gateway", () => {
 
     const createSetup = () => new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never);
 
-    const createWizard = (connection = {} as GatewayConnection) => {
+    const createWizard = (connection: GatewayConnection = {} as GatewayConnection) => {
       const none = {} as never;
       return new ManagementWizard(
         new Panel(),

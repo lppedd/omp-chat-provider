@@ -1,5 +1,6 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
+import type { Message } from "./support/harness.ts";
 import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -209,12 +210,16 @@ describe("the chat provider", () => {
       };
     };
 
-    const reply = async (content: Array<Record<string, unknown>>, history = [user("Go")]) => {
+    const reply = async (content: Array<Record<string, unknown>>, history: Message[] = [user("Go")]) => {
       gateway.replies = [{ events: replyEvents(content, { credentialId: 7 }) }];
       return reopened(await client.chat(model, history, inChat("chat")));
     };
 
-    const replayed = async (history: Parameters<typeof client.chat>[1], id = "chat", from = client) => {
+    const replayed = async (
+      history: Parameters<typeof client.chat>[1],
+      id: string = "chat",
+      from: typeof client = client,
+    ) => {
       gateway.replies = [{ events: replyEvents([{ type: "text", text: "Next" }]) }];
       await from.chat(model, history, inChat(id));
       return sent()
