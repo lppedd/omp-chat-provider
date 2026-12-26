@@ -8,6 +8,7 @@ import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
 import { GatewayConnection } from "../../src/extension/gatewayConnection.ts";
 import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
+import { ExtensionSettings } from "../../src/extension/settings.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
@@ -42,6 +43,7 @@ export function createClient(url: string, token: string | undefined, storage: st
     .register(ILog, { useValue: log as never })
     .register(IGatewayEndpoint, { useValue: endpoint })
     .register(GatewaySetup, { useValue: { offerFix: async () => void rejected.count++ } as never })
+    .register(ExtensionSettings)
     .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)

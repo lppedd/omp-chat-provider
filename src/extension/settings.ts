@@ -88,6 +88,14 @@ export class ExtensionSettings {
     await workspace.getConfiguration(SECTION).update("gatewayUrl", normalizeUrl(url), ConfigurationTarget.Global);
   }
 
+  /**
+   * Whether to remove from VS Code's system prompt what tells the model that it is Copilot.
+   * Anything but `true` counts as off, which is the default.
+   */
+  removesCopilotMentions(): boolean {
+    return workspace.getConfiguration(SECTION).get<unknown>("removeCopilotMentions") === true;
+  }
+
   dispose(): void {
     this.subscription.dispose();
     this.gatewayUrlChanged.dispose();

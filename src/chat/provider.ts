@@ -17,6 +17,7 @@ import { commands, EventEmitter, LanguageModelError } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
+import { ExtensionSettings } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
 import { GatewayClient } from "../gateway/client.ts";
 import { GatewayError, GatewayTokenError } from "../gateway/errors.ts";
@@ -66,6 +67,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
     @Inject(GatewaySetup) private readonly gatewaySetup: GatewaySetup,
     @Inject(Quotas) private readonly quotas: Quotas,
+    @Inject(ExtensionSettings) private readonly settings: ExtensionSettings,
     @Inject(ILog) private readonly log: LogOutputChannel,
   ) {
     this.subscriptions = [
@@ -143,7 +145,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       const chat = conversation === undefined ? localChatName(messages) : undefined;
       const restored =
         conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store, log);
-      const request = buildRequest(model, messages, options, conversation ?? chat, restored);
+      const request = buildRequest(
+        model,
+        messages,
+        options,
+        conversation ?? chat,
+        restored,
+        this.settings.removesCopilotMentions(),
+      );
       log.request(request, conversation, requestInitiator);
       log.history(messages, restored, request);
       const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);

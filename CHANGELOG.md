@@ -12,6 +12,8 @@
   **Refresh Models**. Choose it after you have started the gateway, so that you don't have to wait for the next automatic attempt, which
   can be 5 minutes away.
 - **Refresh Models** and **Retry Connection** now update the quotas right away too. Before, that could take up to 5 minutes.
+- The new setting `ompChatProvider.removeCopilotMentions` keeps VS Code from telling the model that it is GitHub Copilot or works in VS Code,
+  and from asking it to name Copilot as a co-author of commits. It is off by default. Your own instructions stay as they are.
 - **Show Quotas** no longer waits for an earlier request that hangs, for example after the computer slept.
 - The command **Refresh Models** now has the id `ompChatProvider.refreshModels` instead of `ompChatProvider.refresh`. If you gave it a
   keyboard shortcut, set that again.

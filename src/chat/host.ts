@@ -103,6 +103,27 @@ export interface HostRequestOptions {
 }
 
 /**
+ * The two ways in which VS Code runs a chat, see `docs/architecture.md`.
+ */
+export type Harness = "Local" | "Copilot";
+
+/**
+ * Which harness sent a request, or `undefined` if it was something else, such as another
+ * extension. Copilot Chat runs the Local harness, and `core` is VS Code itself, which
+ * includes the Agent Host. Subagents count as well (seen with VS Code 1.151.1).
+ */
+export function harnessOf(initiator: string | undefined): Harness | undefined {
+  switch (initiator?.toLowerCase()) {
+    case "github.copilot-chat":
+      return "Local";
+    case "core":
+      return "Copilot";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * A choice that the model picker offers for a model, such as the thinking effort.
  * What the user picks arrives in `modelConfiguration`, under the name of the property.
  */

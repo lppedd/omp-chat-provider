@@ -229,6 +229,18 @@ try {
   assert(JSON.stringify(copilotSummary.body).includes('"cache_control"'));
   pass("Copilot harness: the request for a summary repeats the chat and uses the prompt cache");
 
+  // Everything before this ran with the default, which leaves VS Code's prompts unchanged.
+  assert.match(JSON.stringify(copilotSummary.body.system), /using Copilot SDK.*Co-authored-by: Copilot/s);
+  const current = JSON.parse(await readFile(settingsFile, "utf8"));
+  await writeFile(
+    settingsFile,
+    JSON.stringify({
+      ...current,
+      "ompChatProvider.removeCopilotMentions": true,
+    }),
+  );
+  await until("the setting for mentions of Copilot", () => run("removesCopilotMentions"));
+
   const local = await openChat("Local", "local", {
     mode: "agent",
     modelSelector: { vendor: "omp-chat-provider", id: MODEL },
@@ -236,6 +248,7 @@ try {
   await local.turn("Look around.");
   await local.turn("Look around again.");
   pass("Local harness: reasoning intact over two turns");
+  assertNoMentions(stack.requests.findLast((body) => body.model === MODEL.split("/")[1]));
 
   const localSummary = await local.compact(SUMMARY_REQUESTS.local);
   assert.notDeepEqual(localSummary.body.system, localSummary.previous.system);
@@ -258,6 +271,7 @@ try {
   });
   assert.equal(gptRequests.at(-1)!.input.filter((item) => item.role === "assistant").length, 5);
   assert.deepEqual(phaseProblems(gptRequests), []);
+  assertNoMentions(gptRequests.at(-1));
   pass("Copilot harness: ids and phases of an OpenAI model's messages intact over two turns");
 
   const names: Array<Array<string | undefined>> = [];
@@ -274,7 +288,10 @@ try {
       return chatRequests.length === 3 && chatRequests;
     });
     names.push(requests.map((body) => body.prompt_cache_key));
+    assertNoMentions(requests.at(-1));
   }
+
+  pass("both harnesses: no request tells the model that it is Copilot if the setting is on");
 
   assert(names.every((chat) => chat[0] !== undefined && new Set(chat).size === 1));
   assert.notEqual(names[0]?.[0], names[1]?.[0]);
@@ -347,6 +364,20 @@ try {
   await opened?.stop();
   await stack.stop();
   await rm(workspace, { recursive: true, force: true });
+}
+
+/**
+ * Checks that a request doesn't tell the model that it is Copilot, or works in VS Code. If
+ * this fails after an update of VS Code, it has new wordings, see
+ * `docs/updateCopilotMentions.md`. Names of tools, files and skills may contain "Copilot".
+ */
+function assertNoMentions(body: unknown): void {
+  const mentions = [
+    /GitHub Copilot|Copilot SDK|\(i\.e\. copilot-|Co-authored-by: Copilot/,
+    /in the VS Code editor|agent (?:running )?in VS Code/,
+  ];
+  const mention = new RegExp(`.{0,200}(?:${mentions.map(({ source }) => source).join("|")}).{0,200}`);
+  assert.equal(mention.exec(JSON.stringify(body))?.[0], undefined);
 }
 
 /**

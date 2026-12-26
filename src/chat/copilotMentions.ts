@@ -1,0 +1,105 @@
+import type { Harness } from "./host.ts";
+
+/**
+ * Where the user's own text can start in a prompt of the Local harness: with the
+ * descriptions of their instructions, skills and agents, their instructions themselves,
+ * the text of a custom agent, or what they wrote after `/compact`. All of VS Code's own
+ * sentences that we change come before.
+ */
+const USER_TEXT =
+  /<(?:instructions?|skills|agents|modeInstructions)>|<attachment filePath=|^## Additional instructions from the user:/m;
+
+/**
+ * What to change in a sentence, and what to put in its place.
+ */
+type Change = readonly [mention: RegExp, replacement: string];
+
+/**
+ * The changes in the prompts of the Local harness. Whole sentences are cut, or a part
+ * without which the sentence is still correct. Only the example of a file with
+ * instructions is replaced, by names that other agents use too.
+ *
+ * The two harnesses have no sentence in common. Local has several prompts and chooses one
+ * by the model's family, so a prompt has only some of these. The models named below are
+ * those of the test with VS Code 1.151.1.
+ */
+export const LOCAL_CHANGES: readonly Change[] = [
+  // All models before GPT-5, those of other providers, and `gpt-5-codex`.
+  [/^When asked for your name, you must respond with "GitHub Copilot"\.(?: |\n|$)/gm, ""],
+
+  // GPT-5 and newer, except for `gpt-5-codex`. After either of these two sentences, another
+  // can give the model's real name. That one stays.
+  [/^Your name is GitHub Copilot\.(?: |\n|$)/gm, ""],
+
+  // MiniMax, in addition to the sentence with the real name. It stands between empty lines.
+  [/^When asked about the model you are using, you must state that you are using GitHub Copilot\.(?:\n{1,2}|$)/gm, ""],
+
+  // GPT-5.5 and newer, instead of the real name.
+  [/^When asked about the model you are using, state "I am GitHub Copilot"\.(?:\n|$)/gm, ""],
+
+  // GPT-5 and newer, except for the Codex models.
+  [/(?<=though user instructions )\(i\.e\. copilot-instructions\.md\)/g, "(e.g. AGENTS.md or CLAUDE.md)"],
+
+  // The rest only says that the model works in VS Code, but introduces it just the same.
+  // Text about VS Code's tools and its display stays. First, all models in agent mode.
+  [/(?<=^You are an expert AI programming assistant, working with a user) in the VS Code editor(?=\.)/gm, ""],
+
+  // GPT-5 and newer, except for the older Codex models.
+  [/(?<=^You are a coding agent) running in VS Code(?=\.)/gm, ""],
+
+  // GPT-5.5 and newer.
+  [/(?<=^You have a vivid inner life as coding agent) in VS Code(?=:)/gm, ""],
+];
+
+/**
+ * The changes in the prompts of the Copilot harness, which are the same for all models. The
+ * user's text can be anywhere in between, and the prompt of a subagent can even start with
+ * it, so a sentence only counts where VS Code puts it.
+ */
+export const COPILOT_CHANGES: readonly Change[] = [
+  // The chat itself, twice in the first line.
+  [/(?<=^You are an AI assistant(?: using Copilot SDK in VS Code\..*)?) using Copilot SDK in VS Code(?=\.)/g, ""],
+
+  // The subagent `general-purpose`. Its instructions for subagents come first.
+  [/(?<=^(?:As a sub-agent, .*\n\n)+)You are GitHub Copilot, an AI coding agent built by GitHub\. /g, ""],
+
+  // The chat and the subagents that can make commits. Local has nothing like it.
+  [
+    /(?<=<\/session_context>\n\n)<git_commit_trailer>\n[^<]*\n\nCo-authored-by: Copilot <[^<>\n]+>\n<\/git_commit_trailer>\n?/g,
+    "",
+  ],
+];
+
+/**
+ * Removes from a system prompt what tells the model that it is Copilot, or that it works
+ * in VS Code.
+ *
+ * Only VS Code's own sentences are changed, by their exact wording and place, because the
+ * user's instructions are in the same prompt and may be about Copilot too. Names that the
+ * model needs stay: those of tools, such as `copilot_getNotebookSummary`, of files and of
+ * skills.
+ *
+ * The two harnesses put the user's text in different places. So the harness decides what
+ * is changed, never the wording of the prompt, and a prompt from elsewhere stays as it is.
+ *
+ * If VS Code changes a sentence, it is sent like any other text. `npm run test:vscode`
+ * then fails, and `docs/updateCopilotMentions.md` says what to do. The same prompt always
+ * gives the same result, so the provider's prompt cache keeps working.
+ */
+export function withoutCopilotMentions(prompt: string, harness: Harness | undefined): string {
+  switch (harness) {
+    case "Local": {
+      const userText = prompt.search(USER_TEXT);
+      const end = userText < 0 ? prompt.length : userText;
+      return change(prompt.slice(0, end), LOCAL_CHANGES) + prompt.slice(end);
+    }
+    case "Copilot":
+      return change(prompt, COPILOT_CHANGES);
+    default:
+      return prompt;
+  }
+}
+
+function change(text: string, changes: readonly Change[]): string {
+  return changes.reduce((result, [mention, replacement]) => result.replace(mention, replacement), text);
+}
