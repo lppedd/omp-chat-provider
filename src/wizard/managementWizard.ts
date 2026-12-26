@@ -13,7 +13,6 @@ import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UtilityModels } from "../extension/utilityModels.ts";
-import { GatewayTokenError, GatewayUrlError } from "../gateway/errors.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { timeZone } from "../time.ts";
@@ -96,7 +95,7 @@ type Next = State | Back | undefined;
 type MenuEntry = QuickPickItem &
   (
     | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Model }
-    | { readonly command: CommandId.Refresh | CommandId.ClearToken | CommandId.ShowLogs }
+    | { readonly command: CommandId.Refresh | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs }
   );
 
 /**
@@ -109,11 +108,11 @@ const REFRESH_MODELS: MenuEntry = {
 
 /**
  * Takes the place of `REFRESH_MODELS`, but as the first entry, while the gateway can't be
- * reached. The command is the same, because connecting means reading the models.
+ * reached. Both do the same, because connecting means reading the models.
  */
 const RETRY_CONNECTION: MenuEntry = {
   label: "$(refresh) Retry Connection",
-  command: CommandId.Refresh,
+  command: CommandId.RetryConnection,
 };
 
 /**
@@ -367,17 +366,10 @@ export class ManagementWizard {
   }
 
   /**
-   * Offers to try again first if that can help. A rejected token or an address that isn't
-   * valid has to be corrected instead, so the menu then stays as it is.
+   * Offers to try again first if that can help. The Command Palette follows the same rule.
    */
   private menuEntries(): readonly MenuEntry[] {
-    const { error } = this.connection;
-
-    if (error === undefined || error instanceof GatewayTokenError || error instanceof GatewayUrlError) {
-      return MENU;
-    }
-
-    return [RETRY_CONNECTION, ...MENU.filter((entry) => entry !== REFRESH_MODELS)];
+    return this.connection.canRetry ? [RETRY_CONNECTION, ...MENU.filter((entry) => entry !== REFRESH_MODELS)] : MENU;
   }
 
   private connectionStatus(): string {

@@ -6,6 +6,7 @@ import manifest from "../package.json" with { type: "json" };
 import { CommandId } from "../src/extension/commandId.ts";
 import { Commands } from "../src/extension/commands.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
+import { GatewayUrlError } from "../src/gateway/errors.ts";
 import { BACK, Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
@@ -152,6 +153,7 @@ describe("the commands", () => {
   let gateway: MockGateway;
   let client: ReturnType<typeof createClient>;
   let registered: Map<string, () => Promise<void>>;
+  let context: Map<string, unknown>;
   let openWhileSaving: Array<QuickInput | undefined>;
   const showLogs = vi.fn();
 
@@ -181,7 +183,10 @@ describe("the commands", () => {
       registered.set(id, callback);
       return { dispose() {} };
     });
-    vi.spyOn(commands, "executeCommand").mockImplementation(async (id) => registered.get(id)!());
+    context = new Map();
+    vi.spyOn(commands, "executeCommand").mockImplementation(async (id, ...args) =>
+      id === "setContext" ? void context.set(args[0], args[1]) : registered.get(id)!(),
+    );
     const setup = new GatewaySetup({} as never, endpoint, client.connection);
     const wizard = new ManagementWizard(
       new Panel(),
@@ -193,7 +198,7 @@ describe("the commands", () => {
       client.utilityModels,
       client.quotas,
     );
-    new Commands(wizard, setup, { error() {}, show: showLogs } as never).register();
+    new Commands(wizard, setup, client.connection, { error() {}, show: showLogs } as never).register();
     QuickInput.visible = undefined;
   });
 
@@ -275,6 +280,35 @@ describe("the commands", () => {
     await run(CommandId.Manage, "Retry Connection");
     expect(show).toHaveBeenLastCalledWith("OMP gateway connected: 1 chat models.");
     expect(await labels()).toEqual(usual);
+  });
+
+  it("are Refresh Models or Retry Connection in the Command Palette, as in the menu", async () => {
+    const visible = () =>
+      manifest.contributes.menus.commandPalette
+        .filter(({ when }) => context.get(when.replace("!", "")) === !when.startsWith("!"))
+        .map(({ command }) => command);
+
+    expect(visible()).toEqual([CommandId.Refresh]);
+    client.endpoint.token = undefined;
+    await client.connection.reconnect();
+    expect(visible()).toEqual([CommandId.Refresh]);
+
+    client.endpoint.token = TOKEN;
+    const getUrl = vi.spyOn(client.endpoint, "getUrl").mockImplementation(() => {
+      throw new GatewayUrlError();
+    });
+    await client.connection.reconnect();
+    expect(visible()).toEqual([CommandId.Refresh]);
+
+    getUrl.mockRestore();
+    await gateway.stop();
+    await client.connection.reconnect();
+    expect(visible()).toEqual([CommandId.RetryConnection]);
+
+    gateway = await startGateway();
+    client.endpoint.url = gateway.url;
+    await registered.get(CommandId.RetryConnection)!();
+    expect(visible()).toEqual([CommandId.Refresh]);
   });
 
   it("end when an entry is cancelled", async () => {
