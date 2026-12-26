@@ -45,6 +45,12 @@ export class StatusBar {
       ...sources.map((source) => source.onDidChangeNotices(() => this.render())),
     ];
     this.render();
+  }
+
+  /**
+   * Puts the item into the status bar, where it stays until this is disposed.
+   */
+  show(): void {
     this.item.show();
   }
 
