@@ -33,5 +33,5 @@ export function moment(time: number, now: number = Date.now()): string {
  */
 export function timeZone(time: number = Date.now()): string {
   const parts = zoneName.formatToParts(time);
-  return parts.find(({ type }) => type === "timeZoneName")?.value ?? "";
+  return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
 }

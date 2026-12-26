@@ -44,7 +44,8 @@ export interface HttpRequest {
  *
  * Redirects are not followed. They could carry the token to another host.
  */
-export async function sendRequest(url: string, { headers, body, signal }: HttpRequest): Promise<IncomingMessage> {
+export async function sendRequest(url: string, options: HttpRequest): Promise<IncomingMessage> {
+  const { headers, body, signal } = options;
   signal.throwIfAborted();
   const send = url.toLowerCase().startsWith("https:") ? requestHttps : requestHttp;
 

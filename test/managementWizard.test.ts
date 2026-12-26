@@ -221,7 +221,7 @@ describe("the commands", () => {
   };
 
   it("are the ones in package.json", () => {
-    const listed = manifest.contributes.commands.map(({ command }) => command);
+    const listed = manifest.contributes.commands.map((entry) => entry.command);
     expect([...registered.keys()].sort()).toEqual(listed.sort());
   });
 
@@ -259,7 +259,7 @@ describe("the commands", () => {
   it("offer to connect again first, but only while the gateway can't be reached", async () => {
     const labels = async () => {
       const { shown } = await run(CommandId.Manage);
-      return shown[0]!.items.map(({ label }) => label.replace(/^\S+ /, ""));
+      return shown[0]!.items.map((item) => item.label.replace(/^\S+ /, ""));
     };
 
     const usual = await labels();
@@ -285,8 +285,8 @@ describe("the commands", () => {
   it("are Refresh Models or Retry Connection in the Command Palette, as in the menu", async () => {
     const visible = () =>
       manifest.contributes.menus.commandPalette
-        .filter(({ when }) => context.get(when.replace("!", "")) === !when.startsWith("!"))
-        .map(({ command }) => command);
+        .filter((entry) => context.get(entry.when.replace("!", "")) === !entry.when.startsWith("!"))
+        .map((entry) => entry.command);
 
     expect(visible()).toEqual([CommandId.RefreshModels]);
     client.endpoint.token = undefined;
@@ -312,7 +312,7 @@ describe("the commands", () => {
   });
 
   describe("and the quotas", () => {
-    const requestsTo = (route: string) => gateway.requests.filter(({ path }) => path === route).length;
+    const requestsTo = (route: string) => gateway.requests.filter((request) => request.path === route).length;
     const reads = () => requestsTo("/v1/usage");
 
     // Every test starts after the first read, and with one attempt to connect.

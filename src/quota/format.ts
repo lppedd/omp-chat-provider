@@ -1,4 +1,4 @@
-import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.ts";
+import type { AccountQuota, QuotaLimit } from "../gateway/protocol.ts";
 import { shortNumber } from "../shared.ts";
 import { moment } from "../time.ts";
 
@@ -18,15 +18,16 @@ export const NO_QUOTAS = {
 /**
  * The heading of an account, such as "anthropic · me@example.com · Max 20x".
  */
-export function accountTitle({ provider, account, plan }: AccountQuota): string {
-  return [provider, account, plan].filter((part) => part !== undefined).join(" · ");
+export function accountTitle(account: AccountQuota): string {
+  return [account.provider, account.account, account.plan].filter((part) => part !== undefined).join(" · ");
 }
 
 /**
  * The name of a limit. The kind of model and the period are added unless the name
  * mentions them already.
  */
-export function limitTitle({ label, tier, window }: QuotaLimit): string {
+export function limitTitle(limit: QuotaLimit): string {
+  const { label, tier, window } = limit;
   const missing = [tier, window].filter(
     (part) =>
       part !== undefined && !label.toLowerCase().includes(part.toLowerCase()) && !/^(usage|quota) window$/i.test(part),
@@ -38,7 +39,9 @@ export function limitTitle({ label, tier, window }: QuotaLimit): string {
  * How much of a limit is used, such as "62% used". Balances without a total show what is
  * left or spent instead, such as "$9.20 left".
  */
-export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): string {
+export function usedText(limit: QuotaLimit): string {
+  const { usedFraction, used, remaining, unit } = limit;
+
   if (usedFraction !== undefined) {
     const percent = usedFraction * 100;
     // Rounding must not make a limit look used up, or untouched, when it is not.
@@ -58,35 +61,35 @@ export function usedText({ usedFraction, used, remaining, unit }: QuotaLimit): s
  * countdown, because the text stays on screen while time passes. Returns `undefined` if
  * the moment is unknown or over.
  */
-export function resetText({ resetsAt, resetLabel }: QuotaLimit, now: number = Date.now()): string | undefined {
+export function resetText(limit: QuotaLimit, now: number = Date.now()): string | undefined {
+  const { resetsAt, resetLabel } = limit;
   return resetsAt === undefined || resetsAt <= now ? undefined : `${resetLabel ?? "resets"} ${moment(resetsAt, now)}`;
 }
 
 /**
- * Describes saved resets in three parts, such as "2 saved resets", "1 usable now" and
- * "next expires Jan 3, 20:45". The last one is missing if no expiry is known, or if it is over.
+ * Describes an account's saved resets in three parts, such as "2 saved resets", "1 usable
+ * now" and "next expires Jan 3, 20:45". The last one is missing if no expiry is known, or
+ * if it is over. The list has one entry, or none if there are no saved resets.
  */
-function savedResetsText(
-  { count, usable, expiries }: SavedResets,
-  now: number = Date.now(),
-): {
+export function savedResetsRows(account: AccountQuota): Array<{
   title: string;
   usable: string;
   expiry: string | undefined;
-} {
-  const next = expiries.find((time) => time > now);
-  return {
-    title: count === 1 ? "1 saved reset" : `${count} saved resets`,
-    usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
-    expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
-  };
-}
+}> {
+  if (account.savedResets === undefined) {
+    return [];
+  }
 
-/**
- * The texts for an account's saved resets, or nothing if it has none.
- */
-export function savedResetsRows({ savedResets }: AccountQuota): Array<ReturnType<typeof savedResetsText>> {
-  return savedResets === undefined ? [] : [savedResetsText(savedResets)];
+  const { count, usable, expiries } = account.savedResets;
+  const now = Date.now();
+  const next = expiries.find((time) => time > now);
+  return [
+    {
+      title: count === 1 ? "1 saved reset" : `${count} saved resets`,
+      usable: usable === 0 ? "not usable now" : usable === count ? "usable now" : `${usable} usable now`,
+      expiry: next === undefined ? undefined : `${count === 1 ? "expires" : "next expires"} ${moment(next, now)}`,
+    },
+  ];
 }
 
 /**

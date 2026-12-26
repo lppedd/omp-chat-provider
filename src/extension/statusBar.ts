@@ -66,7 +66,7 @@ export class StatusBar {
    */
   private render(): void {
     const notices = sortNotices(this.sources.flatMap((source) => source.notices));
-    const error = notices.find(({ severity }) => severity === "error");
+    const error = notices.find((notice) => notice.severity === "error");
     this.item.text = `${error === undefined ? ICON : "$(error)"} ${NAME}`;
     // Screen readers don't read icons.
     this.item.accessibilityInformation = {

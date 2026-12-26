@@ -36,7 +36,8 @@ export function sortNotices(notices: readonly Notice[]): Notice[] {
  * it would do so in the texts of a provider as well.
  */
 export function noticeTable(notices: readonly Notice[]): string {
-  const rows = notices.flatMap(({ severity, title, detail }) => {
+  const rows = notices.flatMap((notice) => {
+    const { severity, title, detail } = notice;
     const { icon, color } = STYLES[severity];
     return [
       `<span class="codicon codicon-${icon}" style="color:var(--vscode-${color});"></span>&nbsp;<strong>${htmlText(title)}</strong>`,

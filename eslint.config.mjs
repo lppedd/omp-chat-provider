@@ -36,6 +36,17 @@ const READONLY_PROPERTIES = {
   message: "Make the property `readonly`, unless it really has to change.",
 };
 
+// The last two find objects inside of pairs and rest parameters.
+const NAMED_PARAMETERS = {
+  selector: [
+    ":function > ObjectPattern.params",
+    ":function > AssignmentPattern.params > ObjectPattern.left",
+    ":function > :matches(ArrayPattern, RestElement).params ObjectPattern",
+    ":function > AssignmentPattern.params > ArrayPattern.left ObjectPattern",
+  ].join(", "),
+  message: "Give the parameter a name, and take it apart inside the function if that helps.",
+};
+
 /**
  * How long an object with several properties may be if it is written in one line.
  */
@@ -116,7 +127,7 @@ export default defineConfig(
     },
     rules: {
       "no-empty": ["error", { allowEmptyCatch: true }],
-      "no-restricted-syntax": ["error", FULL_PROPERTIES],
+      "no-restricted-syntax": ["error", FULL_PROPERTIES, NAMED_PARAMETERS],
       // TypeScript finds unknown names itself, and the scripts run in Node, whose globals
       // ESLint doesn't know.
       "no-undef": "off",
@@ -141,7 +152,7 @@ export default defineConfig(
           message: "In VS Code it can hang. Use `sendRequest`, which says why.",
         },
       ],
-      "no-restricted-syntax": ["error", FULL_PROPERTIES, READONLY_PROPERTIES],
+      "no-restricted-syntax": ["error", FULL_PROPERTIES, NAMED_PARAMETERS, READONLY_PROPERTIES],
     },
   },
 );

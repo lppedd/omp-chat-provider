@@ -124,9 +124,9 @@ function openAiPatches(size: ImageSize, maxEdge: number, patchBudget: number = I
  * There is no direct formula for it, so the long side is found by halving the range of
  * possible values until one is left.
  */
-function anthropicPatches({ width, height }: ImageSize, maxEdge: number, maxTokens: number): number {
-  const long = Math.max(width, height);
-  const short = Math.min(width, height);
+function anthropicPatches(size: ImageSize, maxEdge: number, maxTokens: number): number {
+  const long = Math.max(size.width, size.height);
+  const short = Math.min(size.width, size.height);
   const shortSideFor = (side: number) => Math.max(roundHalfToEven(side / (long / short)), 1);
 
   const fits = (longSide: number, shortSide: number) =>
@@ -158,9 +158,9 @@ function anthropicPatches({ width, height }: ImageSize, maxEdge: number, maxToke
  * group of squares, one at the end of each row, and two around the image. Ported from
  * `deepseekGridTokens` in OMP.
  */
-function deepSeekTokens({ width, height }: ImageSize, rule: DeepSeekRule): number {
-  const rows = Math.ceil(Math.ceil(height / rule.patchSize) / rule.downsample);
-  const columns = Math.ceil(Math.ceil(width / rule.patchSize) / rule.downsample);
+function deepSeekTokens(size: ImageSize, rule: DeepSeekRule): number {
+  const rows = Math.ceil(Math.ceil(size.height / rule.patchSize) / rule.downsample);
+  const columns = Math.ceil(Math.ceil(size.width / rule.patchSize) / rule.downsample);
   return rows * (columns + 1) + 2;
 }
 

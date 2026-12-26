@@ -17,7 +17,8 @@ import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, u
  * Returns `undefined` if there is nothing to show because the quotas can't be read.
  * The reason is a matter for the notices.
  */
-export function quotaTable({ accounts, updatedAt, state }: Quotas): string | undefined {
+export function quotaTable(quotas: Quotas): string | undefined {
+  const { accounts, updatedAt, state } = quotas;
   const rows = accounts.flatMap(accountRows);
 
   if (accounts.length === 0 && state === "outdated") {
@@ -48,7 +49,7 @@ function accountRows(account: AccountQuota): string[] {
       quotaRow(limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit)),
     ),
     ...(account.limits.length === 0 ? [wideRow("No limits reported")] : []),
-    ...savedResetsRows(account).map(({ title, usable, expiry }) => quotaRow(title, "", usable, expiry)),
+    ...savedResetsRows(account).map((row) => quotaRow(row.title, "", row.usable, row.expiry)),
   ];
 }
 

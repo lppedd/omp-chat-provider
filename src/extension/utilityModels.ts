@@ -48,7 +48,7 @@ export class UtilityModels {
   /**
    * Writes a model to VS Code's settings. `effort` is missing if it has none to choose from.
    */
-  async set(model: OmpModel, effort?: OmpModel["efforts"][number]): Promise<void> {
+  async set(model: OmpModel, effort?: string): Promise<void> {
     const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
     const chat = workspace.getConfiguration("chat");
 

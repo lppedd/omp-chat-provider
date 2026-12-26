@@ -1,7 +1,6 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,7 +14,7 @@ import {
 } from "vscode";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
-import { MODEL, replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
+import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
 import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
 import { QUOTES } from "./support/quotes.ts";
 // The stable types have no thinking part yet.
@@ -107,7 +106,7 @@ describe("the chat provider", () => {
                 providerPayload: { items: ["large"] },
               }),
             },
-            { events: replyEvents([{ type: "text", text: "Done" }]) },
+            textReply("Done"),
           ];
           const first = await client.chat(model, [system("Be brief"), user("Go")], { tools: [TOOL] });
           expect(text(first)).toBe(content.map((block) => (block["type"] === "text" ? block["text"] : "")).join(""));
@@ -144,10 +143,7 @@ describe("the chat provider", () => {
     }
 
     it("keeps reasoning of earlier turns, for which the Local harness keeps only the marker", async () => {
-      gateway.replies = [
-        { events: replyEvents([THINKING, { type: "text", text: "Hi" }]) },
-        { events: replyEvents([{ type: "text", text: "Bye" }]) },
-      ];
+      gateway.replies = [{ events: replyEvents([THINKING, { type: "text", text: "Hi" }]) }, textReply("Bye")];
       const first = await client.chat(model, [user("Hello")]);
       await client.chat(model, [user("Hello"), localHistory(first, false), user("Again")]);
       expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Hi" }]);
@@ -156,7 +152,7 @@ describe("the chat provider", () => {
     it("keeps thinking in front when the host changed the text", async () => {
       gateway.replies = [
         { events: replyEvents([THINKING, { type: "text", text: "One. " }, REDACTED, { type: "text", text: "Two." }]) },
-        { events: replyEvents([{ type: "text", text: "ok" }]) },
+        textReply("ok"),
       ];
       const first = localHistory(await client.chat(model, [user("Hello")]));
       first.content = first.content.map((part) =>
@@ -167,7 +163,7 @@ describe("the chat provider", () => {
     });
 
     it("does not pass off replies of other providers as its own", async () => {
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      gateway.replies = [textReply("ok")];
       await client.chat(model, [
         user("Hello"),
         assistant(
@@ -191,7 +187,7 @@ describe("the chat provider", () => {
 
     it("accepts a history that starts with more than a marker", async () => {
       const marker = LanguageModelDataPart.text("x\\y", "stateful_marker");
-      gateway.replies = [1, 2, 3].map(() => ({ events: replyEvents([{ type: "text", text: "ok" }]) }));
+      gateway.replies = [1, 2, 3].map(() => textReply("ok"));
 
       for (const first of [assistant(marker, new LanguageModelTextPart("Hello")), assistant(), user("Hello")]) {
         expect(text(await client.chat(model, [first, user("Next")]))).toBe("ok");
@@ -221,11 +217,11 @@ describe("the chat provider", () => {
       id: string = "chat",
       from: typeof client = client,
     ) => {
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "Next" }]) }];
+      gateway.replies = [textReply("Next")];
       await from.chat(model, history, inChat(id));
       return sent()
         .at(-1)
-        .context.messages.filter(({ role }: { role: string }) => role === "assistant");
+        .context.messages.filter((message: { role: string }) => message.role === "assistant");
     };
 
     it("get their reasoning back, also after a restart", async () => {
@@ -395,7 +391,7 @@ describe("the chat provider", () => {
       }
 
       const messages = await replayed(history);
-      expect(messages.map(({ content }: { content: unknown[] }) => content[1])).toEqual([
+      expect(messages.map((message: { content: unknown[] }) => message.content[1])).toEqual([
         { type: "text", text: "Done.", textSignature: "first" },
         { type: "text", text: "Done.", textSignature: "second" },
       ]);
@@ -443,7 +439,7 @@ describe("the chat provider", () => {
 
   describe("requests", () => {
     const ask = async (messages: Parameters<typeof client.chat>[1], options: object = {}) => {
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      gateway.replies = [textReply("ok")];
       await client.chat(model, messages, options);
       return sent().at(-1);
     };
@@ -740,7 +736,7 @@ describe("the chat provider", () => {
         const history = [user("Go")];
 
         for (let turn = 0; turn < 3; turn++) {
-          gateway.replies = [{ events: replyEvents([{ type: "text", text: "Done." }]) }];
+          gateway.replies = [textReply("Done.")];
           history.push(localHistory(await client.chat(model, history)), user("Again"));
           names.push(sent().at(-1).options.sessionId);
         }
@@ -770,7 +766,7 @@ describe("the chat provider", () => {
 
   describe("responses", () => {
     it("reports usage in the shape the context indicator reads", async () => {
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "ok" }]) }];
+      gateway.replies = [textReply("ok")];
       const usage = (await client.chat(model, [user("x")])).find(
         (part) => part instanceof LanguageModelDataPart && part.mimeType === "usage",
       ) as LanguageModelDataPart;
@@ -868,10 +864,7 @@ describe("the chat provider", () => {
       "runs no tool call of a reply that was cut off, and lets the model go on in the %s harness",
       async (_harness, toHistory) => {
         const content = [THINKING, { type: "text", text: "I'll write it." }, CALL, { ...CALL, id: "b", arguments: {} }];
-        gateway.replies = [
-          { events: replyEvents(content, { stopReason: "length" }) },
-          { events: replyEvents([{ type: "text", text: "Next" }]) },
-        ];
+        gateway.replies = [{ events: replyEvents(content, { stopReason: "length" }) }, textReply("Next")];
         const parts = await client.chat(model, [user("x")]);
         expect(calls(parts)).toEqual([]);
         expect(text(parts)).toMatch(
@@ -897,7 +890,7 @@ describe("the chat provider", () => {
         };
         gateway.replies = [
           { events: replyEvents([THINKING, CALL, second, answer], { stopReason: "length" }) },
-          { events: replyEvents([{ type: "text", text: "Next" }]) },
+          textReply("Next"),
         ];
         const parts = await client.chat(model, [user("x")]);
         const [shown, note] = text(parts).split("\n\n");
@@ -905,7 +898,7 @@ describe("the chat provider", () => {
         expect(note).toMatch(/^_The model reached its output limit in the middle of a tool call.*_$/);
         await client.chat(model, [user("x"), toHistory(parts), user("Go on")]);
         const { content } = sent().at(-1).context.messages[1];
-        expect(content.filter(({ type }: { type: string }) => type === "thinking")).toEqual([THINKING, second]);
+        expect(content.filter((block: { type: string }) => block.type === "thinking")).toEqual([THINKING, second]);
         expect(text(toHistory(parts).content)).toBe(text(parts));
       },
     );
@@ -1041,7 +1034,7 @@ describe("the chat provider", () => {
         { ...MODEL, id: 5 },
         null,
       );
-      expect(models.map(({ id }) => id).sort()).toEqual(["anthropic/chat", "anthropic/claude-test"]);
+      expect(models.map((entry) => entry.id).sort()).toEqual(["anthropic/chat", "anthropic/claude-test"]);
       expect(client.logs.at(-1)).toContain("1 other models hidden. 2 models were skipped.");
       expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
@@ -1056,7 +1049,7 @@ describe("the chat provider", () => {
         },
         { ...MODEL, provider: "openrouter" },
       );
-      expect(models.map(({ name }) => name)).toEqual([
+      expect(models.map((entry) => entry.name)).toEqual([
         "Claude Test",
         "Claude Test (claude-test-2)",
         "Claude Test (claude-test)",
@@ -1100,12 +1093,12 @@ describe("the chat provider", () => {
 
     it("publishes the configured utility model with its fixed effort", async () => {
       settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-none");
-      const alias = (await client.models()).find(({ id }) => id.endsWith(":utility-none"))!;
+      const alias = (await client.models()).find((entry) => entry.id.endsWith(":utility-none"))!;
       expect(alias).toMatchObject({
         isUserSelectable: false,
         gatewayId: "anthropic/claude-test",
       });
-      gateway.replies = [{ events: replyEvents([{ type: "text", text: "feat: x" }]) }];
+      gateway.replies = [textReply("feat: x")];
       await client.chat(alias, [user("Write a commit message")]);
       expect(sent()[0]).toMatchObject({
         modelId: "anthropic/claude-test",
@@ -1120,7 +1113,7 @@ describe("the chat provider", () => {
       async (value) => {
         settings.set("chat.utilityModel", value);
         settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-low");
-        expect((await client.models()).map(({ id }) => id)).toEqual([
+        expect((await client.models()).map((entry) => entry.id)).toEqual([
           "anthropic/claude-test",
           "anthropic/claude-test:utility-low",
         ]);
@@ -1178,8 +1171,7 @@ describe("the chat provider", () => {
       [200, "{}"],
     ])("says that a server isn't an OMP gateway if it answers with %d and %s", async (status, body) => {
       const server = createServer((_request, response) => void response.writeHead(status).end(body));
-      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const url = await listen(server);
       await expect(new GatewayClient(url, TOKEN).discover()).rejects.toThrow(
         `The server at ${url} is not an OMP gateway.`,
       );

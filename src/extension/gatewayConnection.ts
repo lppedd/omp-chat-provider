@@ -223,15 +223,11 @@ export class GatewayConnection implements NoticeSource {
       this.lastError = undefined;
       this.retryWait.reset();
       this.lastDiscovery = discovery;
-      const { version, models, otherKinds, malformed } = discovery;
-      this.remarks = remarksAbout(version, malformed.length);
-      const message = [
-        `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden.`,
-        ...this.remarks.map(({ title, detail }) => `${title} ${detail}`),
-        ...(malformed.length > 0 ? [`Missing or invalid: ${shortList(malformed)}.`] : []),
-      ].join(" ");
-
-      this.log.succeeded(this.remarks.some(({ severity }) => severity === "warning") ? "warn" : "info", message);
+      this.remarks = remarksAbout(discovery);
+      this.log.succeeded(
+        this.remarks.some((remark) => remark.severity === "warning") ? "warn" : "info",
+        successMessage(url, discovery, this.remarks),
+      );
     } catch (error) {
       if (signal.aborted) {
         return;
@@ -276,6 +272,18 @@ function connectionNotice(error: unknown): Notice {
 }
 
 /**
+ * Words a successful attempt for the log.
+ */
+function successMessage(url: string, discovery: Discovery, remarks: readonly Notice[]): string {
+  const { version, models, otherKinds, malformed } = discovery;
+  return [
+    `Connected to OMP gateway ${version} at ${url}: ${models.length} chat models, ${otherKinds} other models hidden.`,
+    ...remarks.map((remark) => `${remark.title} ${remark.detail}`),
+    ...(malformed.length > 0 ? [`Missing or invalid: ${shortList(malformed)}.`] : []),
+  ].join(" ");
+}
+
+/**
  * Joins the first five texts, because a new format could concern every model.
  */
 function shortList(texts: readonly string[]): string {
@@ -286,14 +294,16 @@ function shortList(texts: readonly string[]): string {
 /**
  * Tells what may not work with this gateway, although it is connected.
  */
-function remarksAbout(version: string, malformed: number): Notice[] {
+function remarksAbout(discovery: Discovery): Notice[] {
+  const { version, malformed } = discovery;
   const remarks: Notice[] = [];
+  const skipped = malformed.length;
 
-  if (malformed > 0) {
+  if (skipped > 0) {
     remarks.push({
       severity: "warning",
-      title: malformed === 1 ? "1 model was skipped." : `${malformed} models were skipped.`,
-      detail: `The OMP gateway describes ${malformed === 1 ? "it" : "them"} in an unknown format.`,
+      title: skipped === 1 ? "1 model was skipped." : `${skipped} models were skipped.`,
+      detail: `The OMP gateway describes ${skipped === 1 ? "it" : "them"} in an unknown format.`,
     });
   }
 

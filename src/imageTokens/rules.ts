@@ -178,8 +178,8 @@ const MODEL_RULES: ReadonlyArray<{
  * Finds the formula for a model: by its family and version if there is a rule for them,
  * otherwise by its API.
  */
-export function imageRule({ gatewayId, api }: { gatewayId: string; api: string }): ImageRule {
-  const id = gatewayId.toLowerCase();
+export function imageRule(model: { gatewayId: string; api: string }): ImageRule {
+  const id = model.gatewayId.toLowerCase();
 
   for (const family of MODEL_RULES) {
     const match = family.id.exec(id);
@@ -189,14 +189,14 @@ export function imageRule({ gatewayId, api }: { gatewayId: string; api: string }
     }
 
     const version = parseVersion(match.slice(1).find((group) => group !== undefined));
-    const found = family.versions.find(({ from, below }) => isBetween(version, from, below));
+    const found = family.versions.find((range) => isBetween(version, range.from, range.below));
 
     if (found !== undefined) {
       return found.rule;
     }
   }
 
-  return apiRule(api);
+  return apiRule(model.api);
 }
 
 /**

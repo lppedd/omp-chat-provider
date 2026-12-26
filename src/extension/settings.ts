@@ -80,12 +80,13 @@ export class ExtensionSettings {
    */
   async setGatewayUrl(url: string): Promise<void> {
     const current = this.getGatewayUrl();
+    const normalized = normalizeUrl(url);
 
-    if (current.status === "ok" && current.value === normalizeUrl(url)) {
+    if (current.status === "ok" && current.value === normalized) {
       return;
     }
 
-    await workspace.getConfiguration(SECTION).update("gatewayUrl", normalizeUrl(url), ConfigurationTarget.Global);
+    await workspace.getConfiguration(SECTION).update("gatewayUrl", normalized, ConfigurationTarget.Global);
   }
 
   /**

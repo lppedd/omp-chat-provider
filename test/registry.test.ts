@@ -1,11 +1,10 @@
-import type { AddressInfo } from "node:net";
 import type { MockGateway } from "./support/gateway.ts";
 import { createServer } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands } from "vscode";
 import { GatewayTokenError } from "../src/gateway/errors.ts";
 import { createClient } from "./support/client.ts";
-import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
+import { listen, MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 
 describe("the model registry", () => {
   let gateway: MockGateway;
@@ -40,8 +39,7 @@ describe("the model registry", () => {
         .write('{"ok":');
       setTimeout(() => response.destroy(), 20);
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    client.endpoint.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    client.endpoint.url = await listen(server);
     await client.connection.refresh();
     expect(client.connection.error).toMatchObject({ name: "GatewayConnectionLostError" });
     server.close();

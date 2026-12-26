@@ -86,6 +86,8 @@ Prettier formats everything (`.prettierrc.json`), and ESLint checks most of the 
 - Always use braces for `if`, `else`, `for`, `while` and `do`, even around one line. `prettier-plugin-curly` adds them.
 - File names are in camelCase, such as `replyStore.ts`.
 - Write object properties in full: `{ prop: prop }`, never `{ prop }`. Destructuring and imports keep their short form.
+- Don't destructure an object in a parameter list: `(model) => model.id`, never `({ id }) => id`. Give the parameter a name, and
+  destructure it in the body if it is used a lot. Pairs, such as the entries of a map, are fine: `([key, value]) => …`.
 - Mark imports that are only used as types: `import type { A }` if all of them are, otherwise `import { type A, b }`.
 - Give a parameter with a default value an explicit type too: `param: boolean = false`, never `param = false`.
 - An object with several properties that is longer than 60 characters has each property on its own line, because they are easy to

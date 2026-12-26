@@ -109,10 +109,10 @@ export function conversationId(options: ProvideLanguageModelChatResponseOptions)
  * no name, because another provider wrote them or the markers got lost.
  */
 export function localChatName(messages: readonly LanguageModelChatRequestMessage[]): string | undefined {
-  const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
+  const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
   return replies.length === 0
     ? randomUUID()
-    : replies.flatMap(({ content }) => content.map((part) => markerState(part)?.chat)).findLast(Boolean);
+    : replies.flatMap((reply) => reply.content.map((part) => markerState(part)?.chat)).findLast(Boolean);
 }
 
 /**

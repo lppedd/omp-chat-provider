@@ -198,17 +198,8 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
  * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): WireMessage | undefined {
-  const marker = parts.map(markerState).find((state) => state !== undefined) ?? restored;
-  const { turn, content } =
-    marker === undefined
-      ? inPartOrder(parts)
-      : {
-          turn: marker.turn,
-          content: inMarkerOrder(
-            parts,
-            marker.entries.map((entry) => entry.block),
-          ),
-        };
+  const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
+  const { turn, content } = state === undefined ? inPartOrder(parts) : inStateOrder(parts, state);
 
   if (content.length === 0) {
     return undefined;
@@ -254,7 +245,8 @@ function textOf(parts: Parts): string {
  * would be wrong, so it stays in one piece. Tool calls that the state doesn't know are
  * added at the end.
  */
-function inMarkerOrder(parts: Parts, blocks: readonly WireBlock[]): WireBlock[] {
+function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; content: WireBlock[] } {
+  const blocks = state.entries.map((entry) => entry.block);
   const text = textOf(parts);
   const calls = new Map(
     parts.filter((part) => part instanceof LanguageModelToolCallPart).map((part) => [part.callId, part]),
@@ -290,7 +282,11 @@ function inMarkerOrder(parts: Parts, blocks: readonly WireBlock[]): WireBlock[] 
     content.push({ type: "text", text: text.slice(offset) });
   }
 
-  return [...content, ...[...calls.values()].map((call) => toolCall(call))];
+  for (const call of calls.values()) {
+    content.push(toolCall(call));
+  }
+
+  return { turn: state.turn, content: content };
 }
 
 /**
@@ -307,8 +303,8 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
   const states = parts.map(thinkingState);
   const known = states.filter((state) => state !== undefined);
   const latest = new Map(
-    known.flatMap(({ reply, entries }) =>
-      entries.map(({ index, block }): [string, WireBlock] => [`${reply}:${index}`, block]),
+    known.flatMap((state) =>
+      state.entries.map((entry): [string, WireBlock] => [`${state.reply}:${entry.index}`, entry.block]),
     ),
   );
   const callExtras = new Map(
@@ -318,8 +314,10 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
   const content: WireBlock[] = [];
 
   for (const [position, part] of parts.entries()) {
-    for (const { index } of states[position]?.entries ?? []) {
-      const key = `${states[position]!.reply}:${index}`;
+    const state = states[position];
+
+    for (const { index } of state?.entries ?? []) {
+      const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
 
       if (!placed.has(key) && block.type !== "toolCall") {

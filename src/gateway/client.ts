@@ -187,7 +187,8 @@ export class GatewayClient {
    *
    * `x-omp-app` tells OMP which program the usage belongs to.
    */
-  private async request(path: string, { headers, body, signal }: HttpRequest): Promise<IncomingMessage> {
+  private async request(path: string, options: HttpRequest): Promise<IncomingMessage> {
+    const { headers, body, signal } = options;
     let response: IncomingMessage;
 
     try {
@@ -279,7 +280,7 @@ async function readJson(response: IncomingMessage): Promise<unknown> {
  * Checks the model list and keeps the chat models. A model without a `kind` is a chat model.
  * Broken rows are collected instead of thrown, so that one of them can't hide all the others.
  */
-export function parseModels(body: unknown): Omit<Discovery, "version"> {
+function parseModels(body: unknown): Omit<Discovery, "version"> {
   if (!isRecord(body) || !Array.isArray(body["models"])) {
     throw new GatewayProtocolError("The OMP gateway sent a model list in an unknown format.");
   }
@@ -319,21 +320,17 @@ function parseModel(row: unknown): GatewayModel | string {
     return "a row that is not an object";
   }
 
-  const [id, name, api, provider] = [row["id"], row["name"], row["api"], row["provider"]].map(nonEmptyString);
+  const required = {
+    id: nonEmptyString(row["id"]),
+    name: nonEmptyString(row["name"]),
+    api: nonEmptyString(row["api"]),
+    provider: nonEmptyString(row["provider"]),
+    input: Array.isArray(row["input"]) ? (row["input"] as unknown[]) : undefined,
+  };
+  const { id, name, api, provider, input } = required;
 
-  if (
-    id === undefined ||
-    name === undefined ||
-    api === undefined ||
-    provider === undefined ||
-    !Array.isArray(row["input"])
-  ) {
-    const wrong = [
-      ...Object.entries({ id: id, name: name, api: api, provider: provider }).flatMap(([field, value]) =>
-        value === undefined ? [field] : [],
-      ),
-      ...(Array.isArray(row["input"]) ? [] : ["input"]),
-    ];
+  if (id === undefined || name === undefined || api === undefined || provider === undefined || input === undefined) {
+    const wrong = Object.entries(required).flatMap(([field, value]) => (value === undefined ? [field] : []));
     return `${provider ?? "?"}/${id ?? "?"} (${wrong.join(", ")})`;
   }
 
@@ -347,7 +344,7 @@ function parseModel(row: unknown): GatewayModel | string {
     efforts: [...new Set(nonEmptyStrings(thinking["efforts"]))],
     defaultEffort: nonEmptyString(thinking["defaultLevel"]),
     requiresEffort: thinking["requiresEffort"] === true,
-    imageInput: row["input"].includes("image"),
+    imageInput: input.includes("image"),
     contextWindow: positiveInteger(row["contextWindow"]),
     maxContextWindow: positiveInteger(row["maxContextWindow"]),
     maxTokens: positiveInteger(row["maxTokens"]),
@@ -384,7 +381,7 @@ function parseCost(value: unknown): ModelCost | undefined {
  * Compares the first three numbers of two versions. The result is negative if `a` is
  * older, positive if it is newer and 0 if they are equal.
  */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const parts = (version: string): number[] => version.split(/[.\-+]/, 3).map(Number);
   const [left, right] = [parts(a), parts(b)];
 

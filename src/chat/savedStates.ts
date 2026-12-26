@@ -33,14 +33,14 @@ export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, Replay
  * `earlier` is the history that the reply answers.
  */
 export async function saveState(
-  { message, state }: FinishedReply,
+  reply: FinishedReply,
   earlier: readonly WireMessage[],
   conversation: string,
   store: ReplyStore,
 ): Promise<void> {
-  const replies = [...earlier.filter((item) => item.role === "assistant"), message];
-  const visible = visibleReplies(replies.map(({ content }) => content)).at(-1)!;
-  await store.save(conversation, replyKey(visible), state);
+  const replies = [...earlier.filter((item) => item.role === "assistant"), reply.message];
+  const visible = visibleReplies(replies.map((message) => message.content)).at(-1)!;
+  await store.save(conversation, replyKey(visible), reply.state);
 }
 
 /**
@@ -58,27 +58,20 @@ export async function restoreStates(
   store: ReplyStore,
   log: RequestLog,
 ): Promise<RestoredStates> {
-  const replies = messages.filter(({ role }) => role === LanguageModelChatMessageRole.Assistant);
-  const visible = visibleReplies(replies.map(({ content }) => content.flatMap(visibleBlock)));
-  const alike = new Map<string, LanguageModelChatRequestMessage[]>();
-
-  for (const [index, message] of replies.entries()) {
-    const key = replyKey(visible[index]!);
-    alike.set(key, [...(alike.get(key) ?? []), message]);
-  }
-
+  const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
+  const visible = visibleReplies(replies.map((reply) => reply.content.flatMap(visibleBlock)));
+  const alike = Map.groupBy(replies, (_message, index) => replyKey(visible[index]!));
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
       const states = group.some(needsState) ? await store.find(conversation, key) : [];
       const matches = matchStates(group, states);
 
       if (states.length > 0) {
-        const matched = new Set(matches.map(([message]) => message));
         const unnamed = group.filter((message) => needsState(message) && replyIds(message).size === 0);
-        log.addUnmatched(unnamed.filter((message) => !matched.has(message)).length);
+        log.addUnmatched(unnamed.filter((message) => !matches.has(message)).length);
       }
 
-      return matches;
+      return [...matches];
     }),
   );
   return new Map(restored.flat());
@@ -112,11 +105,11 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
 function matchStates(
   messages: readonly LanguageModelChatRequestMessage[],
   states: ReadonlyArray<ReplayState | undefined>,
-): Array<[LanguageModelChatRequestMessage, ReplayState]> {
+): Map<LanguageModelChatRequestMessage, ReplayState> {
   const carried = new Set(messages.flatMap((message) => [...replyIds(message)]));
   const unnamed = messages.filter((message) => replyIds(message).size === 0);
   const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
-  const matches: Array<[LanguageModelChatRequestMessage, ReplayState]> = [];
+  const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
 
   for (const message of messages.filter(needsState)) {
     const [id] = replyIds(message);
@@ -124,7 +117,7 @@ function matchStates(
     const state = id === undefined ? inOrder : states.find((candidate) => candidate?.reply === id);
 
     if (state !== undefined) {
-      matches.push([message, state]);
+      matches.set(message, state);
     }
   }
 
@@ -163,9 +156,10 @@ function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleRe
  * The name of the file for a reply and all that look the same. Whitespace is ignored,
  * because VS Code may trim or wrap the text, which doesn't make it another reply.
  */
-function replyKey({ text, calls, previousCall }: VisibleReply): string {
+function replyKey(reply: VisibleReply): string {
+  const { text, calls, previousCall } = reply;
   return digest([
     text.replace(/\s+/g, ""),
-    calls.length > 0 ? calls.map(({ id, name }) => [id, name]) : (previousCall ?? null),
+    calls.length > 0 ? calls.map((call) => [call.id, call.name]) : (previousCall ?? null),
   ]);
 }

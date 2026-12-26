@@ -180,8 +180,7 @@ export class ResponseWriter {
    * because VS Code would only show an empty answer.
    */
   private finish(reply: AssistantMessage): void {
-    const cutOff = reply["stopReason"] === "length";
-    const note = cutOff ? cutOffNote(reply, this.ownLimit) : undefined;
+    const note = isCutOff(reply) ? cutOffNote(reply, this.ownLimit) : undefined;
     const message = note === undefined ? reply : withNote(reply, note);
     // This needs the reply as it came, because `shown` and `carried` go by the positions
     // of its blocks. Without the tool calls, the blocks after them have others.
@@ -192,22 +191,9 @@ export class ResponseWriter {
     }
 
     this.reportCalls(message);
-    const refusal = isRecord(message["stopDetails"])
-      ? nonEmptyString(message["stopDetails"]["explanation"])
-      : undefined;
 
-    if (
-      !message.content.some(
-        (block) =>
-          block.type === "toolCall" || block.type === "image" || (block.type === "text" && block["text"] !== ""),
-      )
-    ) {
-      throw new GatewayError(
-        refusal ??
-          (cutOff
-            ? "The model reached its output limit before it wrote an answer. Try a lower thinking effort."
-            : "The model returned an empty reply."),
-      );
+    if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
+      throw new GatewayError(emptyReplyReason(message));
     }
 
     const state: ReplayState = withoutUndefined({
@@ -279,16 +265,45 @@ export class ResponseWriter {
 }
 
 /**
+ * Whether a reply ended at the output limit.
+ */
+function isCutOff(reply: AssistantMessage): boolean {
+  return reply["stopReason"] === "length";
+}
+
+/**
+ * Whether a block is text that isn't empty.
+ */
+function hasText(block: WireBlock): boolean {
+  return block.type === "text" && block["text"] !== "";
+}
+
+/**
+ * Says why a reply has nothing to show. The provider's own explanation comes first.
+ */
+function emptyReplyReason(reply: AssistantMessage): string {
+  const details = reply["stopDetails"];
+  const refusal = isRecord(details) ? nonEmptyString(details["explanation"]) : undefined;
+
+  if (refusal !== undefined) {
+    return refusal;
+  }
+
+  return isCutOff(reply)
+    ? "The model reached its output limit before it wrote an answer. Try a lower thinking effort."
+    : "The model returned an empty reply.";
+}
+
+/**
  * The note for a reply that was cut off at the output limit. Returns `undefined` if it
  * needs none, because the caller wanted it short or it has no text that could look finished.
  */
-function cutOffNote({ content }: AssistantMessage, ownLimit: boolean): string | undefined {
-  if (content.some((block) => block.type === "toolCall")) {
+function cutOffNote(reply: AssistantMessage, ownLimit: boolean): string | undefined {
+  if (reply.content.some((block) => block.type === "toolCall")) {
     return `\n\n${CUT_CALL_NOTE}`;
   }
 
-  const hasText = content.some((block) => block.type === "text" && block["text"] !== "");
-  return hasText && !ownLimit ? `\n\n${CUT_TEXT_NOTE}` : undefined;
+  return reply.content.some(hasText) && !ownLimit ? `\n\n${CUT_TEXT_NOTE}` : undefined;
 }
 
 /**

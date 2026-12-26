@@ -47,13 +47,13 @@ export class GatewayError extends Error {
 
   constructor(
     readonly title: string,
-    { detail, status, retryAfterMs }: GatewayErrorOptions = {},
+    options: GatewayErrorOptions = {},
   ) {
-    super(detail === undefined ? title : `${title} ${detail}`);
+    super(options.detail === undefined ? title : `${title} ${options.detail}`);
     this.name = "GatewayError";
-    this.detail = detail;
-    this.status = status;
-    this.retryAfterMs = retryAfterMs;
+    this.detail = options.detail;
+    this.status = options.status;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 
@@ -114,8 +114,10 @@ export class QuotaAccessError extends GatewayError {
 export function modelRequestError(message: string | undefined, status: number | undefined): GatewayError {
   const milliseconds = Number(RETRY_AFTER.exec(message ?? "")?.[1]);
   const text = message?.replace(RETRY_AFTER, "").trim() || "The model request failed.";
+  // Without a wait in the message, `milliseconds` is `NaN`, and this is false.
+  const showsWait = BUSY_STATUSES.includes(status) && milliseconds <= MAX_RETRY_AFTER_MS;
 
-  if (!BUSY_STATUSES.includes(status) || !(milliseconds <= MAX_RETRY_AFTER_MS)) {
+  if (!showsWait) {
     return new GatewayError(text, { status: status });
   }
 
@@ -184,7 +186,7 @@ export function isConnectionError(error: unknown): boolean {
  * in the middle of an answer, the message is only "aborted". And if a name such as
  * `localhost` stands for several addresses and none answers, there is only a code.
  */
-export function networkReason(error: unknown): string {
+function networkReason(error: unknown): string {
   const reason = error instanceof Error && error.cause !== undefined ? error.cause : error;
   const message = errorMessage(reason);
 

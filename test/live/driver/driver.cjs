@@ -5,7 +5,7 @@ const vscode = require("vscode");
  * Questions about VS Code's state that no command answers.
  */
 const queries = {
-  models: async () => (await vscode.lm.selectChatModels()).map(({ vendor, id }) => `${vendor}/${id}`),
+  models: async () => (await vscode.lm.selectChatModels()).map((model) => `${model.vendor}/${model.id}`),
   imageTokens: () => countScreenshot(),
   commands: () => vscode.commands.getCommands(true),
   commitMessage: async () => repository()?.inputBox.value ?? null,

@@ -42,8 +42,8 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
     this.subscriptions = [
       settings.onDidChangeGatewayUrl(() => this.reportChange()),
       // Also fires in the other windows, which share the token.
-      this.secrets.onDidChange(({ key }) => {
-        if (key === TOKEN_KEY) {
+      this.secrets.onDidChange((event) => {
+        if (event.key === TOKEN_KEY) {
           this.reportChange();
         }
       }),

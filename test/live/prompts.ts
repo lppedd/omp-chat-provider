@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COPILOT_CHANGES, LOCAL_CHANGES, withoutCopilotMentions } from "../../src/chat/copilotMentions.ts";
-import { MODEL, replyEvents, startGateway, TOKEN } from "../support/gateway.ts";
+import { MODEL, replyEvents, startGateway, textReply, TOKEN } from "../support/gateway.ts";
 import { QUOTES } from "../support/quotes.ts";
 import { startWindow, until } from "./window.ts";
 
@@ -240,7 +240,7 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
     const tool = tools.find((candidate: { name: string }) => candidate.name === SUBAGENT_TOOLS[harness]);
 
     if (tool === undefined || subagents.length === 0) {
-      return { events: replyEvents([{ type: "text", text: "Done." }]) };
+      return textReply("Done.");
     }
 
     const calls = subagents.map((agent) => ({
@@ -308,7 +308,8 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
     // The Copilot harness registers this only when its own process has started.
     await until(`the ${harness} harness`, async () => (await run("commands")).includes(openChat), START_TIMEOUT);
     // Opens a new chat with a model and a mode.
-    const select = async ({ model, mode }: Chat) => {
+    const select = async (chat: Chat) => {
+      const { model, mode } = chat;
       const id = `${MODEL.provider}/${model}`;
       const options = {
         mode: mode,
@@ -350,7 +351,9 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
         const request = await until(`the prompt of ${harness}, ${mode}, ${chat.model}`, () =>
           gateway.requests
             .slice(start)
-            .find(({ body }) => body?.modelId === id && fits(JSON.stringify(body.context.messages))),
+            .find(
+              (candidate) => candidate.body?.modelId === id && fits(JSON.stringify(candidate.body.context.messages)),
+            ),
         );
         prompts.push({
           harness: harness,
@@ -390,7 +393,8 @@ function report(prompts: readonly Prompt[]): boolean {
   const used = new Set<RegExp>();
   let intact = 0;
 
-  const add = (lines: Map<string, Set<string>>, line: string, { harness, chat }: Prompt) => {
+  const add = (lines: Map<string, Set<string>>, line: string, prompt: Prompt) => {
+    const { harness, chat } = prompt;
     const key = `[${harness}] ${line.replaceAll(chat.model, "<model>")}`;
     lines.set(
       key,

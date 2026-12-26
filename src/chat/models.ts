@@ -1,5 +1,5 @@
 import type { GatewayModel } from "../gateway/protocol.ts";
-import type { HostModelInformation } from "./host.ts";
+import type { ConfigurationProperty, HostModelInformation } from "./host.ts";
 import { shortNumber, withoutUndefined } from "../shared.ts";
 
 /**
@@ -71,14 +71,9 @@ export interface OmpModel extends HostModelInformation {
  * several models with the same name, their ids are added to tell them apart.
  */
 export function toOmpModels(models: readonly GatewayModel[]): OmpModel[] {
-  const nameCounts = new Map<string, number>();
-
-  for (const model of models) {
-    nameCounts.set(nameKey(model), (nameCounts.get(nameKey(model)) ?? 0) + 1);
-  }
-
+  const sameName = Map.groupBy(models, nameKey);
   return models
-    .map((model) => toOmpModel(model, nameCounts.get(nameKey(model))! > 1))
+    .map((model) => toOmpModel(model, sameName.get(nameKey(model))!.length > 1))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -111,7 +106,7 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
   const defaultEffort = pickDefaultEffort(model, efforts);
   const pricing = formatPricing(model);
 
-  const properties: NonNullable<HostModelInformation["configurationSchema"]>["properties"] = {};
+  const properties: Record<string, ConfigurationProperty> = {};
 
   if (largestWindow > window) {
     properties["contextSize"] = {
@@ -249,7 +244,9 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
 /**
  * The price in words, or `undefined` if OMP doesn't know it.
  */
-function formatPricing({ cost, pricingStatus }: GatewayModel): string | undefined {
+function formatPricing(model: GatewayModel): string | undefined {
+  const { cost, pricingStatus } = model;
+
   if (cost !== undefined && (cost.input > 0 || cost.output > 0)) {
     return `$${formatPrice(cost.input)} in / $${formatPrice(cost.output)} out per 1M tokens`;
   }
