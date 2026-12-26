@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "./support/user.ts";
 import { GatewayConnection } from "../src/extension/gatewayConnection.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
@@ -145,6 +145,63 @@ describe("the connection to the gateway", () => {
       await endpoint.save(OLD, "secret");
       await endpoint.save(OLD, "");
       expect(stored.size).toBe(0);
+    });
+  });
+
+  describe("automatic attempts", () => {
+    const start = Date.parse("2026-12-24T12:00:00Z");
+    let connection: GatewayConnection;
+    let changed: EventEmitter<void>;
+
+    /**
+     * When the connection was tried, in seconds since the start.
+     */
+    let tried: number[];
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: start });
+      tried = [];
+      changed = new EventEmitter();
+      const away = {
+        getUrl: () => OLD,
+        getToken: async () => {
+          tried.push((Date.now() - start) / 1000);
+          throw new Error("away");
+        },
+        onDidChange: changed.event,
+      };
+      connection = new GatewayConnection(away, { debug: () => {}, error: () => {} } as never);
+    });
+
+    afterEach(() => {
+      connection.dispose();
+      vi.useRealTimers();
+    });
+
+    it("wait longer each time, up to 5 minutes, and end with the extension", async () => {
+      await connection.refresh();
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      expect(tried).toEqual([0, 10, 30, 70, 150, 310, 610, 910]);
+      connection.dispose();
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      await connection.reconnect();
+      expect(tried).toHaveLength(8);
+    });
+
+    it("don't wait longer because someone else has tried in between", async () => {
+      await connection.refresh();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await connection.reconnect();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(tried).toEqual([0, 10, 15, 35, 75]);
+    });
+
+    it("begin with a short wait again after a change of the address or the token", async () => {
+      await connection.refresh();
+      await vi.advanceTimersByTimeAsync(35_000);
+      changed.fire();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(tried).toEqual([0, 10, 30, 35, 45, 65]);
     });
   });
 
