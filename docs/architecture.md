@@ -212,7 +212,8 @@ What the saved copy can't do:
   for anything between two steps, or the panel is closed and faded in again. Give the next step a promise instead. If that fails, the step closes
   itself too, and `Commands` shows the error.
 - **The box for the token holds the stored one**, so that Enter keeps it, and an empty box can mean that the gateway needs none. VS Code selects
-  it, so pasting replaces it. It is only filled in for the address it was entered for.
+  it, so pasting replaces it. It is only filled in for the address it was entered for. `checkToken` refuses what Node can't send in a header.
+  Otherwise it would look as if the gateway couldn't be reached.
 - **Typing hides nothing in two lists.** The quotas are only there to be read. In **Check Saved Thinking**, VS Code would otherwise highlight the
   best match, which can be the row that deletes. Every row has `alwaysShow`, and `sortByLabel`, which the typings lack, keeps the order and the
   account names.

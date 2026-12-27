@@ -18,6 +18,8 @@
   OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.
 - An address of the gateway that ends with `?` or `#` is refused with the reason. Before, the extension said that the server is not an OMP
   gateway.
+- A token with a character that can't be sent, such as "…" from a shortened copy, is refused with the reason while you enter it. Before, the
+  extension said that it can't reach the gateway.
 - **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
   change during a chat. Replies from before this update stay without it.
 - **Copilot chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens them. Before, the

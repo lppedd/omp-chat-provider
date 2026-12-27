@@ -1,5 +1,6 @@
 import type { Disposable, ExtensionContext, SecretStorage } from "vscode";
 import type { GatewayEndpoint } from "../gateway/endpoint.ts";
+import { validateHeaderValue } from "node:http";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayUrlError } from "../gateway/errors.ts";
@@ -130,6 +131,23 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
     } else {
       this.changed.fire();
     }
+  }
+}
+
+/**
+ * Checks a token while the user types. Returns an error if it can't be sent, which means
+ * that it was probably shortened or masked where it was copied from.
+ *
+ * Every request carries the token in a header, and Node refuses some characters there. The
+ * request would then fail as if the gateway couldn't be reached. Node decides here too, so
+ * that nothing is refused that could be a gateway's token.
+ */
+export function checkToken(value: string): string | undefined {
+  try {
+    validateHeaderValue("Authorization", value.trim());
+    return undefined;
+  } catch {
+    return 'The token has a character that can\'t be sent, such as "…", "•" or an invisible one. Copy the whole token again.';
   }
 }
 

@@ -12,7 +12,7 @@ import { ReplyStore } from "../chat/replyStore.ts";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
-import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
+import { checkToken, StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
 import { UTILITY_JOBS, UTILITY_NAMES, UtilityModels } from "../extension/utilityModels.ts";
 import { Quotas } from "../quota/quotas.ts";
@@ -326,6 +326,7 @@ export class ManagementWizard {
       // Hidden like a password. Enter keeps it.
       value: this.endpoint.getToken(normalizeUrl(url)).then((stored) => stored ?? ""),
       password: true,
+      validate: checkToken,
       canGoBack: state.back !== undefined,
     });
 

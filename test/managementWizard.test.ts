@@ -9,7 +9,7 @@ import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
 import { GatewayUrlError } from "../src/gateway/errors.ts";
 import { BACK, Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
-import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
+import { checkToken, StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings } from "../src/extension/settings.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
@@ -154,6 +154,16 @@ describe("a panel", () => {
     expect(box.validationMessage).toMatchObject({ severity: 2 });
     box.accepted.fire();
     expect(await answer).toBe("http://example.com");
+  });
+});
+
+describe("the check of a token", () => {
+  it.each(["omp_12…89", "••••••", "omp_\u200b1289", "omp_12\n89", "omp_12\u007f89"])("refuses %j", (token) => {
+    expect(checkToken(token)).toContain("can't be sent");
+  });
+
+  it.each(["", "omp_1289", " omp_1289\n", "omp 12\t89", "omp_é"])("accepts %j", (token) => {
+    expect(checkToken(token)).toBeUndefined();
   });
 });
 
@@ -403,6 +413,22 @@ describe("the commands", () => {
     await run(CommandId.Manage, "Set Gateway Token", "secret");
     expect(show.mock.calls).toEqual([["The keyring is locked."], ["The keyring is locked."]]);
     expect(openWhileSaving).toEqual([undefined, undefined]);
+  });
+
+  it("don't save a token that can't be sent", async () => {
+    QuickInput.onShow = undefined;
+    const running = registered.get(CommandId.SetToken)!();
+    const box = QuickInput.visible!;
+    await vi.waitFor(() => expect(box.busy).toBe(false));
+    box.value = "omp_12…89";
+    box.accepted.fire();
+    await closing();
+    expect(QuickInput.visible).toBe(box);
+    expect(box.validationMessage).toContain("can't be sent");
+
+    box.hidden.fire();
+    await running;
+    expect(openWhileSaving).toEqual([]);
   });
 
   it("run from the menu", async () => {
