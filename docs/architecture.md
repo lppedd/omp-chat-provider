@@ -26,7 +26,7 @@ explains much of what follows.
 - `src/shared.ts`, `src/html.ts`: small functions that several of these use, such as checks of unknown data.
 - `src/log.ts`: how messages look in the log, and how errors are described there. See [Log](#log).
 - `src/backgroundTask.ts`: work that is scheduled for later or running, such as reading the models and the quotas.
-- `src/extension/`: settings, the connection and its setup, commands, the utility model, and the status bar item with its notices.
+- `src/extension/`: settings, the connection and its setup, commands, the utility models, and the status bar item with its notices.
   `gatewayConnection.ts` connects and knows the state, and `retryWait.ts` how long to wait after a failure. `settings.ts` checks
   the extension's own settings, and `storedGatewayEndpoint.ts` has the address and the token.
 - `src/wizard/`: everything that asks the user in a list or an input box. `managementWizard.ts` has the steps, `panel.ts` shows them, and
@@ -121,7 +121,17 @@ What the saved copy can't do:
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).
+- **VS Code has two utility models, and neither stands in for the other.** `chat.utilitySmallModel` does nearly all jobs, in both harnesses:
+  chat titles (live), commit messages in Source Control (live) and descriptions of pull requests. `chat.utilityModel` does a few larger
+  ones, only in the Copilot Chat extension, such as **Search with AI** and debug configurations. The Agent Host never gets this setting. A
+  comment in VS Code says that it writes titles and summaries, but no caller does that. If one is empty, its jobs by default go to a
+  GitHub Copilot model, or fail if the user is signed out. Signed out, Local chat also asks to set them if either is empty. (All of this
+  from source, unless marked.)
+- **Copilot chats ignore the utility models in a workspace's settings.** The Agent Host only gets `chat.utilitySmallModel` from the user's
+  settings (live), because it serves all windows (source). So the provider also publishes the user's model if the workspace has another one.
 - Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
+  VS Code's settings editor doesn't list them, so it shows **Default** instead, and choosing that changes nothing (live). That's why our own
+  list can unset a model.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.
 - **Mentions of Copilot are removed by their exact wording** (`src/chat/copilotMentions.ts`), only if the user turns on

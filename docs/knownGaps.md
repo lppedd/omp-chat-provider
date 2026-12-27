@@ -51,7 +51,7 @@ there, start the broker and the gateway, and read the token. Never stop or repla
 ## Subagents may use models outside OMP
 
 **What is missing.** Copilot hands some work to subagents, for example to explore the code or to run commands. They have model settings of their own.
-**OMP Chat Provider: Set Utility Model** only sets `chat.utilityModel` and `chat.utilitySmallModel`.
+**OMP Chat Provider: Set Utility Models** only sets `chat.utilityModel` and `chat.utilitySmallModel`.
 
 **Why it matters.** If you are signed in to Copilot, a subagent can use one of GitHub's models while your chat uses an OMP model. That uses your
 Copilot allowance instead of your OMP accounts, and sends code to another provider than you picked.
@@ -71,7 +71,7 @@ concerns people who are signed in, and that was not tested.
 For the Copilot harness, the models of the subagents `task` and `explore` are in `~/.copilot/settings.json`. UCP writes them there.
 
 **How to close it.** First find out which model each subagent really uses when an OMP model is selected, by watching the requests in a live test while
-signed in. Then let **OMP Chat Provider: Set Utility Model** offer to set these too. Ask before writing to `~/.copilot/settings.json`, because it
+signed in. Then let **OMP Chat Provider: Set Utility Models** offer to set these too. Ask before writing to `~/.copilot/settings.json`, because it
 belongs to another program.
 
 **Until then**, you can set these settings yourself.

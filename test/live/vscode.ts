@@ -1,6 +1,6 @@
 /**
  * Multi-step tool chats in a real VS Code, in the Local and Copilot harnesses, plus the
- * quotas in the status bar and a commit message from the utility model. The packaged
+ * quotas in the status bar and a commit message from the small utility model. The packaged
  * extension talks to the real `omp` gateway; only the provider APIs behind it are scripted.
  * Nobody signs in to GitHub.
  *
@@ -11,7 +11,7 @@
 import type { Window } from "./window.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -69,7 +69,8 @@ try {
     workspace: workspace,
     settings: {
       "ompChatProvider.gatewayUrl": stack.url,
-      "chat.utilityModel": `omp-chat-provider/${UTILITY_MODEL}`,
+      // Another one, to see which of the two VS Code asks for a commit message.
+      "chat.utilityModel": `omp-chat-provider/${MODEL}`,
       "chat.utilitySmallModel": `omp-chat-provider/${UTILITY_MODEL}`,
       "telemetry.telemetryLevel": "off",
     },
@@ -167,17 +168,68 @@ try {
   );
   assert(await shows(".quick-input-widget", "kimi-code", "Weekly limit", "stencil", "2 saved resets"));
 
-  const back = async () => {
-    await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");
-    await until("the menu again", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
-  };
-
-  await back();
-  await window.page.click("Set Utility Model");
-  await until("the list of models", () => shows(".quick-input-widget", "Set Utility Model", "per 1M tokens"));
-  await back();
-  await window.page.press("Escape", 27);
+  await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");
+  await until("the menu again", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
   pass("quotas and saved resets in the status bar's tooltip and the list from its menu, and the way back");
+
+  await window.page.click("Set Utility Models");
+  await until("the utility models", () => shows(".quick-input-widget", "Utility Small Model", "Used rarely"));
+  await screenshot("utility-models");
+  await window.page.click("Utility Model");
+  await until("the list of models", () => shows(".quick-input-widget", "per 1M tokens"));
+  await window.page.type(UTILITY_MODEL);
+  await until("the typed model", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await window.page.press("Enter", 13);
+  await until("the efforts", () => shows(".quick-input-widget", "Set Utility Thinking Effort", "Low"));
+  await window.page.click("Low");
+  await until("the new utility model", () => hasModel(lowEffort));
+  const saved = JSON.parse(await readFile(settingsFile, "utf8"));
+  assert.equal(saved["chat.utilityModel"], lowEffort);
+  assert.equal(saved["chat.utilitySmallModel"], settings["chat.utilitySmallModel"]);
+  await until("the message", () => shows(".notifications-toasts", "VS Code now uses", "occasional jobs"));
+  pass("one of the two utility models set on its own");
+
+  // The command only ends once the list is closed.
+  void run("ompChatProvider.setUtilityModels").catch(() => {});
+  await until("the utility models again", () => shows(".quick-input-widget", "Used rarely", "(Low)"));
+  await window.page.click("Utility Model");
+  await until("the model that is set", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await screenshot("unset-model");
+  // If the list has scrolled down to that model, the first entry is out of sight.
+  await window.page.type("unset");
+  await until("the entry to unset the model", () => shows(".monaco-list-row.focused", "Unset Model"));
+  await window.page.press("Enter", 13);
+  await until("only the usual models again", async () => !(await hasModel(lowEffort)));
+  const unset = JSON.parse(await readFile(settingsFile, "utf8"));
+  assert(!("chat.utilityModel" in unset));
+  assert.equal(unset["chat.utilitySmallModel"], settings["chat.utilitySmallModel"]);
+  await until("the message", () => shows(".notifications-toasts", "The Utility Model is no longer set."));
+  await writeFile(settingsFile, JSON.stringify(settings));
+  pass("a utility model unset");
+
+  await mkdir(join(workspace, ".vscode"));
+  await writeFile(
+    join(workspace, ".vscode", "settings.json"),
+    JSON.stringify({
+      "chat.utilityModel": `omp-chat-provider/${MODEL}:utility-low`,
+      "chat.utilitySmallModel": `omp-chat-provider/${MODEL}`,
+    }),
+  );
+  await until("the model of the workspace", () => hasModel(`omp-chat-provider/${MODEL}:utility-low`));
+  await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilitySmallModel": lowEffort }));
+  await until("the model of the user", () => hasModel(lowEffort));
+  void run("ompChatProvider.setUtilityModels").catch(() => {});
+  await until("the utility models once more", () => shows(".quick-input-widget", "Used rarely"));
+  await window.page.click("Utility Model");
+  await until("the workspace's model in the list", () => shows(".quick-input-widget .monaco-list-row.focused", MODEL));
+  await window.page.type(UTILITY_MODEL);
+  await until("the typed model again", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await window.page.press("Enter", 13);
+  await until("the efforts again", () => shows(".quick-input-widget", "Set Utility Thinking Effort", "Low"));
+  await window.page.click("Low");
+  await until("the warning", () => shows(".notifications-toasts", "This only affects your user settings"));
+  await screenshot("workspace-model");
+  pass("a warning if the workspace has its own utility model");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: {
@@ -185,7 +237,15 @@ try {
       id: `omp-chat-provider/${MODEL}`,
     },
   });
+  const beforeTitle = stack.requests.length;
   await copilot.turn("Look around.");
+  await until("the title from the user's model, not the workspace's", () =>
+    stack.requests.slice(beforeTitle).some((body) => body.model === UTILITY_MODEL.split("/")[1]),
+  );
+  pass("Copilot harness: the title comes from the user's utility model, even if the workspace has its own");
+  await rm(join(workspace, ".vscode"), { recursive: true });
+  await writeFile(settingsFile, JSON.stringify(settings));
+  await until("only the usual models once more", async () => !(await hasModel(lowEffort)));
   await copilot.turn("Look around again.");
 
   // Signed out, a new profile has the built-in Copilot Chat extension disabled, and Local
@@ -297,7 +357,7 @@ try {
   await run("github.copilot.git.generateCommitMessage");
   assert.equal(await until("the commit message", () => run("commitMessage")), UTILITY_ANSWER);
   assert.equal(stack.requests[before]?.model, UTILITY_MODEL.split("/")[1]);
-  pass("commit message from the utility model");
+  pass("commit message from the small utility model");
 
   /**
    * Restarts VS Code, opens the latest chat of the Copilot harness again and sends a message

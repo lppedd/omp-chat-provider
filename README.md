@@ -64,8 +64,23 @@ needs your attention, you find it there too.
 
 ### Let a small model do the small jobs
 
-Run **OMP Chat Provider: Set Utility Model** to choose the OMP model that writes your commit messages, chat titles and summaries. This
-changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user settings.
+Besides the model you chat with, VS Code uses two more for smaller jobs. Run **OMP Chat Provider: Set Utility Models** to pick an OMP model
+for each:
+
+- **Utility Small Model**: commit messages, chat titles, rename suggestions and descriptions of pull requests. VS Code uses it often, so a
+  small, fast model is best.
+- **Utility Model**: searching your code by meaning, with **Search with AI** in the Search view, and setting up the debugger when you run a
+  program with `copilot-debug` in the terminal. VS Code uses it rarely, and mostly if you are signed in to GitHub.
+
+<img src="docs/images/utilityModels.png" width="594" alt="The list Set Utility Models, with GPT-6 Luna as the Utility Small Model and GPT-6.1 Terra as the Utility Model, and what VS Code uses each for">
+
+If you only want to set one, set the small one. For a model that isn't set, VS Code by default uses a GitHub Copilot model. If you are signed
+out, it uses none, and Local chats ask you to set the missing one until both are set. The summary of a long chat comes from the chat's own
+model.
+
+The command changes `chat.utilitySmallModel` and `chat.utilityModel` in your VS Code user settings. To unset a model, run it again, pick the
+same one and choose **Unset Model**, the first entry of the list. If a workspace has its own settings for these models, the command shows
+those, but doesn't change them. VS Code uses them there too, except in Copilot chats, where only your user settings count.
 
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
 
@@ -73,7 +88,7 @@ changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user se
 
 Click **OMP Chat Provider** in the status bar to open the extension's menu. You can also run its entries from the Command Palette.
 
-<img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility model and the logs">
+<img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility models and the logs">
 
 ## Set up
 

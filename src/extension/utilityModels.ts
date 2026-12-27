@@ -1,7 +1,7 @@
 import type { Disposable } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import { ConfigurationTarget, EventEmitter, window, workspace } from "vscode";
-import { utilityModelId } from "../chat/models.ts";
+import { formatEffort } from "../chat/models.ts";
 
 /**
  * What stands before a model's id in VS Code's settings. It is the name under which this
@@ -10,13 +10,36 @@ import { utilityModelId } from "../chat/models.ts";
 const PREFIX = "omp-chat-provider/";
 
 /**
- * VS Code's settings for utility models. `utilityModel` is for titles and summaries,
- * `utilitySmallModel` for commit messages and other quick jobs.
+ * VS Code's settings for utility models, without the "chat." before them. If one is empty,
+ * the other doesn't stand in for it.
  */
-const UTILITY_MODEL_SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
+const UTILITY_MODEL_SETTINGS = ["utilitySmallModel", "utilityModel"] as const;
+export type UtilityModelSetting = (typeof UTILITY_MODEL_SETTINGS)[number];
 
 /**
- * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and summaries.
+ * The names that VS Code's settings editor shows. The user should read the same ones
+ * everywhere.
+ */
+export const UTILITY_NAMES: Readonly<Record<UtilityModelSetting, string>> = {
+  utilitySmallModel: "Utility Small Model",
+  utilityModel: "Utility Model",
+};
+
+/**
+ * What VS Code uses each model for, as it reads after "for".
+ */
+export const UTILITY_JOBS: Readonly<Record<UtilityModelSetting, string>> = {
+  utilitySmallModel: "everyday jobs, such as commit messages and chat titles",
+  utilityModel: 'occasional jobs, such as "Search with AI" and the copilot-debug command',
+};
+
+/**
+ * Manages which OMP models VS Code uses for small jobs, such as commit messages and chat titles.
+ *
+ * VS Code stores a utility model as a plain id, with no place for a thinking effort. The
+ * effort therefore becomes part of the id, as in `anthropic/claude-haiku-5-5:utility-low`.
+ * A model with that id has to exist, or VS Code won't find it. So the provider also publishes
+ * a copy of the model with this effort, which is hidden from the model picker.
  */
 export class UtilityModels {
   private readonly changed = new EventEmitter<void>();
@@ -36,29 +59,76 @@ export class UtilityModels {
   }
 
   /**
-   * The ids of our models that the settings name. Some may be hidden copies, which the
-   * provider has to publish, or VS Code won't find them. `withUtilityAliases` explains them.
+   * The models that the provider has to publish: all of `models`, each followed by the hidden
+   * copies of it that the settings name.
    */
-  getConfiguredModelIds(): Set<string> {
-    const chat = workspace.getConfiguration("chat");
-    const ids = UTILITY_MODEL_SETTINGS.map((setting) => toModelId(chat.get<unknown>(setting)));
-    return new Set(ids.filter((id) => id !== undefined));
+  withHiddenCopies(models: readonly OmpModel[]): OmpModel[] {
+    const configured = getConfiguredIds();
+    return models.flatMap((model) => [
+      model,
+      ...model.efforts
+        .filter((effort) => configured.has(hiddenCopyId(model.id, effort)))
+        .map((effort) => hiddenCopy(model, effort)),
+    ]);
   }
 
   /**
-   * Writes a model to VS Code's settings. `effort` is missing if it has none to choose from.
+   * The ids of OMP models that the settings name, but that aren't in `models`, or not with
+   * that effort.
    */
-  async set(model: OmpModel, effort?: string): Promise<void> {
-    const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
-    const chat = workspace.getConfiguration("chat");
+  findMissingIds(models: readonly OmpModel[]): string[] {
+    const offered = new Set(this.withHiddenCopies(models).map((model) => model.id));
+    return [...getConfiguredIds()].filter((id) => !offered.has(id));
+  }
 
-    for (const setting of UTILITY_MODEL_SETTINGS) {
-      await chat.update(setting, PREFIX + id, ConfigurationTarget.Global);
-    }
+  /**
+   * Whether the user's settings have a model, even one of another extension. Only such a model
+   * can be unset, because we leave the workspace's settings alone.
+   */
+  isSetByUser(setting: UtilityModelSetting): boolean {
+    return getUserEntry(setting) !== undefined;
+  }
 
-    void window.showInformationMessage(
-      `VS Code now uses ${model.name} for commit messages, chat titles and summaries.`,
-    );
+  /**
+   * Whether a setting has this model, with whatever effort.
+   */
+  hasModel(setting: UtilityModelSetting, model: OmpModel): boolean {
+    const entry = getEntry(setting);
+    return entry === PREFIX + model.id || entry?.startsWith(PREFIX + hiddenCopyId(model.id, "")) === true;
+  }
+
+  /**
+   * Whether a setting has this model with this effort.
+   */
+  hasEffort(setting: UtilityModelSetting, model: OmpModel, effort: string): boolean {
+    return getEntry(setting) === PREFIX + hiddenCopyId(model.id, effort);
+  }
+
+  /**
+   * The name of the model in a setting, or `undefined` if none is set. A model that isn't in
+   * `models`, such as one of another extension, is shown as the setting has it.
+   */
+  getModelName(setting: UtilityModelSetting, models: readonly OmpModel[]): string | undefined {
+    const entry = getEntry(setting);
+    return this.withHiddenCopies(models).find((model) => PREFIX + model.id === entry)?.name ?? entry;
+  }
+
+  /**
+   * Writes a model to one of the user's settings. `effort` is missing if the model has none
+   * to choose from.
+   */
+  async setModel(setting: UtilityModelSetting, model: OmpModel, effort?: string): Promise<void> {
+    const id = effort === undefined ? model.id : hiddenCopyId(model.id, effort);
+    await save(setting, PREFIX + id, `VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
+  }
+
+  /**
+   * Removes the model from one of the user's settings. VS Code's settings editor can't do
+   * that for our hidden copies: it doesn't list them, so it shows "Default" instead, and
+   * choosing that changes nothing.
+   */
+  async unsetModel(setting: UtilityModelSetting): Promise<void> {
+    await save(setting, undefined, `The ${UTILITY_NAMES[setting]} is no longer set.`);
   }
 
   dispose(): void {
@@ -68,9 +138,76 @@ export class UtilityModels {
 }
 
 /**
- * The id of the model that a setting names, or `undefined` if it isn't one of ours.
- * The value can be anything, because VS Code doesn't check what is in `settings.json`.
+ * The id of a model's hidden copy with a fixed thinking effort.
  */
-function toModelId(value: unknown): string | undefined {
-  return typeof value === "string" && value.startsWith(PREFIX) ? value.slice(PREFIX.length) : undefined;
+function hiddenCopyId(modelId: string, effort: string): string {
+  return `${modelId}:utility-${effort}`;
+}
+
+/**
+ * Copies a model with one fixed effort and hides it from the model picker.
+ */
+function hiddenCopy(model: OmpModel, effort: string): OmpModel {
+  const { configurationSchema: _, ...rest } = model;
+  return {
+    ...rest,
+    id: hiddenCopyId(model.id, effort),
+    name: `${model.name} (${formatEffort(effort)})`,
+    efforts: [effort],
+    defaultEffort: effort,
+    isUserSelectable: false,
+  };
+}
+
+/**
+ * The ids of OMP models that the settings name, including those of hidden copies. The user's
+ * settings count even if the workspace has its own, because Copilot chats only look at the
+ * user's.
+ */
+function getConfiguredIds(): Set<string> {
+  const entries = UTILITY_MODEL_SETTINGS.flatMap((setting) => [getEntry(setting), getUserEntry(setting)]);
+  const ours = entries.filter((entry) => entry !== undefined).filter((entry) => entry.startsWith(PREFIX));
+  return new Set(ours.map((entry) => entry.slice(PREFIX.length)));
+}
+
+/**
+ * Saves an entry in the user's settings, or removes the one there, and shows the message.
+ *
+ * Another entry can win over it, usually one of the workspace. We leave that alone, because
+ * it is often shared with others, and show a warning instead of the message. VS Code then
+ * uses the other one, except in Copilot chats, which only look at the user's settings.
+ */
+async function save(setting: UtilityModelSetting, entry: string | undefined, message: string): Promise<void> {
+  await workspace.getConfiguration("chat").update(setting, entry, ConfigurationTarget.Global);
+
+  if (getEntry(setting) === entry) {
+    void window.showInformationMessage(message);
+  } else {
+    void window.showWarningMessage(
+      `This only affects your user settings. The ${UTILITY_NAMES[setting]} is also set elsewhere, for example in this workspace.`,
+    );
+  }
+}
+
+/**
+ * What a setting contains, or `undefined` if it isn't set. An entry of the workspace wins over
+ * one of the user.
+ */
+function getEntry(setting: UtilityModelSetting): string | undefined {
+  return toEntry(workspace.getConfiguration("chat").get<unknown>(setting));
+}
+
+/**
+ * What a setting contains in the user's settings, even if the workspace has its own.
+ */
+function getUserEntry(setting: UtilityModelSetting): string | undefined {
+  return toEntry(workspace.getConfiguration("chat").inspect(setting)?.globalValue);
+}
+
+/**
+ * The value can be anything, because VS Code doesn't check what is in `settings.json`. Like
+ * VS Code, this ignores empty texts, and everything that isn't a text.
+ */
+function toEntry(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
 }

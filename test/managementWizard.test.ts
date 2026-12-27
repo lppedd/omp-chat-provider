@@ -14,7 +14,7 @@ import { checkUrl, ExtensionSettings } from "../src/extension/settings.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
-import { QuickInput, QuickInputButtons, settings } from "./support/vscode.ts";
+import { QuickInput, QuickInputButtons, settings, workspaceSettings } from "./support/vscode.ts";
 
 const ONE = { label: "One" };
 const TWO = { label: "Two" };
@@ -38,7 +38,7 @@ describe("a panel", () => {
       title: "List",
       placeholder: "",
       items: items,
-      active: TWO,
+      isActive: (item) => item === TWO,
       canGoBack: true,
     });
 
@@ -78,6 +78,14 @@ describe("a panel", () => {
     expect(input.items).toEqual([]);
     await Promise.resolve();
     expect(input).toMatchObject({ busy: false, items: [ONE, TWO] });
+  });
+
+  it("leaves the highlight to VS Code if the user types while it loads", async () => {
+    void pick(Promise.resolve([ONE, TWO]));
+    const input = QuickInput.visible!;
+    input.value = "on";
+    await Promise.resolve();
+    expect(input).toMatchObject({ items: [ONE, TWO], activeItems: [] });
   });
 
   it("keeps all rows if it can't be filtered", async () => {
@@ -159,6 +167,7 @@ describe("the commands", () => {
 
   beforeEach(async () => {
     settings.clear();
+    workspaceSettings.clear();
     openWhileSaving = [];
     gateway = await startGateway();
     client = createClient(gateway.url, TOKEN);
@@ -226,8 +235,12 @@ describe("the commands", () => {
   });
 
   it("come back to the menu from every entry that asks something", async () => {
-    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Model"];
-    const { steps, shown } = await run(CommandId.Manage, ...entries.flatMap((entry) => [entry, GO_BACK] as const));
+    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Models"];
+    const { steps, shown } = await run(
+      CommandId.Manage,
+      ...entries.flatMap((entry) => [entry, GO_BACK] as const),
+      ...(["Set Utility Models", "Utility Model", GO_BACK, GO_BACK] as const),
+    );
     expect(steps).toEqual([
       "OMP Chat Provider",
       "← OMP Gateway URL",
@@ -236,10 +249,14 @@ describe("the commands", () => {
       "OMP Chat Provider",
       "← OMP Quotas",
       "OMP Chat Provider",
+      "← Set Utility Models",
+      "OMP Chat Provider",
+      "← Set Utility Models",
       "← Set Utility Model",
+      "← Set Utility Models",
       "OMP Chat Provider",
     ]);
-    expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Model");
+    expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Models");
   });
 
   it("tell in the menu whether the gateway is connected", async () => {
@@ -388,30 +405,148 @@ describe("the commands", () => {
   it("run from the menu", async () => {
     await run(CommandId.Manage, "Show Logs");
     expect(showLogs).toHaveBeenCalledOnce();
-    await run(CommandId.Manage, "Set Utility Model", MODEL.name, "Low");
-    expect(settings.get("chat.utilityModel")).toContain(":utility-low");
+    await run(CommandId.Manage, "Set Utility Models", "Utility Small Model", MODEL.name, "Low");
+    expect(settings.get("chat.utilitySmallModel")).toContain(":utility-low");
     await run(CommandId.Manage, "Configure", "http://localhost:1", "secret");
     expect(settings.get("ompChatProvider.gatewayUrl")).toBe("http://localhost:1");
   });
 
-  it("go back from the effort to the same model", async () => {
-    const { steps, shown } = await run(CommandId.SetUtilityModel, MODEL.name, GO_BACK, MODEL.name, "Low");
+  it("go back to the same utility model, and from the effort to the same model", async () => {
+    const answers = ["Utility Model", GO_BACK, "Utility Model", MODEL.name, GO_BACK, MODEL.name, "Low"] as const;
+    const { steps, shown } = await run(CommandId.SetUtilityModels, ...answers);
     expect(steps).toEqual([
-      "Set Utility Model",
+      "Set Utility Models",
+      "← Set Utility Model",
+      "Set Utility Models",
+      "← Set Utility Model",
       "← Set Utility Thinking Effort",
-      "Set Utility Model",
+      "← Set Utility Model",
       "← Set Utility Thinking Effort",
     ]);
-    expect(shown[2]!.activeItems[0].label).toBe(MODEL.name);
+    expect(shown[2]!.activeItems[0].label).toBe("Utility Model");
+    expect(shown[5]!.activeItems[0].label).toBe(MODEL.name);
+    expect(shown[5]!.items).toContain(shown[5]!.activeItems[0]);
     expect(settings.get("chat.utilityModel")).toBe(`omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`);
+  });
+
+  it("set the two utility models separately", async () => {
+    const show = vi.spyOn(window, "showInformationMessage");
+    const low = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`;
+    const high = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-high`;
+    await run(CommandId.SetUtilityModels, "Utility Small Model", MODEL.name, "Low");
+    expect(settings.get("chat.utilitySmallModel")).toBe(low);
+    expect(settings.has("chat.utilityModel")).toBe(false);
+    expect(show.mock.lastCall![0]).toMatch(/^VS Code now uses .*commit messages/);
+
+    await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "High");
+    expect(settings.get("chat.utilitySmallModel")).toBe(low);
+    expect(settings.get("chat.utilityModel")).toBe(high);
+    expect(show.mock.lastCall![0]).toMatch(/^VS Code now uses .*Search with AI/);
+  });
+
+  it.each([
+    ["Utility Small Model", /small, fast model for .*commit messages/, "chat.utilitySmallModel"],
+    ["Utility Model", /a model for .*Search with AI/, "chat.utilityModel"],
+  ])("skip the effort for the %s if the model has none to choose from", async (name, placeholder, setting) => {
+    gateway.models = [{ ...MODEL, reasoning: false, thinking: undefined }];
+    await client.connection.reconnect();
+    const { steps, shown } = await run(CommandId.SetUtilityModels, name, MODEL.name);
+    expect(steps).toEqual(["Set Utility Models", `← Set ${name}`]);
+    expect(shown[1]!.placeholder).toMatch(placeholder);
+    expect([...settings]).toEqual([[setting, "omp-chat-provider/anthropic/claude-test"]]);
+  });
+
+  it("show which utility models are set", async () => {
+    const descriptions = async (small: unknown, other: unknown) => {
+      settings.set("chat.utilitySmallModel", small);
+      settings.set("chat.utilityModel", other);
+      const { shown } = await run(CommandId.SetUtilityModels);
+      return shown[0]!.items.map((item) => item.description);
+    };
+
+    const id = `omp-chat-provider/${MODEL.provider}/${MODEL.id}`;
+    expect(await descriptions("", 7)).toEqual(["Not set", "Not set"]);
+    expect(await descriptions(id, `${id}:utility-low`)).toEqual([MODEL.name, `${MODEL.name} (Low)`]);
+    // Another extension's model, and an effort that the model no longer has.
+    const unknown = ["other/model", `${id}:utility-gone`] as const;
+    expect(await descriptions(...unknown)).toEqual(unknown);
+  });
+
+  it.each([
+    ["Utility Small Model", "chat.utilitySmallModel"],
+    ["Utility Model", "chat.utilityModel"],
+  ])("highlight the model and the effort that are set as the %s", async (name, setting) => {
+    gateway.models = ["model", "model-2", "model-3"].map((id) => ({ ...MODEL, id: id, name: id }));
+    await client.connection.reconnect();
+    const highlighted = async (entry: string) => {
+      settings.set(setting, entry);
+      const { shown } = await run(CommandId.SetUtilityModels, name, "model-2");
+      return shown.slice(1).map((step) => step.activeItems[0]?.label);
+    };
+
+    const id = `omp-chat-provider/${MODEL.provider}/model-2`;
+    expect(await highlighted(`${id}:utility-high`)).toEqual(["model-2", "High"]);
+    expect(await highlighted(id)).toEqual(["model-2", undefined]);
+    expect(await highlighted(`omp-chat-provider/${MODEL.provider}/model-3:utility-high`)).toEqual([
+      "model-3",
+      undefined,
+    ]);
+    expect(await highlighted("other/model-2")).toEqual([undefined, undefined]);
+    expect(await highlighted("")).toEqual([undefined, undefined]);
+  });
+
+  it("unset a utility model", async () => {
+    const show = vi.spyOn(window, "showInformationMessage");
+    settings.set("chat.utilitySmallModel", "other/model");
+    settings.set("chat.utilityModel", `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`);
+    const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", "Unset Model");
+    expect(shown[1]!.items.map((item) => item.label)).toEqual(["$(circle-slash) Unset Model", MODEL.name]);
+    expect([...settings]).toEqual([["chat.utilitySmallModel", "other/model"]]);
+    expect(show.mock.lastCall![0]).toBe("The Utility Model is no longer set.");
+
+    const again = await run(CommandId.SetUtilityModels, "Utility Model");
+    expect(again.shown[1]!.items.map((item) => item.label)).toEqual([MODEL.name]);
+    await run(CommandId.SetUtilityModels, "Utility Small Model", "Unset Model");
+    expect(settings.size).toBe(0);
+  });
+
+  it("say if the workspace has its own utility model", async () => {
+    const show = vi.spyOn(window, "showInformationMessage").mockClear();
+    const warn = vi.spyOn(window, "showWarningMessage").mockClear();
+    const entry = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`;
+    workspaceSettings.set("chat.utilityModel", entry);
+    const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "High");
+    expect(shown[0]!.items[1].description).toBe(`${MODEL.name} (Low)`);
+    expect(settings.get("chat.utilityModel")).toBe(entry.replace("low", "high"));
+    await run(CommandId.SetUtilityModels, "Utility Model", "Unset Model");
+    expect(settings.size).toBe(0);
+    expect(show).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.lastCall![0]).toMatch(/^This only affects your user settings\. The Utility Model is also set/);
+
+    await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "Low");
+    expect(show.mock.lastCall![0]).toContain("VS Code now uses");
+  });
+
+  it("offer to unset a utility model only if the user's settings have one", async () => {
+    const first = async () => {
+      const { shown } = await run(CommandId.SetUtilityModels, "Utility Model");
+      return shown[1]!.items[0].label;
+    };
+
+    workspaceSettings.set("chat.utilityModel", "other/model");
+    expect(await first()).toBe(MODEL.name);
+    settings.set("chat.utilityModel", "other/model");
+    workspaceSettings.set("chat.utilityModel", "");
+    expect(await first()).toContain("Unset Model");
   });
 
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
     await client.connection.reconnect();
     const detail = async () => {
-      const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
-      return shown[0]!.items[0].detail;
+      const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", "No OMP models");
+      return shown[1]!.items[0].detail;
     };
 
     expect(await detail()).toBe("The gateway has no models for chats.");

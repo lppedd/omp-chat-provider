@@ -26,7 +26,6 @@ import { errorMessage } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
 import { lacksEarlierMessages } from "./convert.ts";
 import { harnessOf, rateLimitError } from "./host.ts";
-import { withUtilityAliases } from "./models.ts";
 import { ModelRegistry } from "./registry.ts";
 import { ReplyStore } from "./replyStore.ts";
 import { RequestLog } from "./requestLog.ts";
@@ -104,10 +103,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       return [];
     }
 
-    const configured = this.utilityModels.getConfiguredModelIds();
-    const models = withUtilityAliases(this.registry.models, configured);
-    this.logMissingUtilityModels(configured, models);
-    return models;
+    this.logMissingUtilityModels();
+    return this.utilityModels.withHiddenCopies(this.registry.models);
   }
 
   /**
@@ -216,13 +213,12 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
    * another model, or none, without saying so. It asks for the models often, so this is
    * only logged when it has changed.
    */
-  private logMissingUtilityModels(configured: ReadonlySet<string>, models: readonly OmpModel[]): void {
+  private logMissingUtilityModels(): void {
     if (this.connection.state !== "connected") {
       return;
     }
 
-    const offered = new Set(models.map((model) => model.id));
-    const missing = [...configured].filter((id) => !offered.has(id)).join(", ");
+    const missing = this.utilityModels.findMissingIds(this.registry.models).join(", ");
 
     if (missing !== "" && missing !== this.missingUtilityModels) {
       this.log.warn(`[extension] The gateway doesn't offer the utility model from VS Code's settings: ${missing}`);

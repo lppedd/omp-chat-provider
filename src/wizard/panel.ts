@@ -31,13 +31,14 @@ export interface PickOptions<Item> extends StepOptions {
   readonly items: readonly Item[] | Promise<readonly Item[]>;
 
   /**
-   * The row that is highlighted at first, instead of the first one. It must be one of `items`.
+   * Finds the row that is highlighted at first. Without it, or if it finds none, or if the
+   * user has typed something while the rows were loading, this is the first one.
    */
-  readonly active?: Item | undefined;
+  readonly isActive?: (item: Item) => boolean;
 
   /**
    * Whether typing hides the rows that don't match, as usual. Turn it off for a list that
-   * is only there to be read. `active` has no effect then.
+   * is only there to be read. `isActive` has no effect then.
    */
   readonly canFilter?: boolean;
 }
@@ -84,7 +85,7 @@ export class Panel {
    * Shows a list to pick from.
    */
   async pick<Item extends QuickPickItem>(options: PickOptions<Item>): Promise<Item | Back | undefined> {
-    const { placeholder, items, active, canFilter = true } = options;
+    const { placeholder, items, isActive = () => false, canFilter = true } = options;
     const picker = window.createQuickPick<Item>();
     picker.placeholder = placeholder;
     picker.matchOnDescription = true;
@@ -95,9 +96,12 @@ export class Panel {
 
     const fill = (loaded: readonly Item[]): void => {
       picker.items = canFilter ? loaded : loaded.map((item) => ({ ...item, alwaysShow: true }));
+      const active = loaded.find(isActive);
 
-      // An empty list would take away the highlight of the first row, and Enter with it.
-      if (active !== undefined) {
+      // If the user has already typed something, VS Code highlights the first match. Our row
+      // may not match, and highlighting a hidden row would leave none highlighted, so that
+      // Enter does nothing.
+      if (active !== undefined && picker.value === "") {
         picker.activeItems = [active];
       }
     };
