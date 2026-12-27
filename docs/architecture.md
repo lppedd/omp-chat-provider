@@ -105,8 +105,11 @@ explains much of what follows.
   summarizes a chat in the background. After that, the replies written while the summary was made, and sometimes the one just before, stay in
   the chat, but without their markers (both live, the reason in `extChatEndpoint.ts`). The copy brings their reasoning back, and the prompt
   cache stays useful. A marker already has the whole state, so replies with one are not looked up.
-- **In Local, a reply of another provider could get our reasoning** if it has the same text and answers the same message, which was
-  sent again with another model (live). If it has tool calls, their ids must be the same too. Local's messages only contain the date, not the time.
+- **In Local, a reply of another provider has no marker either.** But Copilot Chat only leaves out those of the oldest replies that it still
+  sends (live, also after a second summary). So once a reply has a marker, those after it without one are not looked up.
+- **In two cases, such a reply can still get our reasoning** (live): in the request for a summary, and if no reply before it has a marker,
+  as at the start of a chat. The message must have been sent again with another provider's model, and the reply must have the same text and
+  the same ids of tool calls as ours. Local's messages only contain the date, not the time, so the hash is the same too.
 
 What the saved copy can't do:
 

@@ -477,6 +477,27 @@ describe("the chat provider", () => {
         }
       });
 
+      it("are not used in the Local harness for a reply of another provider after one of ours", async () => {
+        const local = {
+          ...inChat("chat"),
+          requestInitiator: "GitHub.copilot-chat",
+        };
+        const history: Message[] = [user("Go")];
+
+        for (const signature of ["one", "two"]) {
+          gateway.replies = [{ events: replyEvents(signed(signature)) }];
+          const parts = await client.chat(model, history, local);
+          history.push(localHistory(parts, false), user(`After ${signature}`));
+        }
+
+        // The second message was sent again with another model, which gave the same answer.
+        history[3] = assistant(...user("Done.").content);
+        gateway.replies = [textReply("Next")];
+        await client.chat(model, history, local);
+        expect(sent().at(-1).context.messages[1].content).toEqual(signed("one"));
+        expect(sent().at(-1).context.messages[3].content).toEqual(DONE);
+      });
+
       it("are found if version 0.7.0 saved them, next to newer ones", async () => {
         // It filed all of these together, because its key lacks the user's message.
         for (const signature of ["one", "two", "three"]) {

@@ -76,6 +76,10 @@ export async function saveState(
  * and later those of the replies that were written before the summary was ready, but that
  * it doesn't cover (live, VS Code 1.151.1).
  *
+ * A reply of another provider has no marker either.
+ * So once a reply has one, those after it that have none are not looked up:
+ * only the oldest replies in a request can lose theirs.
+ *
  * If a message carries the reasoning of several replies, no saved state describes it, so
  * there is no lookup and `inPartOrder` uses what is there.
  */
@@ -89,7 +93,9 @@ export async function restoreStates(
   const replies = messages
     .filter((message) => message.role === LanguageModelChatMessageRole.Assistant)
     .map((message, index): EarlierReply => ({ message: message, visible: visible[index]! }));
-  const alike = Map.groupBy(replies, (reply) => replyKey(reply.visible));
+  const firstMarked = replies.findIndex((reply) => hasMarker(reply.message));
+  const ours = replies.filter((reply, index) => firstMarked === -1 || index < firstMarked || hasMarker(reply.message));
+  const alike = Map.groupBy(ours, (reply) => replyKey(reply.visible));
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
       const states = group.some((reply) => needsState(reply.message)) ? await store.find(conversation, key) : [];
@@ -117,7 +123,14 @@ function replyIds(message: LanguageModelChatRequestMessage): ReadonlySet<string>
  * Whether a message lacks a state that describes all of it, and one from disk could help.
  */
 function needsState(message: LanguageModelChatRequestMessage): boolean {
-  return replyIds(message).size <= 1 && !message.content.some((part) => markerState(part) !== undefined);
+  return replyIds(message).size <= 1 && !hasMarker(message);
+}
+
+/**
+ * Whether a message still has the marker that we gave the reply.
+ */
+function hasMarker(message: LanguageModelChatRequestMessage): boolean {
+  return message.content.some((part) => markerState(part) !== undefined);
 }
 
 /**
