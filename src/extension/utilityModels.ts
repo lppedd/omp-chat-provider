@@ -1,7 +1,7 @@
 import type { Disposable } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import { ConfigurationTarget, EventEmitter, window, workspace } from "vscode";
-import { utilityModelId, withUtilityAliases } from "../chat/models.ts";
+import { formatEffort } from "../chat/models.ts";
 
 /**
  * What stands before a model's id in VS Code's settings. It is the name under which this
@@ -35,6 +35,11 @@ export const UTILITY_JOBS: Readonly<Record<UtilityModelSetting, string>> = {
 
 /**
  * Manages which OMP models VS Code uses for small jobs, such as commit messages and chat titles.
+ *
+ * VS Code stores a utility model as a plain id, with no place for a thinking effort. The
+ * effort therefore becomes part of the id, as in `anthropic/claude-haiku-5-5:utility-low`.
+ * A model with that id has to exist, or VS Code won't find it. So the provider also publishes
+ * a copy of the model with this effort, which is hidden from the model picker.
  */
 export class UtilityModels {
   private readonly changed = new EventEmitter<void>();
@@ -54,15 +59,26 @@ export class UtilityModels {
   }
 
   /**
-   * The ids of our models that the settings name. Some may be hidden copies, which the
-   * provider has to publish, or VS Code won't find them. `withUtilityAliases` explains them.
-   * Those of the user count even if the workspace has its own, because Copilot chats only
-   * look at the user's.
+   * The models that the provider has to publish: all of `models`, each followed by the hidden
+   * copies of it that the settings name.
    */
-  getConfiguredModelIds(): Set<string> {
-    const entries = UTILITY_MODEL_SETTINGS.flatMap((setting) => [getEntry(setting), getUserEntry(setting)]);
-    const ours = entries.filter((entry) => entry !== undefined).filter((entry) => entry.startsWith(PREFIX));
-    return new Set(ours.map((entry) => entry.slice(PREFIX.length)));
+  withHiddenCopies(models: readonly OmpModel[]): OmpModel[] {
+    const configured = getConfiguredIds();
+    return models.flatMap((model) => [
+      model,
+      ...model.efforts
+        .filter((effort) => configured.has(hiddenCopyId(model.id, effort)))
+        .map((effort) => hiddenCopy(model, effort)),
+    ]);
+  }
+
+  /**
+   * The ids of OMP models that the settings name, but that aren't in `models`, or not with
+   * that effort.
+   */
+  findMissingIds(models: readonly OmpModel[]): string[] {
+    const offered = new Set(this.withHiddenCopies(models).map((model) => model.id));
+    return [...getConfiguredIds()].filter((id) => !offered.has(id));
   }
 
   /**
@@ -78,14 +94,14 @@ export class UtilityModels {
    */
   hasModel(setting: UtilityModelSetting, model: OmpModel): boolean {
     const entry = getEntry(setting);
-    return entry === PREFIX + model.id || entry?.startsWith(PREFIX + utilityModelId(model.id, "")) === true;
+    return entry === PREFIX + model.id || entry?.startsWith(PREFIX + hiddenCopyId(model.id, "")) === true;
   }
 
   /**
    * Whether a setting has this model with this effort.
    */
   hasEffort(setting: UtilityModelSetting, model: OmpModel, effort: string): boolean {
-    return getEntry(setting) === PREFIX + utilityModelId(model.id, effort);
+    return getEntry(setting) === PREFIX + hiddenCopyId(model.id, effort);
   }
 
   /**
@@ -94,8 +110,7 @@ export class UtilityModels {
    */
   getModelName(setting: UtilityModelSetting, models: readonly OmpModel[]): string | undefined {
     const entry = getEntry(setting);
-    const published = withUtilityAliases(models, this.getConfiguredModelIds());
-    return published.find((model) => PREFIX + model.id === entry)?.name ?? entry;
+    return this.withHiddenCopies(models).find((model) => PREFIX + model.id === entry)?.name ?? entry;
   }
 
   /**
@@ -103,7 +118,7 @@ export class UtilityModels {
    * to choose from.
    */
   async setModel(setting: UtilityModelSetting, model: OmpModel, effort?: string): Promise<void> {
-    const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
+    const id = effort === undefined ? model.id : hiddenCopyId(model.id, effort);
     await save(setting, PREFIX + id, `VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
   }
 
@@ -120,6 +135,39 @@ export class UtilityModels {
     this.subscription.dispose();
     this.changed.dispose();
   }
+}
+
+/**
+ * The id of a model's hidden copy with a fixed thinking effort.
+ */
+function hiddenCopyId(modelId: string, effort: string): string {
+  return `${modelId}:utility-${effort}`;
+}
+
+/**
+ * Copies a model with one fixed effort and hides it from the model picker.
+ */
+function hiddenCopy(model: OmpModel, effort: string): OmpModel {
+  const { configurationSchema: _, ...rest } = model;
+  return {
+    ...rest,
+    id: hiddenCopyId(model.id, effort),
+    name: `${model.name} (${formatEffort(effort)})`,
+    efforts: [effort],
+    defaultEffort: effort,
+    isUserSelectable: false,
+  };
+}
+
+/**
+ * The ids of OMP models that the settings name, including those of hidden copies. The user's
+ * settings count even if the workspace has its own, because Copilot chats only look at the
+ * user's.
+ */
+function getConfiguredIds(): Set<string> {
+  const entries = UTILITY_MODEL_SETTINGS.flatMap((setting) => [getEntry(setting), getUserEntry(setting)]);
+  const ours = entries.filter((entry) => entry !== undefined).filter((entry) => entry.startsWith(PREFIX));
+  return new Set(ours.map((entry) => entry.slice(PREFIX.length)));
 }
 
 /**

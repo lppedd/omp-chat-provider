@@ -33,7 +33,7 @@ const MAX_OUTPUT_SHARE = 0.5;
 export interface OmpModel extends HostModelInformation {
   /**
    * The model's id at the gateway, in the form `provider/id`. A bare id could match
-   * several providers. For the hidden utility copies it differs from `id`.
+   * several providers. For the hidden copies of `UtilityModels` it differs from `id`.
    */
   readonly gatewayId: string;
 
@@ -51,7 +51,7 @@ export interface OmpModel extends HostModelInformation {
 
   /**
    * The thinking efforts to choose from, including `NO_THINKING` if the model can do without.
-   * Empty if there is no choice. A utility copy has only its own.
+   * Empty if there is no choice. A hidden copy has only its own.
    */
   readonly efforts: readonly string[];
 
@@ -176,45 +176,6 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
     [model.defaultEffort, "high", "medium"].find((effort) => effort !== undefined && efforts.includes(effort)) ??
     efforts.at(-1)
   );
-}
-
-/**
- * Adds hidden copies of the models that VS Code uses for small jobs such as commit messages.
- *
- * VS Code stores a utility model as a plain id, with no place for a thinking effort.
- * The effort therefore becomes part of the id, as in `anthropic/claude-haiku-5-5:utility-low`.
- * A model with that id has to exist, so the ones that the settings name are published here.
- * They don't appear in the model picker.
- */
-export function withUtilityAliases(models: readonly OmpModel[], configuredIds: ReadonlySet<string>): OmpModel[] {
-  return models.flatMap((model) => [
-    model,
-    ...model.efforts
-      .filter((effort) => configuredIds.has(utilityModelId(model.id, effort)))
-      .map((effort) => utilityAlias(model, effort)),
-  ]);
-}
-
-/**
- * The id of a model's hidden copy with a fixed thinking effort.
- */
-export function utilityModelId(modelId: string, effort: string): string {
-  return `${modelId}:utility-${effort}`;
-}
-
-/**
- * Copies a model with one fixed effort and hides it from the model picker.
- */
-function utilityAlias(model: OmpModel, effort: string): OmpModel {
-  const { configurationSchema: _, ...rest } = model;
-  return {
-    ...rest,
-    id: utilityModelId(model.id, effort),
-    name: `${model.name} (${formatEffort(effort)})`,
-    efforts: [effort],
-    defaultEffort: effort,
-    isUserSelectable: false,
-  };
 }
 
 /**

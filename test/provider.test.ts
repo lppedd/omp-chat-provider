@@ -1317,13 +1317,13 @@ describe("the chat provider", () => {
 
     it("publishes the configured utility model with its fixed effort", async () => {
       settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-none");
-      const alias = (await client.models()).find((entry) => entry.id.endsWith(":utility-none"))!;
-      expect(alias).toMatchObject({
+      const copy = (await client.models()).find((entry) => entry.id.endsWith(":utility-none"))!;
+      expect(copy).toMatchObject({
         isUserSelectable: false,
         gatewayId: "anthropic/claude-test",
       });
       gateway.replies = [textReply("feat: x")];
-      await client.chat(alias, [user("Write a commit message")]);
+      await client.chat(copy, [user("Write a commit message")]);
       expect(sent()[0]).toMatchObject({
         modelId: "anthropic/claude-test",
         options: { disableReasoning: true },
