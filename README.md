@@ -86,6 +86,9 @@ The command changes `chat.utilitySmallModel` and `chat.utilityModel` in your VS 
 same one and choose **Unset Model**, the first entry of the list. If a workspace has its own settings for these models, the command shows
 those, but doesn't change them. VS Code uses them there too, except in Copilot chats, where only your user settings count.
 
+If you pick a thinking effort for a utility model, Copilot chats also list it in their model picker, as **Utility Model: …**. Don't chat with
+it: once you set another utility model or effort, this one is gone, and the chat no longer answers.
+
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
 
 ### Find everything in one menu

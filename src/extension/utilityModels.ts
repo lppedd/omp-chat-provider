@@ -10,6 +10,11 @@ import { formatEffort } from "../chat/models.ts";
 const PREFIX = "omp-chat-provider/";
 
 /**
+ * What stands before the name of a hidden copy, see `hiddenCopy`.
+ */
+const COPY_LABEL = "Utility Model: ";
+
+/**
  * VS Code's settings for utility models, without the "chat." before them. If one is empty,
  * the other doesn't stand in for it.
  */
@@ -39,7 +44,8 @@ export const UTILITY_JOBS: Readonly<Record<UtilityModelSetting, string>> = {
  * VS Code stores a utility model as a plain id, with no place for a thinking effort. The
  * effort therefore becomes part of the id, as in `anthropic/claude-haiku-5-5:utility-low`.
  * A model with that id has to exist, or VS Code won't find it. So the provider also publishes
- * a copy of the model with this effort, which is hidden from the model picker.
+ * a copy of the model with this effort. It is hidden from the model picker, except in Copilot
+ * chats, see `hiddenCopy`.
  */
 export class UtilityModels {
   private readonly changed = new EventEmitter<void>();
@@ -107,10 +113,14 @@ export class UtilityModels {
   /**
    * The name of the model in a setting, or `undefined` if none is set. A model that isn't in
    * `models`, such as one of another extension, is shown as the setting has it.
+   *
+   * A hidden copy goes without its label, because our own lists say themselves what the
+   * model is for.
    */
   getModelName(setting: UtilityModelSetting, models: readonly OmpModel[]): string | undefined {
     const entry = getEntry(setting);
-    return this.withHiddenCopies(models).find((model) => PREFIX + model.id === entry)?.name ?? entry;
+    const published = this.withHiddenCopies(models).find((model) => PREFIX + model.id === entry);
+    return published?.name.replace(COPY_LABEL, "") ?? entry;
   }
 
   /**
@@ -146,13 +156,21 @@ function hiddenCopyId(modelId: string, effort: string): string {
 
 /**
  * Copies a model with one fixed effort and hides it from the model picker.
+ *
+ * The picker of Copilot chats shows it anyway.
+ * Nobody should choose it there: once the user sets another utility model or effort, the
+ * copy is gone, and the chat is stuck.
+ * That's why its name starts with a label that says what it is for.
+ * At the end of the name, the picker could cut it off.
+ * A note in `tooltip` or `detail` wouldn't help, because VS Code doesn't pass these on to
+ * Copilot chats.
  */
 function hiddenCopy(model: OmpModel, effort: string): OmpModel {
   const { configurationSchema: _, ...rest } = model;
   return {
     ...rest,
     id: hiddenCopyId(model.id, effort),
-    name: `${model.name} (${formatEffort(effort)})`,
+    name: `${COPY_LABEL}${model.name} (${formatEffort(effort)})`,
     efforts: [effort],
     defaultEffort: effort,
     isUserSelectable: false,

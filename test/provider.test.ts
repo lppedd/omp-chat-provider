@@ -1456,6 +1456,8 @@ describe("the chat provider", () => {
       settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-none");
       const copy = (await client.models()).find((entry) => entry.id.endsWith(":utility-none"))!;
       expect(copy).toMatchObject({
+        // Copilot chats offer it in their model picker, where nobody should choose it.
+        name: "Utility Model: Claude Test (None)",
         isUserSelectable: false,
         gatewayId: "anthropic/claude-test",
       });
