@@ -115,9 +115,10 @@ What the saved copy can't do:
 
 ## Requests
 
-- **Every chat has its own `sessionId` at OMP**, because OMP keeps state under it, and for Cursor's models even the conversation. Both
+- **Every chat has its own `sessionId` at OMP**, because OMP keeps state under it, and for some providers even the conversation. Both
   harnesses send an id, `_conversationId` (live, VS Code 1.151.1). If the Local harness sends none, the first request makes one up, and the
-  markers of the replies carry it from then on (`localChatName`).
+  markers of the replies carry it from then on (`localChatName`). A chat's subagents have the same `_conversationId`, and so the same `sessionId`.
+  With three providers this causes problems, see [knownGaps.md](knownGaps.md#subagents-share-their-chats-session).
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).

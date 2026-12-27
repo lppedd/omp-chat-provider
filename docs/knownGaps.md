@@ -7,16 +7,17 @@ The facts were found or checked again with OMP 19.8.14, VS Code 1.151.1 (with Co
 **(live)** was tried with the real programs, with scripted model replies where a model was involved. **(source)** was only read in the
 source code.
 
-| Gap                                                                           | Importance               | Work            |
-| ----------------------------------------------------------------------------- | ------------------------ | --------------- |
-| [The gateway must be started by hand](#the-gateway-must-be-started-by-hand)   | High                     | Medium to large |
-| [Subagents may use models outside OMP](#subagents-may-use-models-outside-omp) | Medium                   | Medium          |
-| [No fast mode](#no-fast-mode)                                                 | Medium                   | Medium          |
-| [Few setups were tested](#few-setups-were-tested)                             | Medium                   | Small per setup |
-| [Moved chats lose their thinking](#moved-chats-lose-their-thinking)           | Medium                   | In VS Code      |
-| [Models from `models.yml` are missing](#models-from-modelsyml-are-missing)    | Low, unless you use them | In OMP          |
-| [PDFs don't reach the model](#pdfs-dont-reach-the-model)                      | Low                      | In OMP          |
-| [Smaller limits](#smaller-limits)                                             | Low                      | Varies          |
+| Gap                                                                           | Importance                                                      | Work            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------- |
+| [The gateway must be started by hand](#the-gateway-must-be-started-by-hand)   | High                                                            | Medium to large |
+| [Subagents may use models outside OMP](#subagents-may-use-models-outside-omp) | Medium                                                          | Medium          |
+| [No fast mode](#no-fast-mode)                                                 | Medium                                                          | Medium          |
+| [Few setups were tested](#few-setups-were-tested)                             | Medium                                                          | Small per setup |
+| [Moved chats lose their thinking](#moved-chats-lose-their-thinking)           | Medium                                                          | In VS Code      |
+| [Subagents share their chat's session](#subagents-share-their-chats-session)  | Low, unless you use Antigravity CLI, Cursor or GitLab Duo Agent | Small to medium |
+| [Models from `models.yml` are missing](#models-from-modelsyml-are-missing)    | Low, unless you use them                                        | In OMP          |
+| [PDFs don't reach the model](#pdfs-dont-reach-the-model)                      | Low                                                             | In OMP          |
+| [Smaller limits](#smaller-limits)                                             | Low                                                             | Varies          |
 
 When you close a gap, remove it here and correct the other documents.
 
@@ -140,6 +141,75 @@ the OMP model and send the message again. If the earlier tool results matter, st
 
 **How to try it again.** Send the message with Enter in the chat input. The command `workbench.action.chat.open` takes another way, without the
 history.
+
+## Subagents share their chat's session
+
+**What is missing.** A chat and all its subagents send OMP the same `sessionId`. With Antigravity CLI, Cursor and GitLab Duo Agent, OMP keeps a
+running conversation under this id. The first request of a subagent doesn't belong to it, so OMP gives up the chat's conversation and has to build it
+again afterwards.
+
+**Why it matters.**
+
+| Provider         | What happens                                                                                                                                                                                                                                                             | Found out                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| Antigravity CLI  | A chat of more than 150,000 bytes fails after its first subagent, with "Antigravity CLI conversation replay is … bytes, above the 150000-byte limit". Every later message fails too. Shorter chats go on, but OMP starts a new conversation with their whole history     | Live, both harnesses         |
+| Antigravity CLI  | While a subagent runs in the background, OMP refuses other subagents and the chat itself, with "Antigravity CLI is already running a request for this session". Copilot tries 5 more times in about 15 seconds. If the first subagent takes longer, the second one fails | Live, Copilot harness        |
+| Cursor           | The chat goes on, but OMP ends its run and starts another one with the whole history. If several subagents use tools at the same time, this happens to them too                                                                                                          | Live, both harnesses         |
+| GitLab Duo Agent | Probably the same as with Cursor: OMP stops the chat's workflow and creates another one                                                                                                                                                                                  | Only read in the source code |
+
+"Live" means VS Code 1.151.1 and the gateway of OMP 19.8.14, with stand-ins that we wrote for the program `agy` and for Cursor's server. The real ones
+were not tried. That several subagents with tools disturb each other at Cursor was only tried at the gateway, without VS Code.
+
+**What was found out.**
+
+- **VS Code gives a chat and its subagents one id.** In both harnesses, their requests have the same `_conversationId` (live), from which the
+  extension makes the `sessionId`.
+- **The gateway keeps its state by provider, model and `sessionId`** (source, `session-state.ts`). So a subagent with another model than its chat
+  should not disturb it (not tried).
+- **Antigravity CLI:** OMP runs one `agy` conversation per session. A request that doesn't continue it starts a new one, for which OMP sends the whole
+  history as text. It refuses more than 150,000 bytes, because `agy` has cut off longer texts (source, `reconcile.ts`). It also refuses a second
+  request while one is running (source, `host.ts`).
+- **Subagents of Antigravity CLI only overlap in the background.** `agy` can ask for several at once, but OMP passes on one tool call at a time
+  (source, `host.ts`). So those that the chat waits for run one after another (live).
+- **Cursor:** while the chat waits for a tool, OMP keeps its run open. The next request in the session closes it, unless it brings the tool's result
+  (source, `resumeParkedCursorRun` in `cursor.ts`). GitLab Duo Agent has the same logic for its workflows (source, `gitlab-duo-workflow.ts`).
+- **The other providers are not known to have this problem.** With OpenAI, Codex and Anthropic, a chat with two subagents at the same time had no
+  errors (live, at the gateway without VS Code). In this small test, OMP sent 10 to 32% more data than with separate ids, with OpenAI and Codex
+  because it continued from the previous response less often. What that means for the providers' prompt caches was not measured.
+- **Devin and Kiro are an open question.** OMP keeps no conversation for them and sends the history with every request, so nothing is interrupted
+  in OMP. But it sends the `sessionId` along as the id of the conversation, and for Devin it also makes the ids of the messages from it. So a
+  chat and its subagent send Devin different messages with the same ids (source, `devin.ts` and `kiro/`). Whether their servers mind is not
+  known.
+
+**Subagents are not the only cause.** Long chats with Antigravity CLI also fail in the same way in these cases, because OMP has to send their whole
+history:
+
+- after a restart of the gateway (live, both harnesses)
+- after a restart of VS Code (live, Copilot harness; not tried in Local)
+- when a message is edited and sent again (live, at the gateway without VS Code)
+- when VS Code makes a summary in the background, which has the `sessionId` of its chat too (live, both harnesses)
+
+`/compact` shouldn't rescue such a chat, because a request for a summary contains the whole history as well. OMP refused the automatic ones for the
+same reason (live), but the command itself was not tried.
+
+**What you can do.** Start a new chat, or use a model of another provider for long chats and for work with subagents.
+
+**How to close it.** All of this was tried in a copy of the extension, with the same stand-ins.
+
+1. **Give subagents a `sessionId` of their own**, made from `_conversationId` and the messages before the first reply. This solved all cases with
+   Antigravity CLI and Cursor in the table (live, with ids of their own for all providers). Leave out Copilot's `<system_reminder>` texts, because one
+   of them moves when Copilot reopens a chat, and the id must stay the same. Do it only for these three providers, whose `api` is `antigravity-acp`,
+   `cursor-agent` and `gitlab-duo-agent`. For all others, the id also decides which account OMP uses (source), and nothing is broken there.
+2. **Return OMP's `providerPayload`** with the replies of Antigravity CLI (`TURN_FIELDS` in `src/chat/replay.ts`), and give automatic summaries a
+   `sessionId` of their own. OMP then continues from a copy of the conversation instead of sending the history. Long chats survived a restart of the
+   gateway and an automatic summary (live, both harnesses).
+
+**What stays broken even then.**
+
+- Long Antigravity CLI chats in the Copilot harness after a restart of VS Code, because the moved reminder changes the history (live).
+- The automatic summary itself in the Local harness, which contains the history in another form (live). The chat goes on without it.
+- Subagents with exactly the same task still share an id: always in Local, and in the Copilot harness if they start in the same millisecond (live).
+- Chats that are open during the update get a new id once, so long ones with Antigravity CLI fail, unless the second step is done too.
 
 ## Models from `models.yml` are missing
 
