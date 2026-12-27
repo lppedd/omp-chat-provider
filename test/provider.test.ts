@@ -645,7 +645,7 @@ describe("the chat provider", () => {
         ],
         [
           "Follow these guidelines, though user instructions (i.e. copilot-instructions.md) may override these guidelines:",
-          "Follow these guidelines, though user instructions (e.g. AGENTS.md or CLAUDE.md) may override these guidelines:",
+          "Follow these guidelines, though user instructions (e.g. AGENTS.md, CLAUDE.md, or other harness-specific files) may override these guidelines:",
         ],
         [
           "You are an expert AI programming assistant, working with a user in the VS Code editor.\nBe brief.",
@@ -683,6 +683,32 @@ describe("the chat provider", () => {
         ],
       ])("changes only the mention in %j in the Copilot harness", async (original, expected) => {
         expect(await prompt(original, COPILOT)).toBe(expected);
+      });
+
+      describe("in Voice Mode", () => {
+        const spokenTo = (name: string) =>
+          `Voice Mode is active, and you are${name} speaking directly to the user. Keep the final response concise.\n` +
+          "You MUST call the report_voice_progress tool.";
+        const VOICE = spokenTo(" GitHub Copilot");
+        const VARIABLES = "\nThe following template variables are available for this session:\n- FOLDER: /prompts";
+
+        it.each([
+          "",
+          `<instructions>\n${VOICE}\n</instructions>\n`,
+          `<modeInstructions>\n## Additional instructions from the user:\n${VOICE}\n</modeInstructions>\n`,
+        ])("removes only the name after %j", async (own) => {
+          for (const end of ["", VARIABLES]) {
+            expect(await prompt(`Be brief.\n${own}${VOICE}${end}`)).toBe(`Be brief.\n${own}${spokenTo("")}${end}`);
+          }
+        });
+
+        it.each([
+          "<instructions>\n",
+          "## Additional instructions from the user:\n",
+          "## Additional instructions from the user:\n</b>\n",
+        ])("leaves what the user wrote at the end, after %j", async (start) => {
+          expect(await prompt(`${start}${VOICE}`)).toBe(`${start}${VOICE}`);
+        });
       });
 
       it.each([
