@@ -41,14 +41,16 @@ Ask questions, or let an agent read and change your code. You can follow the mod
 For each model, you can see how much context it takes, how long its answers can be, whether it understands images, and what it costs. Many
 models also let you choose how much effort they put into thinking, and some offer a larger context.
 
-<img src="docs/images/modelDetails.png" width="333" alt="The details of GPT-6.2 Sol: limits, abilities and price, with a choice of thinking effort and context size">
+<p align="center">
+  <img src="docs/images/modelDetails.png" width="333" alt="The details of GPT-6.2 Sol: limits, abilities and price, with a choice of thinking effort and context size">
+</p>
 
 ### Check your quotas and connection in the status bar
 
 Hover over **OMP Chat Provider** in the status bar to see how much of each account's limits you have used, and when they reset. If something
 needs your attention, you find it there too.
 
-<p>
+<p align="center">
   <img src="docs/images/quotas.png" width="49%" alt="The quotas of two accounts, shown above the status bar">
   <img src="docs/images/notices.png" width="49%" alt="An error that the OMP gateway can't be reached, shown above the status bar">
 </p>
@@ -72,7 +74,9 @@ for each:
 - **Utility Model**: searching your code by meaning, with **Search with AI** in the Search view, and setting up the debugger when you run a
   program with `copilot-debug` in the terminal. VS Code uses it rarely, and mostly if you are signed in to GitHub.
 
-<img src="docs/images/utilityModels.png" width="594" alt="The list Set Utility Models, with GPT-6 Luna as the Utility Small Model and GPT-6.1 Terra as the Utility Model, and what VS Code uses each for">
+<p align="center">
+  <img src="docs/images/utilityModels.png" width="594" alt="The list Set Utility Models, with GPT-6 Luna as the Utility Small Model and GPT-6.1 Terra as the Utility Model, and what VS Code uses each for">
+</p>
 
 If you only want to set one, set the small one. For a model that isn't set, VS Code by default uses a GitHub Copilot model. If you are signed
 out, it uses none, and Local chats ask you to set the missing one until both are set. The summary of a long chat comes from the chat's own
@@ -88,7 +92,9 @@ those, but doesn't change them. VS Code uses them there too, except in Copilot c
 
 Click **OMP Chat Provider** in the status bar to open the extension's menu. You can also run its entries from the Command Palette.
 
-<img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility models and the logs">
+<p align="center">
+  <img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility models and the logs">
+</p>
 
 ## Set up
 
