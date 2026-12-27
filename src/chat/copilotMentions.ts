@@ -3,8 +3,9 @@ import type { Harness } from "./host.ts";
 /**
  * Where the user's own text can start in a prompt of the Local harness: with the
  * descriptions of their instructions, skills and agents, their instructions themselves,
- * the text of a custom agent, or what they wrote after `/compact`. All of VS Code's own
- * sentences that we change come before.
+ * the text of a custom agent, or what they wrote after `/compact`. That last one is a
+ * heading and goes on to the end. The others are tags, and VS Code closes them, so its own
+ * text can go on after the last closing tag.
  */
 const USER_TEXT =
   /<(?:instructions?|skills|agents|modeInstructions)>|<attachment filePath=|^## Additional instructions from the user:/m;
@@ -56,6 +57,10 @@ export const LOCAL_CHANGES: readonly Change[] = [
 
   // GPT-5.5 and newer.
   [/(?<=^You have a vivid inner life as coding agent) in VS Code(?=:)/gm, ""],
+
+  // All models, if the message was spoken in Voice Mode. This comes after the user's text.
+  // That Voice Mode is active stays, because the instructions after it depend on it.
+  [/(?<=^Voice Mode is active, and you are) GitHub Copilot(?= speaking directly to the user\.)/gm, ""],
 ];
 
 /**
@@ -96,9 +101,20 @@ export const COPILOT_CHANGES: readonly Change[] = [
 export function withoutCopilotMentions(prompt: string, harness: Harness | undefined): string {
   switch (harness) {
     case "Local": {
-      const userText = prompt.search(USER_TEXT);
-      const end = userText < 0 ? prompt.length : userText;
-      return change(prompt.slice(0, end), LOCAL_CHANGES) + prompt.slice(end);
+      const userText = USER_TEXT.exec(prompt);
+
+      if (userText === null) {
+        return change(prompt, LOCAL_CHANGES);
+      }
+
+      const start = userText.index;
+      const lastTag = userText[0].startsWith("<") ? prompt.lastIndexOf("</") : -1;
+      const end = lastTag > start ? lastTag : prompt.length;
+      return (
+        change(prompt.slice(0, start), LOCAL_CHANGES) +
+        prompt.slice(start, end) +
+        change(prompt.slice(end), LOCAL_CHANGES)
+      );
     }
     case "Copilot":
       return change(prompt, COPILOT_CHANGES);

@@ -36,6 +36,12 @@ interface Chat {
    * The subagents that the chat starts.
    */
   readonly subagents?: readonly string[];
+
+  /**
+   * Whether the message comes from Voice Mode, for which Local adds a paragraph to the prompt
+   * of most modes.
+   */
+  readonly spoken?: boolean;
 }
 
 /**
@@ -153,6 +159,13 @@ const chatsOf = (harness: Harness, otherModes: readonly string[]): Chat[] => {
   return [
     ...models.filter((model) => !modeModels.includes(model)).map((model) => ({ model: model, mode: "agent" })),
     ...modeModels.flatMap((model) => otherModes.map((mode) => ({ model: model, mode: mode }))),
+    ...modeModels.flatMap((model) =>
+      ["agent", QUOTING_AGENT].map((mode) => ({
+        model: model,
+        mode: mode,
+        spoken: true,
+      })),
+    ),
     ...modeModels.map((model) => ({
       model: model,
       mode: "agent",
@@ -270,6 +283,8 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
     settings: {
       "ompChatProvider.gatewayUrl": gateway.url,
       "ompChatProvider.removeCopilotMentions": false,
+      // Registers the command that sends what was said to Voice Mode.
+      "agents.voice.enabled": true,
       "chat.utilityModel": `omp-chat-provider/${MODEL.provider}/${UTILITY_MODEL}`,
       "chat.utilitySmallModel": `omp-chat-provider/${MODEL.provider}/${UTILITY_MODEL}`,
       "telemetry.telemetryLevel": "off",
@@ -344,7 +359,12 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
       await select(chat);
       const start = gateway.requests.length;
       subagents = chat.subagents ?? [];
-      void run("workbench.action.chat.open", { query: "Say hello." }).catch(() => {});
+
+      // Voice Mode itself needs a microphone and an account, but this is how it sends a message.
+      const send = chat.spoken
+        ? run("_chat.voice.acceptInput", "Say hello.")
+        : run("workbench.action.chat.open", { query: "Say hello." });
+      void send.catch(() => {});
 
       // The system prompt of the first request whose messages fit.
       const capturePrompt = async (mode: string, fits: (messages: string) => boolean) => {
@@ -362,7 +382,7 @@ async function capture(harness: Harness, chats: readonly Chat[]): Promise<Prompt
         });
       };
 
-      await capturePrompt(chat.mode, (messages) => !messages.includes(TASK));
+      await capturePrompt(chat.spoken ? `${chat.mode}-voice` : chat.mode, (messages) => !messages.includes(TASK));
 
       for (const agent of chat.subagents ?? []) {
         await capturePrompt(

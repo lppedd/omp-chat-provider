@@ -18,6 +18,8 @@ sentence with a new wording is sent to the model as VS Code wrote it.
 | The sentences after it, about copyright and harmful content     | Local   | Stay                                                                   |
 | The model's real name, such as "you are using GPT-5.4"          | Local   | Stays                                                                  |
 | `(i.e. copilot-instructions.md)`                                | Local   | Becomes `(e.g. AGENTS.md, CLAUDE.md, or other harness-specific files)` |
+| "Voice Mode is active, and you are GitHub Copilot speaking …"   | Local   | Only the name is cut, the sentence stays                               |
+| The sentences after it, about answers that are read aloud       | Local   | Stay, because they make spoken answers better                          |
 | The model works in VS Code, where the prompt introduces it      | Both    | Only these words are cut, the sentence stays                           |
 | "using Copilot SDK", in the first line of a chat                | Copilot | Only these words are cut                                               |
 | "You are GitHub Copilot, …", in the subagent `general-purpose`  | Copilot | The sentence is cut                                                    |
@@ -35,6 +37,7 @@ with the user's text. The two harnesses have no sentence with a mention in commo
 | Text                          | In VS Code's source, https://github.com/microsoft/vscode                                                  | In the installed app, under `resources/app`                            |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Name and identity, Local      | `extensions/copilot/src/extension/prompts/node/base/copilotIdentity.tsx`                                  | `extensions/copilot/dist/extension.js`                                 |
+| Voice Mode, Local             | `agentPrompt.tsx` in the folder below                                                                     | The same file                                                          |
 | The other sentences, Local    | `extensions/copilot/src/extension/prompts/node/agent/`                                                    | The same file                                                          |
 | Which model gets which prompt | `promptRegistry.ts` in that folder, and the files next to it                                              | The same file, search for `familyPrefixes`                             |
 | First line of a chat, Copilot | `src/vs/platform/agentHost/node/copilot/prompts/systemMessage.ts`, and `promptRegistry.ts` for the models | `out/vs/platform/agentHost/node/agentHostMain.js`                      |
@@ -62,9 +65,9 @@ The tag of a version is its number, such as `1.151.1`. A single file can be read
    ```
 
    The script (`test/live/prompts.ts`) starts chats with models of all known families in both harnesses, and for some models also in
-   other modes and with subagents. The workspace has instructions, a skill and agents that quote our sentences. For each chat, the folder gets
-   the prompt before and after our changes. Run it for one VS Code at a time. On a slow computer, a window can take too long, and is then
-   started once more.
+   other modes, in Voice Mode and with subagents. The workspace has instructions, a skill and agents that quote our sentences. For each
+   chat, the folder gets the prompt before and after our changes. Run it for one VS Code at a time. On a slow computer, a window can take
+   too long, and is then started once more.
 
 3. Read the report. The command fails unless the last four parts are empty. Correct WRONG first, because changed quotes also
    appear as NEW lines.
@@ -114,8 +117,9 @@ The tag of a version is its number, such as `1.151.1`. A single file can be read
 ## Rules for the changes
 
 - **Never search for the word "Copilot".** Match the whole sentence, or a part with a fixed beginning before it.
-- **Never touch the user's text.** In Local, everything from the first match of `USER_TEXT` on is left alone. In Copilot, the user's
-  text can be anywhere, so each entry is bound to the very start of the prompt or to `</session_context>`.
+- **Never touch the user's text.** In Local, everything from the first match of `USER_TEXT` to the last closing tag is left alone. What
+  comes after that tag, such as the paragraph about Voice Mode, is VS Code's again. In Copilot, the user's text can be anywhere, so each
+  entry is bound to the very start of the prompt or to `</session_context>`.
 - **The harness decides which entries apply**, never the wording of the prompt (`harnessOf` in `src/chat/host.ts`). Otherwise a new
   first line, or a subagent, would get the entries of the wrong harness, and they would change the user's text.
 - **The same prompt must always give the same result**, without dates, counters or settings of the chat. Otherwise the provider's prompt
@@ -128,9 +132,12 @@ The tag of a version is its number, such as `1.151.1`. A single file can be read
 - The script finds only lines with "Copilot", "VS Code", "Visual Studio" or "Microsoft". It can't find a sentence that means the same in other
   words, so read the start of one prompt per harness.
 - It doesn't cover inline chat, or VS Code signed in to GitHub.
-- It doesn't cover voice mode either. When the user talks to a Local chat, VS Code adds a paragraph that starts with "Voice Mode is
-  active, and you are GitHub Copilot speaking directly to the user." We leave it in on purpose. It is known only from VS Code's source,
-  because the script can't start a voice chat.
+- It sends messages the way Voice Mode does, with the command `_chat.voice.acceptInput`, but nobody speaks. The modes ask and edit don't
+  get the paragraph (live), and neither do chats if `agents.voice.agentProgress` is off (read in the source).
+- Dictation tells the chat's model nothing (read in the source). Before the text gets into the input box, VS Code can ask the small
+  utility model to correct it. That prompt doesn't name Copilot, so it isn't changed.
+- If the user turns off `github.copilot.chat.customInstructionsInSystemMessage`, their instructions are a message of their own, and the
+  paragraph about Voice Mode comes after it (read in the source). It is then not part of the system prompt and keeps the name.
 - Some special prompts of Copilot Chat, such as those for project setup, start with "You are a Visual Studio Code assistant" or "You are a
   VS Code assistant" (read in the source). They are not changed.
 - Copilot's runtime has a second form of the request for a co-author, "include the following trailers" (read in the runtime). No run has
