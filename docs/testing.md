@@ -63,7 +63,8 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 - Chats with several turns and two tool rounds per turn in the Local and Copilot harnesses, with every Claude thinking signature returned
   exactly.
 - The Copilot chat again after Copilot reopened it, and after a restart of VS Code, with the reasoning of all turns intact. The test also
-  checks that Copilot did strip the reasoning, so that it cannot pass by accident.
+  checks that Copilot did strip the reasoning, so that it cannot pass by accident. Three answers have the same text, after one of the
+  messages was edited and sent again, and each gets its own reasoning back.
 - A Copilot chat with an OpenAI model over two turns and after a restart of VS Code, with its reasoning, the ids and phases of its messages
   and the ids of its tool calls unchanged.
 - Two Local chats with an OpenAI model that start the same, each with a name of its own in all its requests.

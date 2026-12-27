@@ -1,7 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import {
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
 } from "vscode";
+import { decodeState, encodeState } from "../src/chat/replay.ts";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
@@ -280,11 +281,44 @@ describe("the chat provider", () => {
       expect(await replayed(history)).toMatchObject([{ content: DONE }, { content: DONE }]);
     });
 
+    it("tell apart equal answers by the message they reply to", async () => {
+      const thought = (signature: string) => ({ ...THINKING, thinkingSignature: signature });
+      const at = (time: string, text: string) => user(`<current_datetime>${time}</current_datetime>\n\n${text}`);
+      const reminder = user("<system_reminder>\nMore tools\n</system_reminder>");
+      const [one, two] = [at("10:00", "Safe?"), at("10:05", "Really?")];
+      const first = await reply([thought("one"), ...DONE], [one, reminder]);
+      // Sent, and then sent again a minute later in place of the first time.
+      await reply([thought("gone"), ...DONE], [one, first, at("10:04", "Really?")]);
+      // The same message again, as after a failed connection. Only the last answer is left.
+      await reply([thought("repeated"), ...DONE], [one, first, two]);
+      const second = await reply([thought("two"), ...DONE], [one, first, two]);
+      const foreign = assistant(...user("Done.").content);
+      const history = [one, first, two, second, at("10:06", "Sure?"), foreign, at("10:07", "Go on"), reminder];
+      expect(await replayed(history)).toMatchObject([
+        { content: [thought("one"), ...DONE] },
+        { content: [thought("two"), ...DONE] },
+        { content: DONE },
+      ]);
+    });
+
     it("are not taken from another chat", async () => {
       const other = await reply([THINKING, { type: "text", text: "Bye" }]);
       expect(await replayed([user("Go"), other, user("Again")], "another chat")).toMatchObject([
         { content: [{ type: "text", text: "Bye" }] },
       ]);
+    });
+
+    it("are matched by their order if they don't say what they answer, or the message has changed", async () => {
+      const second = { ...THINKING, thinkingSignature: "sig-2" };
+      const history = [user("Go"), await reply([THINKING, ...DONE]), user("Again")];
+      history.push(await reply([second, ...DONE], history), user("More"));
+      const [folder] = await readdir(join(storage, "replies"), { recursive: true });
+      const [file] = await readdir(join(storage, "replies", folder!));
+      const path = join(storage, "replies", folder!, file!);
+      const [older, newer] = (await readFile(path, "utf8")).trim().split("\n");
+      await writeFile(path, `${encodeState({ ...decodeState(older)!, question: undefined })}\n${newer}\n`);
+      history[2] = user("Changed");
+      expect(await replayed(history)).toMatchObject([{ content: [THINKING, ...DONE] }, { content: [second, ...DONE] }]);
     });
 
     it("get none if one that looks the same was never saved", async () => {

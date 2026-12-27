@@ -10,6 +10,8 @@
   gateway.
 - **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
   change during a chat. Replies from before this update stay without it.
+- **Copilot chats also keep the reasoning of short answers with the same text**, such as "Done.", after you edit a message and send it again.
+  Before, the model could no longer see what it was thinking before such answers.
 
 ## 0.7.0
 

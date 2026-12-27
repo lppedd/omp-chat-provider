@@ -52,8 +52,8 @@ export class RequestLog {
   }
 
   /**
-   * Counts replies that got no state although some were found on disk, because their
-   * numbers differ, see `matchStates`. `history` logs them.
+   * Counts replies that got no state although some were found on disk, because it isn't
+   * certain which one is theirs, see `matchByQuestion`. `history` logs them.
    */
   addUnmatched(count: number): void {
     this.unmatched += count;
@@ -83,7 +83,7 @@ export class RequestLog {
       );
       const found = replies.filter((reply) => !returned.includes(reply) && restored?.has(reply));
       const missing = replies.length - returned.length - found.length;
-      const reason = this.unmatched > 0 ? `, too many or too few on disk for ${this.unmatched}` : "";
+      const reason = this.unmatched > 0 ? `, no certain match on disk for ${this.unmatched}` : "";
       const sent = request.context.messages.flatMap((message) => {
         if (message.role !== "assistant") {
           return [];

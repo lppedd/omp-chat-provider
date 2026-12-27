@@ -73,15 +73,19 @@ explains much of what follows.
 - **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
   `clientToolsChanged` and similar in `agenthost.log`), the Copilot runtime strips the reasoning of earlier turns before any extension sees the
   request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids, or the last tool call before
-  it. Replies that match are told apart by their order. If more or fewer were saved than the history has, none is restored: wrong reasoning is
-  worse than none.
+  it. Replies that look the same, such as two times "Done.", are told apart by a fingerprint of the user's message that they answer. When the user
+  edits a message and sends it again, Copilot removes the old answer, but its copy stays. The fingerprints still differ, because Copilot starts
+  every user message with the time, and sends it unchanged after a restart, also with an attached file (live). Its own reminders are user
+  messages too, but some move, so they don't count. There is no **Retry** in this harness (live).
+- **Copies without a fingerprint are matched by order**, and so are all of them if no fingerprint fits. These are copies from version 0.7.0 and
+  older. If their number isn't that of the replies, none is restored: wrong reasoning is worse than none.
 - **Reopening also changes the ids of tool calls**: `call_1|fc_1`, as OMP names those of OpenAI's models, becomes `call_1_fc_1` (live). So ids
   are compared by `comparableCallId`, and the original goes back to OMP for the call and its result. Otherwise the request would differ from
   the ones before it, and the prompt cache would be lost. Copilot can still change the start of a request itself: it adds a line to the
   system prompt when some tools arrive, and after a restart it moves its reminder of deferred tools to the end (live).
 - **The same copy returns the signatures of text in open Copilot chats**: OpenAI's message id and phase, and Gemini's `thoughtSignature`. The
   Agent Host has no place for them. An open chat's thinking parts carry the random id of their reply, so the copy with that id is used. A reply
-  without thinking has no id and is matched by order, as in a reopened chat. The signatures can't go into an empty thinking part, as those of
+  without thinking has no id and is matched as in a reopened chat. The signatures can't go into an empty thinking part, as those of
   tool calls do: they are known only after the text, so every answer would end with one.
 - `COPILOT_STRIP_REASONING_ON_RESUME=false` in VS Code's environment stops Copilot from stripping. An extension cannot set it, and it is only
   mentioned in the runtime's type definitions, so nothing here depends on it.
@@ -90,8 +94,8 @@ explains much of what follows.
 
 What the saved copy can't do:
 
-- It cannot restore equal answers with no tool call between them if one was repeated or not saved, and turns that Copilot compacted or
-  forked into another chat. They go out without reasoning.
+- It cannot restore turns that Copilot compacted or forked into another chat, nor equal answers from before the fingerprints if one was
+  repeated or not saved. They go out without reasoning.
 - It is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 - A message that Copilot merged from several replies goes out without the signatures of its text.
 

@@ -104,6 +104,12 @@ export interface ReplayState {
   readonly chat?: string;
 
   /**
+   * Only on disk: a fingerprint of the user's message that the reply answers. It tells
+   * apart replies that look the same, see `savedStates.ts`.
+   */
+  readonly question?: string | undefined;
+
+  /**
    * Where the reply came from. OMP only passes the reasoning on if this fits the next request.
    */
   readonly turn: ReplayTurn;
@@ -208,6 +214,7 @@ function isReplayState(value: unknown): value is ReplayState {
     isRecord(value) &&
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
+    ["string", "undefined"].includes(typeof value["question"]) &&
     isRecord(value["turn"]) &&
     typeof value["turn"]["api"] === "string" &&
     typeof value["turn"]["provider"] === "string" &&

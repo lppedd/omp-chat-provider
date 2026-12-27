@@ -176,7 +176,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         log.reply(writer.finished.message);
 
         if (conversation !== undefined) {
-          await saveState(writer.finished, request.context.messages, conversation, this.store);
+          await saveState(writer.finished, messages, conversation, this.store);
         }
       }
 
