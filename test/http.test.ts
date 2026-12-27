@@ -1,5 +1,4 @@
 import type { RequestListener, Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { Agent, createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -79,11 +78,9 @@ describe("HTTP requests", () => {
   });
 
   it("names the reason if no address of a host answers", async () => {
-    const url = await serve(() => {});
-    const { port } = server!.address() as AddressInfo;
-    server!.close();
-    await expect(new GatewayClient(url, undefined).discover()).rejects.toThrow("ECONNREFUSED");
-    await expect(new GatewayClient(`http://localhost:${port}`, undefined).discover()).rejects.toThrow("ECONNREFUSED");
+    // Nothing listens on port 1, and no other test can be given it as a free port.
+    await expect(new GatewayClient("http://127.0.0.1:1", undefined).discover()).rejects.toThrow("ECONNREFUSED");
+    await expect(new GatewayClient("http://localhost:1", undefined).discover()).rejects.toThrow("ECONNREFUSED");
   });
 
   describe("an abort", () => {
