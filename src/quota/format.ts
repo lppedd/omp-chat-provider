@@ -113,11 +113,13 @@ export function bar(usedFraction: number | undefined): string {
 
 /**
  * An amount with its unit, such as "$9.20" or "1.2K credits".
+ * Rounding must not make a small amount look like none.
  */
 function amount(value: number, unit: string): string {
   if (unit === "usd") {
-    return dollars.format(value);
+    return value > 0 && value < 0.01 ? "<$0.01" : dollars.format(value);
   }
 
-  return unit === "unknown" ? shortNumber(value) : `${shortNumber(value)} ${unit === "kwh" ? "kWh" : unit}`;
+  const number = value > 0 && value < 0.1 ? "<0.1" : shortNumber(value);
+  return unit === "unknown" ? number : `${number} ${unit === "kwh" ? "kWh" : unit}`;
 }

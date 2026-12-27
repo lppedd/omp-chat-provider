@@ -506,7 +506,15 @@ describe("quotas and the status bar", () => {
       [{ remainingFraction: 0.25 }, "75% used"],
       [{ unit: "usd", remaining: 9.2 }, "$9.20 left"],
       [{ unit: "usd", used: 1.5 }, "$1.50 used"],
+      [{ unit: "usd", used: 0.01 }, "$0.01 used"],
+      [{ unit: "usd", used: 0.003 }, "<$0.01 used"],
+      [{ unit: "usd", remaining: 0 }, "$0.00 left"],
       [{ unit: "credits", remaining: 1200 }, "1.2K credits left"],
+      [{ unit: "credits", remaining: 0.1 }, "0.1 credits left"],
+      [{ unit: "credits", remaining: 0.08 }, "<0.1 credits left"],
+      [{ unit: "credits", remaining: 0.04 }, "<0.1 credits left"],
+      [{ unit: "credits", remaining: 0 }, "0 credits left"],
+      [{ unit: "unknown", used: 0.04 }, "<0.1 used"],
       [{ unit: "tokens" }, "Unknown"],
     ])("describes %j", async (amount, text) => {
       gateway.reports = [{ ...REPORT, limits: [limit("Any", amount)] }];
