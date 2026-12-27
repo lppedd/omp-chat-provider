@@ -1,5 +1,5 @@
 import type { LanguageModelChatRequestMessage } from "vscode";
-import type { WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
+import type { AssistantMessage, WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
 import type { ReplayState, ReplayTurn } from "./replay.ts";
 import type { RestoredStates } from "./savedStates.ts";
 import { Buffer } from "node:buffer";
@@ -13,9 +13,17 @@ import {
 import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
-import { isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
+import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
+
+/**
+ * What a tool result needs to know about its tool call.
+ */
+interface ToolCallReference {
+  readonly id: string;
+  readonly name: string;
+}
 
 /**
  * Data parts that VS Code uses for its own bookkeeping. They aren't part of the conversation.
@@ -65,20 +73,19 @@ export function convertMessages(
 ): { systemPrompt: string[]; messages: WireMessage[] } {
   const systemPrompt: string[] = [];
   const converted: WireMessage[] = [];
-  const toolNames = new Map<string, string>();
+  const calls = new Map<string, ToolCallReference>();
 
   for (const message of messages) {
     if (message.role === LanguageModelChatMessageRole.Assistant) {
-      for (const part of message.content) {
-        if (part instanceof LanguageModelToolCallPart) {
-          toolNames.set(part.callId, part.name);
-        }
-      }
-
       const assistant = convertAssistant(message.content, restored.get(message));
 
       if (assistant !== undefined) {
         converted.push(assistant);
+
+        for (const block of assistant.content.filter((candidate) => candidate.type === "toolCall")) {
+          const id = String(block["id"]);
+          calls.set(comparableCallId(id), { id: id, name: String(block["name"]) });
+        }
       }
     } else if (message.role === SYSTEM_ROLE) {
       const content = convertContent(message.content);
@@ -93,7 +100,7 @@ export function convertMessages(
         converted.push({ role: "developer", content: content, timestamp: 0 });
       }
     } else {
-      converted.push(...convertUser(message.content, toolNames));
+      converted.push(...convertUser(message.content, calls));
     }
   }
 
@@ -103,17 +110,21 @@ export function convertMessages(
 /**
  * Splits a user message into tool results and the rest. The results come first, because
  * providers expect them right after the tool calls they answer.
+ *
+ * `calls` has the converted tool calls so far, by `comparableCallId`. A result gets the id
+ * and the name from there, because `toolCall` may have given the call its original id back.
  */
-function convertUser(parts: Parts, toolNames: ReadonlyMap<string, string>): WireMessage[] {
+function convertUser(parts: Parts, calls: ReadonlyMap<string, ToolCallReference>): WireMessage[] {
   const messages: WireMessage[] = [];
 
   for (const part of parts) {
     if (part instanceof LanguageModelToolResultPart) {
       const content = convertContent(part.content);
+      const call = calls.get(comparableCallId(part.callId));
       messages.push({
         role: "toolResult",
-        toolCallId: part.callId,
-        toolName: toolNames.get(part.callId) ?? "unknown",
+        toolCallId: call?.id ?? part.callId,
+        toolName: call?.name ?? "unknown",
         content: content.length > 0 ? content : [{ type: "text", text: "(no output)" }],
         isError: isFailedResult(part),
         timestamp: 0,
@@ -197,7 +208,7 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
  * the parts are used in the order they arrive in. See `replay.ts` for why there are two ways.
  * Returns `undefined` if nothing is left of the reply.
  */
-function convertAssistant(parts: Parts, restored: ReplayState | undefined): WireMessage | undefined {
+function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
   const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
   const { turn, content } = state === undefined ? inPartOrder(parts) : inStateOrder(parts, state);
 
@@ -249,7 +260,9 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
   const blocks = state.entries.map((entry) => entry.block);
   const text = textOf(parts);
   const calls = new Map(
-    parts.filter((part) => part instanceof LanguageModelToolCallPart).map((part) => [part.callId, part]),
+    parts
+      .filter((part) => part instanceof LanguageModelToolCallPart)
+      .map((part) => [comparableCallId(part.callId), part]),
   );
   const lengths = blocks.filter((block) => block.type === "text").map((block) => Number(block["length"]));
   const intact = lengths.reduce((total, length) => total + length, 0) === text.length;
@@ -266,13 +279,14 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
         content.push(intact ? { ...rest, text: value } : { type: "text", text: value });
       }
     } else if (block.type === "toolCall") {
-      const call = calls.get(String(block["id"]));
+      const id = comparableCallId(String(block["id"]));
+      const call = calls.get(id);
 
       if (call !== undefined) {
         content.push(toolCall(call, block));
       }
 
-      calls.delete(String(block["id"]));
+      calls.delete(id);
     } else {
       content.push(block);
     }
@@ -308,7 +322,9 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     ),
   );
   const callExtras = new Map(
-    [...latest.values()].filter((block) => block.type === "toolCall").map((block) => [String(block["id"]), block]),
+    [...latest.values()]
+      .filter((block) => block.type === "toolCall")
+      .map((block) => [comparableCallId(String(block["id"])), block]),
   );
   const placed = new Set<string>();
   const content: WireBlock[] = [];
@@ -330,7 +346,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {
       content.push({ type: "text", text: part.value });
     } else if (part instanceof LanguageModelToolCallPart) {
-      content.push(toolCall(part, callExtras.get(part.callId)));
+      content.push(toolCall(part, callExtras.get(comparableCallId(part.callId))));
     }
   }
 
@@ -341,13 +357,14 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
 }
 
 /**
- * Converts a tool call and adds the fields that were saved for it.
+ * Converts a tool call and adds the fields that were saved for it. The saved id wins,
+ * because the Copilot harness may have changed it, see `comparableCallId`.
  */
 function toolCall(part: LanguageModelToolCallPart, extras: WireBlock = { type: "toolCall" }): WireBlock {
   return {
     ...extras,
     type: "toolCall",
-    id: part.callId,
+    id: extras["id"] ?? part.callId,
     name: part.name,
     arguments: isRecord(part.input) ? part.input : {},
   };

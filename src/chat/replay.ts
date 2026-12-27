@@ -49,7 +49,9 @@ const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
  * decide whether the reasoning can be sent to the model again.
  *
  * For example, Claude's signatures only work with the provider and the account
- * (`credentialId`) that created them.
+ * (`credentialId`) that created them. The two `…Controls` record which tools a request had,
+ * the first for Claude and the second for GPT-5.4 and newer. With them, OMP can add tools
+ * in the middle of a chat without making the provider's prompt cache useless.
  */
 const TURN_FIELDS = [
   "api",
@@ -59,6 +61,7 @@ const TURN_FIELDS = [
   "credentialId",
   "responseId",
   "requestControls",
+  "responsesToolControls",
   "timestamp",
 ] as const;
 
@@ -157,6 +160,17 @@ export function isOpaque(block: WireBlock): boolean {
   }
 
   return true;
+}
+
+/**
+ * The id of a tool call in a form that can be compared with the one in VS Code's history.
+ *
+ * When the Agent Host reopens a session, the Copilot runtime replaces special characters in
+ * the ids by `_`, as seen with VS Code 1.151.1. OMP's ids for OpenAI's models have one,
+ * because they consist of OpenAI's two ids of the call, such as `call_1|fc_1`.
+ */
+export function comparableCallId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
 /**

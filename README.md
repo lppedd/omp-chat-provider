@@ -158,8 +158,8 @@ machine. `127.0.0.1` is then the remote machine as well: run the gateway there, 
 ## Known limits
 
 - The extension doesn't start the gateway for you.
-- After you reopen a chat in the Copilot harness, the model sometimes can't see what it was thinking before an earlier answer. It still sees
-  your messages and its answers.
+- After you reopen a chat in the Copilot harness, there are rare cases in which the model can't see what it was thinking before an earlier
+  answer. It still sees your messages and its answers.
 
 ## Contributing
 

@@ -56,6 +56,8 @@ interface OpenAiItem {
   readonly type?: string;
   readonly role?: string;
   readonly id?: string;
+  readonly call_id?: string;
+  readonly encrypted_content?: string;
   readonly phase?: string;
   readonly content?: Array<{ readonly text: string }>;
 }
@@ -470,7 +472,8 @@ function respondWithParallelCalls(response: ServerResponse): void {
 /**
  * Answers like an OpenAI model: with encrypted reasoning and a note about its progress
  * before each of two tool calls, then with the final answer. OpenAI gives every message
- * an id and a phase, which should come back with the next request.
+ * an id and a phase, and every tool call two ids. All of it should come back with the
+ * next request, see `replyProblems`.
  */
 function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: number): void {
   const known = TOOL_CALLS.find(([name]) => body.tools?.some((tool) => tool.name === name));
@@ -503,8 +506,7 @@ function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: 
       : [
           {
             type: "function_call",
-            id: `fc_${number}`,
-            call_id: `call_${number}`,
+            ...callIds(number),
             name: known[0],
             arguments: JSON.stringify(known[1](step)),
             status: "completed",
@@ -574,24 +576,55 @@ function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: 
 }
 
 /**
- * Lists the scripted OpenAI model's messages that did not come back with their own id and phase.
+ * The two ids of a tool call, as long as those of OpenAI.
  */
-export function phaseProblems(requests: readonly OpenAiRequest[]): string[] {
+function callIds(number: number): { id: string; call_id: string } {
+  return {
+    id: `fc_${String(number).padStart(50, "0")}`,
+    call_id: `call_${String(number).padStart(24, "0")}`,
+  };
+}
+
+/**
+ * Lists the scripted OpenAI model's replies that did not come back as it sent them: the
+ * reasoning, then the message with its id and phase, then the tool call with its ids and
+ * its result.
+ */
+export function replyProblems(requests: readonly OpenAiRequest[]): string[] {
   const problems: string[] = [];
 
-  for (const [number, body] of requests.entries()) {
-    const replies = body.input.filter((item) => item.role === "assistant");
+  for (const [index, body] of requests.entries()) {
+    const seen = new Set<string>();
 
-    for (const { id = "", phase, content = [] } of replies) {
-      const text = content.map((part) => part.text).join("");
-
-      if (!/^msg_scripted_\d+$/.test(id) || phase !== (text === ANSWER ? "final_answer" : "commentary")) {
-        problems.push(`request ${number + 1}: ${JSON.stringify({ id: id, phase: phase, text: text })}`);
+    for (const [position, item] of body.input.entries()) {
+      if (item.role !== "assistant") {
+        continue;
       }
-    }
 
-    if (new Set(replies.map((reply) => reply.id)).size !== replies.length) {
-      problems.push(`request ${number + 1}: two messages share an id`);
+      const { id = "", phase, content = [] } = item;
+      const number = Number(/^msg_scripted_(\d+)$/.exec(id)?.[1]);
+      const reasoning = body.input[position - 1];
+      const [call, result] = body.input.slice(position + 1);
+      const expected = callIds(number);
+      const called =
+        call?.type === "function_call" &&
+        call.id === expected.id &&
+        call.call_id === expected.call_id &&
+        result?.type === "function_call_output" &&
+        result.call_id === expected.call_id;
+      const final = content.map((part) => part.text).join("") === ANSWER;
+      const valid =
+        !seen.has(id) &&
+        reasoning?.type === "reasoning" &&
+        reasoning.encrypted_content === signature(number) &&
+        phase === (final ? "final_answer" : "commentary") &&
+        (final || called);
+      seen.add(id);
+
+      if (!valid) {
+        const items = body.input.slice(Math.max(0, position - 1), position + 3);
+        problems.push(`request ${index + 1}, item ${position}: ${JSON.stringify(items).slice(0, 600)}`);
+      }
     }
   }
 

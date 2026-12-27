@@ -3,6 +3,13 @@
 ## Unreleased
 
 - With `ompChatProvider.removeCopilotMentions` on, Local chats no longer tell the model to follow Microsoft's content policies.
+- If tools are added during a chat with GPT-5.4 or newer, the chat so far can stay in the prompt cache, so that it isn't charged at the full
+  price again. This is only for models used with an API key of OpenAI, or with OpenCode Go, not for a ChatGPT login or another address of
+  OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.
+- An address of the gateway that ends with `?` or `#` is refused with the reason. Before, the extension said that the server is not an OMP
+  gateway.
+- **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
+  change during a chat. Replies from before this update stay without it.
 
 ## 0.7.0
 

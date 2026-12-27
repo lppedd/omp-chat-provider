@@ -6,7 +6,7 @@ import type { RequestLog } from "./requestLog.ts";
 import type { FinishedReply } from "./response.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { visibleBlock } from "./convert.ts";
-import { markerState, thinkingState } from "./replay.ts";
+import { comparableCallId, markerState, thinkingState } from "./replay.ts";
 import { digest } from "./replyStore.ts";
 
 /**
@@ -138,7 +138,10 @@ function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleRe
   return replies.map((blocks) => {
     const calls = blocks
       .filter((block) => block.type === "toolCall")
-      .map((block) => ({ id: String(block["id"]), name: String(block["name"]) }));
+      .map((block) => ({
+        id: comparableCallId(String(block["id"])),
+        name: String(block["name"]),
+      }));
     const reply = {
       text: blocks
         .filter((block) => block.type === "text")
@@ -154,7 +157,8 @@ function visibleReplies(replies: ReadonlyArray<readonly WireBlock[]>): VisibleRe
 
 /**
  * The name of the file for a reply and all that look the same. Whitespace is ignored,
- * because VS Code may trim or wrap the text, which doesn't make it another reply.
+ * because VS Code may trim or wrap the text, which doesn't make it another reply. The ids
+ * of tool calls are compared as `comparableCallId` explains.
  */
 function replyKey(reply: VisibleReply): string {
   const { text, calls, previousCall } = reply;

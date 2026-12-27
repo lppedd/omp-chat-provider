@@ -117,6 +117,8 @@ describe("the connection to the gateway", () => {
         "http://me:hunter2@host",
         "Enter only the address. The token is asked for separately.",
       ],
+      [`${OLD}/#`, `${OLD}/#`, "Enter only the address. The token is asked for separately."],
+      [`${OLD}?`, `${OLD}?`, "Enter only the address. The token is asked for separately."],
     ])("is refused with the reason if the settings have %j", (value, entered, reason) => {
       settings.set("ompChatProvider.gatewayUrl", value);
       expect(extensionSettings.getGatewayUrl()).toEqual({ status: "error", entered: entered, reason: reason });

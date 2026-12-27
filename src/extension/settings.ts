@@ -130,7 +130,9 @@ export function checkUrl(
     return "Use an http:// or https:// URL.";
   }
 
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
+  // An empty query or fragment, as in "http://host/#", is not in `search` or `hash`, but it
+  // would still swallow the path of every request.
+  if (url.username !== "" || url.password !== "" || /[?#]/.test(value)) {
     return "Enter only the address. The token is asked for separately.";
   }
 
