@@ -172,6 +172,18 @@ describe("quotas and the status bar", () => {
       expect(tooltip()).toContain("70%&nbsp;used");
     });
 
+    it("says that a limit is unlimited, and only once", async () => {
+      gateway.reports = [
+        {
+          ...REPORT,
+          limits: [limit("Premium Requests", { unit: "requests" }, { notes: ["Unlimited", "Overage requests: 3"] })],
+        },
+      ];
+      await connect();
+      expect(rows()[1]?.[2]?.trim()).toBe("Unlimited");
+      expect((await list())[1]).toMatchObject({ description: "Unlimited", detail: "Overage requests: 3" });
+    });
+
     it("waits for the new gateway if the connection changes while it loads", async () => {
       await connect();
       let release = () => {};

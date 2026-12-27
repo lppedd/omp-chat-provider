@@ -38,9 +38,12 @@ export function limitTitle(limit: QuotaLimit): string {
 /**
  * How much of a limit is used, such as "62% used". Balances without a total show what is
  * left or spent instead, such as "$9.20 left".
+ *
+ * Premium requests or AI credits that a Copilot plan doesn't limit have no numbers.
+ * OMP only says so in a note.
  */
 export function usedText(limit: QuotaLimit): string {
-  const { usedFraction, used, remaining, unit } = limit;
+  const { usedFraction, used, remaining, unit, notes } = limit;
 
   if (usedFraction !== undefined) {
     const percent = usedFraction * 100;
@@ -53,7 +56,11 @@ export function usedText(limit: QuotaLimit): string {
     return `${amount(remaining, unit)} left`;
   }
 
-  return used === undefined ? "Unknown" : `${amount(used, unit)} used`;
+  if (used !== undefined) {
+    return `${amount(used, unit)} used`;
+  }
+
+  return notes.includes("Unlimited") ? "Unlimited" : "Unknown";
 }
 
 /**

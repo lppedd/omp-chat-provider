@@ -158,10 +158,13 @@ function accountRows(account: AccountQuota): QuickPickItem[] {
   const { limits, notes } = account;
   return [
     ...limits.map((limit) => {
-      const details = [bar(limit.usedFraction), ...limit.notes].filter((part) => part !== "");
+      const used = usedText(limit);
+      // For an unlimited quota, `used` and OMP's note are both "Unlimited".
+      // The note is left out then, so that the list doesn't show the word twice.
+      const details = [bar(limit.usedFraction), ...limit.notes].filter((part) => part !== "" && part !== used);
       return {
         label: limitTitle(limit),
-        description: [usedText(limit), resetText(limit)].filter((part) => part !== undefined).join(" · "),
+        description: [used, resetText(limit)].filter((part) => part !== undefined).join(" · "),
         ...(details.length === 0 ? {} : { detail: details.join("  ") }),
       };
     }),

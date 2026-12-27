@@ -30,6 +30,7 @@
   chat had been compacted, or if a subagent had given the same answer.
 - **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
   for these models.** Before, VS Code didn't recognize them and used its general instructions.
+- Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".
 
 ## 0.7.0
 
