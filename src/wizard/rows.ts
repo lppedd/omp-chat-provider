@@ -1,7 +1,9 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
+import type { UtilityModelSetting } from "../extension/utilityModels.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import { QuickPickItemKind } from "vscode";
+import { UTILITY_NAMES } from "../extension/utilityModels.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
 import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
 import { errorMessage, plainText, withoutUndefined } from "../shared.ts";
@@ -15,6 +17,35 @@ export type ModelRow = QuickPickItem & {
    */
   readonly model?: OmpModel;
 };
+
+/**
+ * A row of the list that asks which of VS Code's utility models to set.
+ */
+export type UtilityRow = QuickPickItem & { readonly setting: UtilityModelSetting };
+
+/**
+ * The rows that explain VS Code's utility models, with what is set now. The details say
+ * how often the user meets each model, and where. VS Code cuts them off after about 90
+ * characters.
+ *
+ * `modelName` returns the name of the model in a setting, or `undefined` if none is set.
+ */
+export function utilityRows(modelName: (setting: UtilityModelSetting) => string | undefined): UtilityRow[] {
+  return [
+    {
+      label: UTILITY_NAMES.utilitySmallModel,
+      description: modelName("utilitySmallModel") ?? "Not set",
+      detail: "Used often: commit messages, chat titles, rename suggestions, pull request descriptions",
+      setting: "utilitySmallModel",
+    },
+    {
+      label: UTILITY_NAMES.utilityModel,
+      description: modelName("utilityModel") ?? "Not set",
+      detail: 'Used rarely, mostly when signed in to GitHub: "Search with AI", copilot-debug command',
+      setting: "utilityModel",
+    },
+  ];
+}
 
 /**
  * The rows of the list of models, or a single one that explains why there are none.

@@ -210,7 +210,7 @@ function utilityAlias(model: OmpModel, effort: string): OmpModel {
   return {
     ...rest,
     id: utilityModelId(model.id, effort),
-    name: `${model.name} (Utility, ${formatEffort(effort)})`,
+    name: `${model.name} (${formatEffort(effort)})`,
     efforts: [effort],
     defaultEffort: effort,
     isUserSelectable: false,

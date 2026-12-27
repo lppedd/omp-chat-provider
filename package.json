@@ -87,8 +87,8 @@
         "category": "OMP Chat Provider"
       },
       {
-        "command": "ompChatProvider.setUtilityModel",
-        "title": "Set Utility Model (commit messages, titles, summaries)",
+        "command": "ompChatProvider.setUtilityModels",
+        "title": "Set Utility Models (commit messages, chat titles, Search with AI)",
         "category": "OMP Chat Provider"
       },
       {

@@ -1,7 +1,7 @@
 import type { Disposable } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import { ConfigurationTarget, EventEmitter, window, workspace } from "vscode";
-import { utilityModelId } from "../chat/models.ts";
+import { utilityModelId, withUtilityAliases } from "../chat/models.ts";
 
 /**
  * What stands before a model's id in VS Code's settings. It is the name under which this
@@ -10,14 +10,31 @@ import { utilityModelId } from "../chat/models.ts";
 const PREFIX = "omp-chat-provider/";
 
 /**
- * VS Code's settings for utility models. `utilityModel` is for titles and summaries,
- * `utilitySmallModel` for commit messages and other quick jobs.
+ * VS Code's settings for utility models, without the "chat." before them. If one is empty,
+ * the other doesn't stand in for it.
  */
-const UTILITY_MODEL_SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
-type UtilityModelSetting = (typeof UTILITY_MODEL_SETTINGS)[number];
+const UTILITY_MODEL_SETTINGS = ["utilitySmallModel", "utilityModel"] as const;
+export type UtilityModelSetting = (typeof UTILITY_MODEL_SETTINGS)[number];
 
 /**
- * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and summaries.
+ * The names that VS Code's settings editor shows. The user should read the same ones
+ * everywhere.
+ */
+export const UTILITY_NAMES: Readonly<Record<UtilityModelSetting, string>> = {
+  utilitySmallModel: "Utility Small Model",
+  utilityModel: "Utility Model",
+};
+
+/**
+ * What VS Code uses each model for, as it reads after "for".
+ */
+export const UTILITY_JOBS: Readonly<Record<UtilityModelSetting, string>> = {
+  utilitySmallModel: "everyday jobs, such as commit messages and chat titles",
+  utilityModel: 'occasional jobs, such as "Search with AI" and the copilot-debug command',
+};
+
+/**
+ * Manages which OMP models VS Code uses for small jobs, such as commit messages and chat titles.
  */
 export class UtilityModels {
   private readonly changed = new EventEmitter<void>();
@@ -49,19 +66,23 @@ export class UtilityModels {
   }
 
   /**
-   * Writes a model to VS Code's settings. `effort` is missing if it has none to choose from.
+   * The name of the model in a setting, or `undefined` if none is set. A model that isn't in
+   * `models`, such as one of another extension, is shown as the setting has it.
    */
-  async set(model: OmpModel, effort?: string): Promise<void> {
+  getModelName(setting: UtilityModelSetting, models: readonly OmpModel[]): string | undefined {
+    const entry = getEntry(setting);
+    const published = withUtilityAliases(models, this.getConfiguredModelIds());
+    return published.find((model) => PREFIX + model.id === entry)?.name ?? entry;
+  }
+
+  /**
+   * Writes a model to one of the user's settings. `effort` is missing if the model has none
+   * to choose from.
+   */
+  async setModel(setting: UtilityModelSetting, model: OmpModel, effort?: string): Promise<void> {
     const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
-    const chat = workspace.getConfiguration("chat");
-
-    for (const setting of UTILITY_MODEL_SETTINGS) {
-      await chat.update(setting, PREFIX + id, ConfigurationTarget.Global);
-    }
-
-    void window.showInformationMessage(
-      `VS Code now uses ${model.name} for commit messages, chat titles and summaries.`,
-    );
+    await workspace.getConfiguration("chat").update(setting, PREFIX + id, ConfigurationTarget.Global);
+    void window.showInformationMessage(`VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
   }
 
   dispose(): void {

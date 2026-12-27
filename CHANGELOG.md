@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **VS Code's two utility models can now be set separately**, each with its own thinking effort. Before, both got the same model. The command
+  is now called **Set Utility Models** instead of **Set Utility Model**. It explains what VS Code uses each model for, and which one is set.
+  Its id is now `ompChatProvider.setUtilityModels`. If you gave it a keyboard shortcut, set that again.
 - Copilot chats now find your utility model with a thinking effort even if the workspace has another one. They only look at your user settings.
 - `ompChatProvider.removeCopilotMentions` now covers more of what VS Code tells the model in Local chats. It is no longer told to follow
   Microsoft's content policies, or that it is GitHub Copilot when you use Voice Mode. As examples of files with your instructions, it now

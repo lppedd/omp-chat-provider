@@ -226,8 +226,12 @@ describe("the commands", () => {
   });
 
   it("come back to the menu from every entry that asks something", async () => {
-    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Model"];
-    const { steps, shown } = await run(CommandId.Manage, ...entries.flatMap((entry) => [entry, GO_BACK] as const));
+    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Models"];
+    const { steps, shown } = await run(
+      CommandId.Manage,
+      ...entries.flatMap((entry) => [entry, GO_BACK] as const),
+      ...(["Set Utility Models", "Utility Model", GO_BACK, GO_BACK] as const),
+    );
     expect(steps).toEqual([
       "OMP Chat Provider",
       "← OMP Gateway URL",
@@ -236,10 +240,14 @@ describe("the commands", () => {
       "OMP Chat Provider",
       "← OMP Quotas",
       "OMP Chat Provider",
+      "← Set Utility Models",
+      "OMP Chat Provider",
+      "← Set Utility Models",
       "← Set Utility Model",
+      "← Set Utility Models",
       "OMP Chat Provider",
     ]);
-    expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Model");
+    expect(shown.at(-1)!.activeItems[0].label).toContain("Set Utility Models");
   });
 
   it("tell in the menu whether the gateway is connected", async () => {
@@ -388,30 +396,79 @@ describe("the commands", () => {
   it("run from the menu", async () => {
     await run(CommandId.Manage, "Show Logs");
     expect(showLogs).toHaveBeenCalledOnce();
-    await run(CommandId.Manage, "Set Utility Model", MODEL.name, "Low");
-    expect(settings.get("chat.utilityModel")).toContain(":utility-low");
+    await run(CommandId.Manage, "Set Utility Models", "Utility Small Model", MODEL.name, "Low");
+    expect(settings.get("chat.utilitySmallModel")).toContain(":utility-low");
     await run(CommandId.Manage, "Configure", "http://localhost:1", "secret");
     expect(settings.get("ompChatProvider.gatewayUrl")).toBe("http://localhost:1");
   });
 
-  it("go back from the effort to the same model", async () => {
-    const { steps, shown } = await run(CommandId.SetUtilityModel, MODEL.name, GO_BACK, MODEL.name, "Low");
+  it("go back to the same utility model, and from the effort to the same model", async () => {
+    const answers = ["Utility Model", GO_BACK, "Utility Model", MODEL.name, GO_BACK, MODEL.name, "Low"] as const;
+    const { steps, shown } = await run(CommandId.SetUtilityModels, ...answers);
     expect(steps).toEqual([
-      "Set Utility Model",
+      "Set Utility Models",
+      "← Set Utility Model",
+      "Set Utility Models",
+      "← Set Utility Model",
       "← Set Utility Thinking Effort",
-      "Set Utility Model",
+      "← Set Utility Model",
       "← Set Utility Thinking Effort",
     ]);
-    expect(shown[2]!.activeItems[0].label).toBe(MODEL.name);
+    expect(shown[2]!.activeItems[0].label).toBe("Utility Model");
+    expect(shown[5]!.activeItems[0].label).toBe(MODEL.name);
+    expect(shown[5]!.items).toContain(shown[5]!.activeItems[0]);
     expect(settings.get("chat.utilityModel")).toBe(`omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`);
+  });
+
+  it("set the two utility models separately", async () => {
+    const show = vi.spyOn(window, "showInformationMessage");
+    const low = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`;
+    const high = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-high`;
+    await run(CommandId.SetUtilityModels, "Utility Small Model", MODEL.name, "Low");
+    expect(settings.get("chat.utilitySmallModel")).toBe(low);
+    expect(settings.has("chat.utilityModel")).toBe(false);
+    expect(show.mock.lastCall![0]).toMatch(/^VS Code now uses .*commit messages/);
+
+    await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "High");
+    expect(settings.get("chat.utilitySmallModel")).toBe(low);
+    expect(settings.get("chat.utilityModel")).toBe(high);
+    expect(show.mock.lastCall![0]).toMatch(/^VS Code now uses .*Search with AI/);
+  });
+
+  it.each([
+    ["Utility Small Model", /small, fast model for .*commit messages/, "chat.utilitySmallModel"],
+    ["Utility Model", /a model for .*Search with AI/, "chat.utilityModel"],
+  ])("skip the effort for the %s if the model has none to choose from", async (name, placeholder, setting) => {
+    gateway.models = [{ ...MODEL, reasoning: false, thinking: undefined }];
+    await client.connection.reconnect();
+    const { steps, shown } = await run(CommandId.SetUtilityModels, name, MODEL.name);
+    expect(steps).toEqual(["Set Utility Models", `← Set ${name}`]);
+    expect(shown[1]!.placeholder).toMatch(placeholder);
+    expect([...settings]).toEqual([[setting, "omp-chat-provider/anthropic/claude-test"]]);
+  });
+
+  it("show which utility models are set", async () => {
+    const descriptions = async (small: unknown, other: unknown) => {
+      settings.set("chat.utilitySmallModel", small);
+      settings.set("chat.utilityModel", other);
+      const { shown } = await run(CommandId.SetUtilityModels);
+      return shown[0]!.items.map((item) => item.description);
+    };
+
+    const id = `omp-chat-provider/${MODEL.provider}/${MODEL.id}`;
+    expect(await descriptions("", 7)).toEqual(["Not set", "Not set"]);
+    expect(await descriptions(id, `${id}:utility-low`)).toEqual([MODEL.name, `${MODEL.name} (Low)`]);
+    // Another extension's model, and an effort that the model no longer has.
+    const unknown = ["other/model", `${id}:utility-gone`] as const;
+    expect(await descriptions(...unknown)).toEqual(unknown);
   });
 
   it("explain why there are no models to choose from", async () => {
     gateway.models = [];
     await client.connection.reconnect();
     const detail = async () => {
-      const { shown } = await run(CommandId.SetUtilityModel, "No OMP models");
-      return shown[0]!.items[0].detail;
+      const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", "No OMP models");
+      return shown[1]!.items[0].detail;
     };
 
     expect(await detail()).toBe("The gateway has no models for chats.");

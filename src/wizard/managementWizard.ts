@@ -1,6 +1,7 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import type { Setting } from "../extension/settings.ts";
+import type { UtilityModelSetting } from "../extension/utilityModels.ts";
 import type { Back } from "./panel.ts";
 import type { ModelRow } from "./rows.ts";
 import { Inject } from "@lppedd/di-wise-neo";
@@ -12,12 +13,12 @@ import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
 import { StoredGatewayEndpoint } from "../extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings, normalizeUrl } from "../extension/settings.ts";
-import { UtilityModels } from "../extension/utilityModels.ts";
+import { UTILITY_JOBS, UTILITY_NAMES, UtilityModels } from "../extension/utilityModels.ts";
 import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { timeZone } from "../time.ts";
 import { BACK, Panel } from "./panel.ts";
-import { modelRows, quotaRows } from "./rows.ts";
+import { modelRows, quotaRows, utilityRows } from "./rows.ts";
 
 /**
  * The lists and input boxes that the wizard can show.
@@ -27,6 +28,7 @@ const enum Step {
   Url,
   Token,
   Quotas,
+  Utility,
   Model,
   Effort,
 }
@@ -66,7 +68,16 @@ interface TokenState extends StepState<Step.Token> {
 
 type QuotasState = StepState<Step.Quotas>;
 
+interface UtilityState extends StepState<Step.Utility> {
+  /**
+   * The setting that was picked before going back.
+   */
+  readonly active?: UtilityModelSetting;
+}
+
 interface ModelState extends StepState<Step.Model> {
+  readonly setting: UtilityModelSetting;
+
   /**
    * The rows that were already loaded before going back.
    */
@@ -79,10 +90,11 @@ interface ModelState extends StepState<Step.Model> {
 }
 
 interface EffortState extends StepState<Step.Effort> {
+  readonly setting: UtilityModelSetting;
   readonly model: OmpModel;
 }
 
-type State = MenuState | UrlState | TokenState | QuotasState | ModelState | EffortState;
+type State = MenuState | UrlState | TokenState | QuotasState | UtilityState | ModelState | EffortState;
 
 /**
  * What comes after a step: another one, the one before with `BACK`, or nothing.
@@ -94,7 +106,7 @@ type Next = State | Back | undefined;
  */
 type MenuEntry = QuickPickItem &
   (
-    | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Model }
+    | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Utility }
     | {
         readonly command:
           CommandId.RefreshModels | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs;
@@ -136,8 +148,8 @@ const MENU: readonly MenuEntry[] = [
     step: Step.Quotas,
   },
   {
-    label: "$(sparkle) Set Utility Model",
-    step: Step.Model,
+    label: "$(sparkle) Set Utility Models",
+    step: Step.Utility,
   },
   {
     label: "$(trash) Clear Stored Gateway Token",
@@ -198,10 +210,11 @@ export class ManagementWizard {
   }
 
   /**
-   * Asks for a utility model and, if it has several, a thinking effort.
+   * Asks which utility model to set, then for the model and, if it has several, a thinking
+   * effort.
    */
-  async setUtilityModel(): Promise<void> {
-    await this.run({ step: Step.Model });
+  async setUtilityModels(): Promise<void> {
+    await this.run({ step: Step.Utility });
   }
 
   /**
@@ -226,6 +239,8 @@ export class ManagementWizard {
         return this.askToken(state);
       case Step.Quotas:
         return this.showQuotaList(state);
+      case Step.Utility:
+        return this.askUtility(state);
       case Step.Model:
         return this.askModel(state);
       case Step.Effort:
@@ -318,12 +333,39 @@ export class ManagementWizard {
     return picked === BACK ? BACK : undefined;
   }
 
+  /**
+   * Asks which of VS Code's two utility models to set, and shows what they are now.
+   */
+  private async askUtility(state: UtilityState): Promise<Next> {
+    const rows = utilityRows((setting) => this.utilityModels.getModelName(setting, this.registry.models));
+    const picked = await this.panel.pick({
+      title: "Set Utility Models",
+      placeholder: "Besides your chat model, VS Code uses two more for smaller jobs. Pick the one to set",
+      items: rows,
+      active: rows.find((row) => row.setting === state.active),
+      canGoBack: state.back !== undefined,
+    });
+
+    if (picked === undefined || picked === BACK) {
+      return picked;
+    }
+
+    const { setting } = picked;
+    return {
+      step: Step.Model,
+      setting: setting,
+      back: { ...state, active: setting },
+    };
+  }
+
   private async askModel(state: ModelState): Promise<Next> {
+    const { setting } = state;
+    const advice = setting === "utilitySmallModel" ? "small, fast model" : "model";
     const rows =
       state.rows ?? this.connection.refresh().then(() => modelRows(this.registry.models, this.connection.error));
     const picked = await this.panel.pick({
-      title: "Set Utility Model",
-      placeholder: "Pick a small, fast model for commit messages, chat titles and summaries",
+      title: `Set ${UTILITY_NAMES[setting]}`,
+      placeholder: `Pick a ${advice} for ${UTILITY_JOBS[setting]}`,
       items: rows,
       active: state.active,
       canGoBack: state.back !== undefined,
@@ -340,19 +382,20 @@ export class ManagementWizard {
     }
 
     if (model.efforts.length <= 1) {
-      await this.utilityModels.set(model);
+      await this.utilityModels.setModel(setting, model);
       return undefined;
     }
 
     return {
       step: Step.Effort,
+      setting: setting,
       model: model,
       back: { ...state, rows: await rows, active: picked },
     };
   }
 
   private async askEffort(state: EffortState): Promise<Next> {
-    const { model } = state;
+    const { setting, model } = state;
     const picked = await this.panel.pick({
       title: "Set Utility Thinking Effort",
       placeholder: "Lower is faster and cheaper",
@@ -364,7 +407,7 @@ export class ManagementWizard {
       return picked;
     }
 
-    await this.utilityModels.set(model, picked.value);
+    await this.utilityModels.setModel(setting, model, picked.value);
     return undefined;
   }
 

@@ -1,6 +1,6 @@
 /**
  * Multi-step tool chats in a real VS Code, in the Local and Copilot harnesses, plus the
- * quotas in the status bar and a commit message from the utility model. The packaged
+ * quotas in the status bar and a commit message from the small utility model. The packaged
  * extension talks to the real `omp` gateway; only the provider APIs behind it are scripted.
  * Nobody signs in to GitHub.
  *
@@ -69,7 +69,8 @@ try {
     workspace: workspace,
     settings: {
       "ompChatProvider.gatewayUrl": stack.url,
-      "chat.utilityModel": `omp-chat-provider/${UTILITY_MODEL}`,
+      // Another one, to see which of the two VS Code asks for a commit message.
+      "chat.utilityModel": `omp-chat-provider/${MODEL}`,
       "chat.utilitySmallModel": `omp-chat-provider/${UTILITY_MODEL}`,
       "telemetry.telemetryLevel": "off",
     },
@@ -167,17 +168,26 @@ try {
   );
   assert(await shows(".quick-input-widget", "kimi-code", "Weekly limit", "stencil", "2 saved resets"));
 
-  const back = async () => {
-    await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");
-    await until("the menu again", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
-  };
-
-  await back();
-  await window.page.click("Set Utility Model");
-  await until("the list of models", () => shows(".quick-input-widget", "Set Utility Model", "per 1M tokens"));
-  await back();
-  await window.page.press("Escape", 27);
+  await window.page.evaluate("document.querySelector('.quick-input-widget .codicon-quick-input-back').click()");
+  await until("the menu again", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
   pass("quotas and saved resets in the status bar's tooltip and the list from its menu, and the way back");
+
+  await window.page.click("Set Utility Models");
+  await until("the utility models", () => shows(".quick-input-widget", "Utility Small Model", "Used rarely"));
+  await screenshot("utility-models");
+  await window.page.click("Utility Model");
+  await until("the list of models", () => shows(".quick-input-widget", "per 1M tokens"));
+  await window.page.type(UTILITY_MODEL);
+  await until("the typed model", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await window.page.press("Enter", 13);
+  await until("the efforts", () => shows(".quick-input-widget", "Set Utility Thinking Effort", "Low"));
+  await window.page.click("Low");
+  await until("the new utility model", () => hasModel(lowEffort));
+  const saved = JSON.parse(await readFile(settingsFile, "utf8"));
+  assert.equal(saved["chat.utilityModel"], lowEffort);
+  assert.equal(saved["chat.utilitySmallModel"], settings["chat.utilitySmallModel"]);
+  await until("the message", () => shows(".notifications-toasts", "VS Code now uses", "occasional jobs"));
+  pass("one of the two utility models set on its own");
 
   await mkdir(join(workspace, ".vscode"));
   await writeFile(
@@ -317,7 +327,7 @@ try {
   await run("github.copilot.git.generateCommitMessage");
   assert.equal(await until("the commit message", () => run("commitMessage")), UTILITY_ANSWER);
   assert.equal(stack.requests[before]?.model, UTILITY_MODEL.split("/")[1]);
-  pass("commit message from the utility model");
+  pass("commit message from the small utility model");
 
   /**
    * Restarts VS Code, opens the latest chat of the Copilot harness again and sends a message
