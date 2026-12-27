@@ -95,7 +95,7 @@ export class QuotaAccessError extends GatewayError {
   declare readonly detail: string;
 
   constructor() {
-    super("This gateway token can't read quotas.", {
+    super("This gateway token cannot read quotas.", {
       detail: "Chats work as usual. To see quotas, use the gateway's main token.",
       status: 403,
     });
