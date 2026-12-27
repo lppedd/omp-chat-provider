@@ -1313,6 +1313,94 @@ describe("the chat provider", () => {
       });
     });
 
+    // OMP then gives the threshold as the window, although the model can take more.
+    it("doesn't take the reply out of a window that ends where a higher price starts", async () => {
+      const row = {
+        ...MODEL,
+        contextWindow: 100_000,
+        maxTokens: 64_000,
+        cost: {
+          ...MODEL.cost,
+          longContext: { input: 15, output: 75, inputThreshold: 100_000 },
+        },
+      };
+      const models = await list(
+        { ...row, name: "A", id: "a" },
+        // With OMP's setting `extendedContext`, the window is the real one.
+        { ...row, name: "B", id: "b", contextWindow: 1_000_000 },
+        // The real window of Cursor's models can have the same size.
+        { ...row, name: "C", id: "c", api: "cursor-agent" },
+        // The reply can be as long as the real window, which isn't known.
+        { ...row, name: "D", id: "d", maxTokens: 500_000 },
+      );
+      expect(models).toMatchObject([
+        {
+          maxInputTokens: 100_000,
+          maxOutputTokens: 64_000,
+          maxContextWindowTokens: 164_000,
+        },
+        {
+          maxInputTokens: 936_000,
+          maxOutputTokens: 64_000,
+          maxContextWindowTokens: 1_000_000,
+        },
+        {
+          maxInputTokens: 50_000,
+          maxOutputTokens: 50_000,
+          maxContextWindowTokens: 100_000,
+        },
+        {
+          maxInputTokens: 100_000,
+          maxOutputTokens: 100_000,
+          maxContextWindowTokens: 200_000,
+        },
+      ]);
+      expect(models[0]!.tooltip).toContain("100K input · 64K max output");
+      expect(models[1]!.tooltip).toContain("1M context · 64K max output");
+    });
+
+    it("doesn't take the reply out of the windows of a ChatGPT login, unless they include it", async () => {
+      const row = {
+        ...MODEL,
+        api: "openai-codex-responses",
+        provider: "openai-codex",
+        contextWindow: 272_000,
+        maxTokens: 128_000,
+      };
+      const models = await list(
+        { ...row, name: "A", id: "a" },
+        { ...row, name: "B", id: "b", maxContextWindow: 872_000 },
+        { ...row, name: "C", id: "c", contextWindow: 1_000_000 },
+      );
+      expect(models).toMatchObject([
+        {
+          maxInputTokens: 272_000,
+          maxOutputTokens: 128_000,
+          maxContextWindowTokens: 400_000,
+        },
+        {
+          maxInputTokens: 872_000,
+          maxOutputTokens: 128_000,
+          maxContextWindowTokens: 1_000_000,
+          configurationSchema: {
+            properties: {
+              contextSize: {
+                enum: [272_000, 872_000],
+                enumItemLabels: ["272K", "872K"],
+                default: 272_000,
+              },
+            },
+          },
+        },
+        {
+          maxInputTokens: 872_000,
+          maxOutputTokens: 128_000,
+          maxContextWindowTokens: 1_000_000,
+        },
+      ]);
+      expect(models[1]!.tooltip).toContain("272K input · up to 872K · 128K max output");
+    });
+
     it("copes with missing limits, no thinking and no tools", async () => {
       const [bare] = await list({
         ...MODEL,

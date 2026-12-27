@@ -367,14 +367,16 @@ function parseCost(value: unknown): ModelCost | undefined {
   }
 
   const [input, output] = [finiteNumber(value["input"]), finiteNumber(value["output"])];
+  const longContext = isRecord(value["longContext"]) ? value["longContext"] : {};
   return input === undefined || output === undefined
     ? undefined
-    : {
+    : withoutUndefined({
         input: input,
         output: output,
         cacheRead: finiteNumber(value["cacheRead"]) ?? 0,
         cacheWrite: finiteNumber(value["cacheWrite"]) ?? 0,
-      };
+        longContextThreshold: positiveInteger(longContext["inputThreshold"]),
+      });
 }
 
 /**
