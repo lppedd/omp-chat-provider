@@ -645,7 +645,7 @@ describe("the chat provider", () => {
         ],
         [
           "Follow these guidelines, though user instructions (i.e. copilot-instructions.md) may override these guidelines:",
-          "Follow these guidelines, though user instructions (e.g. AGENTS.md or CLAUDE.md) may override these guidelines:",
+          "Follow these guidelines, though user instructions (e.g. AGENTS.md, CLAUDE.md, or other harness-specific files) may override these guidelines:",
         ],
         [
           "You are an expert AI programming assistant, working with a user in the VS Code editor.\nBe brief.",

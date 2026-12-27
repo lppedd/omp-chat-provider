@@ -38,7 +38,10 @@ export const LOCAL_CHANGES: readonly Change[] = [
   [/^When asked about the model you are using, state "I am GitHub Copilot"\.(?:\n|$)/gm, ""],
 
   // GPT-5 and newer, except for the Codex models.
-  [/(?<=though user instructions )\(i\.e\. copilot-instructions\.md\)/g, "(e.g. AGENTS.md or CLAUDE.md)"],
+  [
+    /(?<=though user instructions )\(i\.e\. copilot-instructions\.md\)/g,
+    "(e.g. AGENTS.md, CLAUDE.md, or other harness-specific files)",
+  ],
 
   // All models. The policies are those of Copilot's provider. The sentences after it, about
   // copyright and harmful content, stay. With MiniMax, it stands between empty lines.

@@ -11,20 +11,20 @@ sentence with a new wording is sent to the model as VS Code wrote it.
 
 ## What is changed, and what stays
 
-| Text                                                            | Harness | What happens                                 |
-| --------------------------------------------------------------- | ------- | -------------------------------------------- |
-| The model's name or identity is GitHub Copilot                  | Local   | The sentence is cut                          |
-| "Follow Microsoft content policies."                            | Local   | The sentence is cut                          |
-| The sentences after it, about copyright and harmful content     | Local   | Stay                                         |
-| The model's real name, such as "you are using GPT-5.4"          | Local   | Stays                                        |
-| `(i.e. copilot-instructions.md)`                                | Local   | Becomes `(e.g. AGENTS.md or CLAUDE.md)`      |
-| The model works in VS Code, where the prompt introduces it      | Both    | Only these words are cut, the sentence stays |
-| "using Copilot SDK", in the first line of a chat                | Copilot | Only these words are cut                     |
-| "You are GitHub Copilot, …", in the subagent `general-purpose`  | Copilot | The sentence is cut                          |
-| The request to name Copilot as a co-author of commits           | Copilot | The whole block is cut                       |
-| Names of tools, paths and variables, the descriptions of skills | Both    | Stay, because the model needs them           |
-| Text about VS Code's display and its tools                      | Both    | Stays, because it is true for our models too |
-| Everything the user wrote, even if it quotes these sentences    | Both    | Stays                                        |
+| Text                                                            | Harness | What happens                                                           |
+| --------------------------------------------------------------- | ------- | ---------------------------------------------------------------------- |
+| The model's name or identity is GitHub Copilot                  | Local   | The sentence is cut                                                    |
+| "Follow Microsoft content policies."                            | Local   | The sentence is cut                                                    |
+| The sentences after it, about copyright and harmful content     | Local   | Stay                                                                   |
+| The model's real name, such as "you are using GPT-5.4"          | Local   | Stays                                                                  |
+| `(i.e. copilot-instructions.md)`                                | Local   | Becomes `(e.g. AGENTS.md, CLAUDE.md, or other harness-specific files)` |
+| The model works in VS Code, where the prompt introduces it      | Both    | Only these words are cut, the sentence stays                           |
+| "using Copilot SDK", in the first line of a chat                | Copilot | Only these words are cut                                               |
+| "You are GitHub Copilot, …", in the subagent `general-purpose`  | Copilot | The sentence is cut                                                    |
+| The request to name Copilot as a co-author of commits           | Copilot | The whole block is cut                                                 |
+| Names of tools, paths and variables, the descriptions of skills | Both    | Stay, because the model needs them                                     |
+| Text about VS Code's display and its tools                      | Both    | Stays, because it is true for our models too                           |
+| Everything the user wrote, even if it quotes these sentences    | Both    | Stays                                                                  |
 
 ## Where the texts come from
 
