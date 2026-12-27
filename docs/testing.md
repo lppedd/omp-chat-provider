@@ -83,7 +83,8 @@ history of both harnesses is imitated.
 ### Only against the mock gateway
 
 Hanging and breaking connections, text after a cut-off tool call, answers that look the same, redacted thinking, Gemini signatures, images,
-cancellation, provider errors, and quotas with account names, balances or shared limits.
+cancellation, provider errors, and quotas with account names, balances or shared limits. Also OMP's record of a chat's tools for OpenAI's
+models (`responsesToolControls`), because OMP only writes it for the official addresses, which the scripted API doesn't have.
 
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.

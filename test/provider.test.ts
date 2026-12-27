@@ -98,10 +98,16 @@ describe("the chat provider", () => {
             messageIndex: 1,
             tools: { declared: ["read"], deferred: [], active: ["read"] },
           };
+          const responsesToolControls = {
+            messageIndex: 1,
+            declared: ["read"],
+            added: [],
+          };
           gateway.replies = [
             {
               events: replyEvents(content, {
                 requestControls: requestControls,
+                responsesToolControls: responsesToolControls,
                 credentialId: 7,
                 providerPayload: { items: ["large"] },
               }),
@@ -129,6 +135,7 @@ describe("the chat provider", () => {
             stopReason: "toolUse",
             credentialId: 7,
             requestControls: requestControls,
+            responsesToolControls: responsesToolControls,
           });
           expect(replayed.content).toEqual(content);
           expect(replayed).not.toHaveProperty("providerPayload");

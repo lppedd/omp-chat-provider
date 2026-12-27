@@ -49,7 +49,9 @@ const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
  * decide whether the reasoning can be sent to the model again.
  *
  * For example, Claude's signatures only work with the provider and the account
- * (`credentialId`) that created them.
+ * (`credentialId`) that created them. The two `…Controls` record which tools a request had,
+ * the first for Claude and the second for GPT-5.4 and newer. With them, OMP can add tools
+ * in the middle of a chat without making the provider's prompt cache useless.
  */
 const TURN_FIELDS = [
   "api",
@@ -59,6 +61,7 @@ const TURN_FIELDS = [
   "credentialId",
   "responseId",
   "requestControls",
+  "responsesToolControls",
   "timestamp",
 ] as const;
 
