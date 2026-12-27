@@ -101,8 +101,12 @@ explains much of what follows.
   tool calls do: they are known only after the text, so every answer would end with one.
 - `COPILOT_STRIP_REASONING_ON_RESUME=false` in VS Code's environment stops Copilot from stripping. An extension cannot set it, and it is only
   mentioned in the runtime's type definitions, so nothing here depends on it.
-- **Replies of Local chats are saved too**, because Copilot Chat sends a `_conversationId` as well (live). They are never read again: a marker
-  already has the whole state. In Local, a reply without a marker of ours comes from another provider, even if it has the same text.
+- **Local chats need the saved copy around a summary.** Copilot Chat sends a `_conversationId` as well (live). It leaves out all markers when it
+  summarizes a chat in the background. After that, the replies written while the summary was made, and sometimes the one just before, stay in
+  the chat, but without their markers (both live, the reason in `extChatEndpoint.ts`). The copy brings their reasoning back, and the prompt
+  cache stays useful. A marker already has the whole state, so replies with one are not looked up.
+- **In Local, a reply of another provider could get our reasoning** if it has the same text and answers the same message, which was
+  sent again with another model (live). If it has tool calls, their ids must be the same too. Local's messages only contain the date, not the time.
 
 What the saved copy can't do:
 
@@ -112,10 +116,10 @@ What the saved copy can't do:
   on while Copilot compacts it (not tried).
 - Equal answers that version 0.7.0 saved stay without reasoning if the chat was edited or compacted, or if a subagent gave the same answer.
   Their copies are matched by order alone, so if their number fits by chance, an answer can get the reasoning of another one, as before.
-- Once the user has cleared the saved thinking, reopened Copilot chats lack the deleted reasoning, and open ones the signatures of text of OpenAI's and
-  Gemini's models. Local chats lose nothing. Rarely, an answer from before gets the reasoning of a later one (tried with the mock gateway). For
-  that, the provider must use the ids of tool calls again, and the later answer must look the same and have two copies, because the message was sent
-  again or a subagent gave the same answer. A reply that could not be saved can cause the same.
+- Once the user has cleared the saved thinking, reopened Copilot chats lack the deleted reasoning, and open ones the signatures of text of
+  OpenAI's and Gemini's models. Local chats only lack it around the next summary. Rarely, an answer from before gets the reasoning of a later one
+  (tried with the mock gateway). For that, the provider must use the ids of tool calls again, and the later answer must look the same and have
+  two copies, because the message was sent again or a subagent gave the same answer. A reply that could not be saved can cause the same.
 - It is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 - A message that Copilot merged from several replies goes out without the signatures of its text.
 

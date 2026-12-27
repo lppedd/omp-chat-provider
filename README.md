@@ -184,10 +184,10 @@ machine. `127.0.0.1` is then the remote machine as well: run the gateway there, 
 - Your token is kept in VS Code's secret storage and only sent to the address you entered it for. If you change the address, enter the token
   again.
 - The extension keeps a copy of the model's thinking on your computer, so that the model still has it when you continue a chat in the
-  Copilot harness after a restart. Thinking of Local chats is saved too, although they don't need the copy. If you haven't used a chat for
-  30 days, this copy is deleted the next time VS Code starts. The chat itself stays in VS Code. To see how much space all copies take, or to
-  delete them now, run **OMP Chat Provider: Check Saved Thinking**. Local chats lose nothing by that. Chats in the Copilot harness go on too,
-  but once VS Code has reopened one, the model no longer has the thinking that you deleted. The copies are in the extension's storage folder,
+  Copilot harness after a restart, or when VS Code summarizes a long Local chat. If you haven't used a chat for 30 days, this copy is
+  deleted the next time VS Code starts. The chat itself stays in VS Code. To see how much space all copies take, or to delete them now, run
+  **OMP Chat Provider: Check Saved Thinking**. Your chats go on, but once VS Code has reopened a Copilot chat or summarized a Local one, the
+  model may no longer have the thinking that you deleted. The copies are in the extension's storage folder,
   `globalStorage/lppedd.omp-chat-provider/replies`. In a remote window, that folder is on the remote machine, and the command deletes only
   the copies there.
 

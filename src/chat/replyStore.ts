@@ -1,10 +1,13 @@
 /**
- * Keeps the state of finished replies on disk, for what the Copilot harness loses.
+ * Keeps the state of finished replies on disk, for what VS Code loses.
  *
- * It has no place for the signatures that OpenAI and Gemini attach to text. When it
- * reopens a session, it also removes the reasoning of earlier turns, before the request
- * reaches this extension. The state is therefore filed under the conversation's id and
- * what the history always shows: the reply's text and tool calls, or the tool call before it.
+ * The Copilot harness has no place for the signatures that OpenAI and Gemini attach to text.
+ * When it reopens a session, it also removes the reasoning of earlier turns, before the
+ * request reaches this extension.
+ * The Local harness leaves out some markers around a summary, see `restoreStates`.
+ *
+ * The state is therefore filed under the conversation's id and what the history always
+ * shows: the reply's text and tool calls, or the tool call before it.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";

@@ -443,14 +443,38 @@ describe("the chat provider", () => {
         expect(await signatures([...all, user("Next")])).toEqual([undefined, undefined, undefined, "one"]);
       });
 
-      it("are never used in the Local harness, where only replies of other providers lack a marker", async () => {
-        await answered("dropped", [user("Go")]);
-        gateway.replies = [textReply("Next")];
-        await client.chat(model, [user("Go"), assistant(...user("Done.").content), user("Next")], {
+      it("are found in the Local harness too, which leaves out some markers after a summary", async () => {
+        const local = {
           ...inChat("chat"),
           requestInitiator: "GitHub.copilot-chat",
-        });
-        expect(sent().at(-1).context.messages[1].content).toEqual(DONE);
+        };
+        const history: Message[] = [user("Go")];
+
+        for (const signature of ["one", "two"]) {
+          gateway.replies = [{ events: replyEvents(signed(signature)) }];
+          const parts = await client.chat(model, history, local);
+          history.push(localHistory(parts, false), user(`After ${signature}`));
+        }
+
+        const withoutMarker = (message: Message) =>
+          assistant(...message.content.filter((part) => part instanceof LanguageModelTextPart));
+        const [go, first, afterOne, second, afterTwo] = history as [Message, Message, Message, Message, Message];
+
+        // The background summary has no markers, and the chat that goes on may lack some.
+        for (const messages of [
+          [go, withoutMarker(first), afterOne, withoutMarker(second), afterTwo],
+          [go, withoutMarker(first), afterOne, second, afterTwo],
+        ]) {
+          gateway.replies = [textReply("Next")];
+          await client.chat(model, messages, local);
+          expect(sent().at(-1).context.messages).toMatchObject([
+            { role: "user" },
+            { content: signed("one") },
+            { role: "user" },
+            { content: signed("two") },
+            { role: "user" },
+          ]);
+        }
       });
 
       it("are found if version 0.7.0 saved them, next to newer ones", async () => {
