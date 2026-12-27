@@ -2,7 +2,7 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Quotas } from "./quotas.ts";
 import { escapeHtml, htmlText } from "../html.ts";
 import { moment, timeZone } from "../time.ts";
-import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
+import { accountTitles, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "./format.ts";
 
 /**
  * Writes the quotas as an HTML table, which a tooltip in Markdown may contain.
@@ -19,7 +19,8 @@ import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, u
  */
 export function quotaTable(quotas: Quotas): string | undefined {
   const { accounts, updatedAt, state } = quotas;
-  const rows = accounts.flatMap(accountRows);
+  const titles = accountTitles(accounts);
+  const rows = accounts.flatMap((account, index) => accountRows(titles[index]!, account));
 
   if (accounts.length === 0 && state === "outdated") {
     return undefined;
@@ -40,11 +41,11 @@ export function quotaTable(quotas: Quotas): string | undefined {
 }
 
 /**
- * The rows of one account: its name, its limits, then its saved resets.
+ * The rows of one account: its heading, its limits, then its saved resets.
  */
-function accountRows(account: AccountQuota): string[] {
+function accountRows(title: string, account: AccountQuota): string[] {
   return [
-    wideRow(`<strong>${escapeHtml(accountTitle(account))}</strong>`),
+    wideRow(`<strong>${escapeHtml(title)}</strong>`),
     ...account.limits.map((limit) =>
       quotaRow(limitTitle(limit), bar(limit.usedFraction), usedText(limit), resetText(limit)),
     ),

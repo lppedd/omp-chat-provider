@@ -5,7 +5,7 @@ import type { AccountQuota } from "../gateway/protocol.ts";
 import { QuickPickItemKind } from "vscode";
 import { UTILITY_NAMES } from "../extension/utilityModels.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
-import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
+import { accountTitles, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
 import { errorMessage, plainText, shortSize, withoutUndefined } from "../shared.ts";
 
 /**
@@ -125,11 +125,12 @@ export function quotaRows(accounts: readonly AccountQuota[], error: unknown): Qu
     ];
   }
 
+  const titles = accountTitles(accounts);
   return [
     ...(error === undefined ? [] : [quotaErrorRow(error)]),
-    ...accounts.flatMap((account) => [
+    ...accounts.flatMap((account, index) => [
       {
-        label: accountTitle(account),
+        label: titles[index]!,
         kind: QuickPickItemKind.Separator,
       },
       ...accountRows(account),

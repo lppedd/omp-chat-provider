@@ -58,9 +58,17 @@ export function parseUsage(body: unknown): QuotaReport {
     const first = (...keys: string[]): string | undefined =>
       keys.map((key) => nonEmptyString(metadata[key])?.trim()).find((value) => value !== undefined);
 
+    // For a ChatGPT login, OMP stores the plan in `orgName`, and not the workspace's name.
+    // It is the plan at the time of the login, so it can also be out of date.
+    const orgName = provider === "openai-codex" ? undefined : first("orgName");
+
+    // An id is usually a UUID, too long for a heading, so only its beginning is kept.
+    const organization = orgName ?? first("orgId")?.replace(/^(.{8}).+$/, "$1…");
+
     accounts.push({
       provider: provider,
-      account: first("email", "orgName", "accountId", "projectId"),
+      account: first("email") ?? orgName ?? first("accountId", "projectId"),
+      organization: organization,
       plan: first("subscriptionPlan", "planType"),
       limits: limits,
       savedResets: parseSavedResets(report["resetCredits"]),

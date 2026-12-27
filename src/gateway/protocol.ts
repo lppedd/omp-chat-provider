@@ -414,6 +414,13 @@ export interface AccountQuota {
   readonly account: string | undefined;
 
   /**
+   * The name of the organization, or the beginning of its id if OMP doesn't know the name,
+   * as with ChatGPT's workspaces.
+   * One login can have several, each with its own quotas.
+   */
+  readonly organization: string | undefined;
+
+  /**
    * The subscription, such as "Max 20x", if the provider names it.
    */
   readonly plan: string | undefined;

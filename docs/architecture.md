@@ -198,6 +198,10 @@ What the saved copy can't do:
   they are read at once.
 - If the gateway refuses our token with a 403, as it does with the tokens of `--clients`, that is only information. They are then read again
   in all these cases, except every 5 minutes.
+- **Only accounts that would have the same heading get more in it** (`accountTitles`), because a long heading hides the reset time in the
+  list (live). They get the organization's name, or the beginning of its id if OMP doesn't know the name, and a number if that isn't enough.
+  Claude's `accountId` is no help, because it is the same in all organizations of a user (source). The numbers follow the order of the
+  gateway's answer, as in `omp usage`, so they can shift if OMP leaves an account out.
 - Saved resets are only shown, because the gateway has no route to use one. That takes `omp usage reset`.
 
 ## Log
