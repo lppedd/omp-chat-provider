@@ -26,7 +26,8 @@ export interface PickOptions<Item> extends StepOptions {
   readonly placeholder: string;
 
   /**
-   * The rows. While a promise is pending, the list is empty and shows a progress bar.
+   * The rows. While a promise is pending, the list is empty. VS Code adds a progress bar
+   * if that takes longer than 0.8 seconds.
    */
   readonly items: readonly Item[] | Promise<readonly Item[]>;
 
@@ -37,8 +38,9 @@ export interface PickOptions<Item> extends StepOptions {
   readonly isActive?: (item: Item) => boolean;
 
   /**
-   * Whether typing hides the rows that don't match, as usual. Turn it off for a list that
-   * is only there to be read. `isActive` has no effect then.
+   * Whether typing hides the rows that don't match, as usual. If it is turned off, all
+   * rows stay in place, and typing doesn't highlight another one. `isActive` has no
+   * effect then.
    */
   readonly canFilter?: boolean;
 }
@@ -51,7 +53,7 @@ export interface InputOptions extends StepOptions {
 
   /**
    * The text that is already there, and selected. While a promise is pending, the box is
-   * empty and shows a progress bar.
+   * empty. As for a list, VS Code adds a progress bar after 0.8 seconds.
    */
   readonly value?: string | Promise<string>;
 
@@ -91,7 +93,7 @@ export class Panel {
     picker.matchOnDescription = true;
 
     if (!canFilter) {
-      keepSeparators(picker);
+      keepOrder(picker);
     }
 
     const fill = (loaded: readonly Item[]): void => {
@@ -194,13 +196,14 @@ export class Panel {
 }
 
 /**
- * Keeps the separators, with their headings, on screen while the user types.
+ * Keeps all rows and separators in their place while the user types.
  *
  * VS Code sorts the rows by how well they match the text, and leaves out the separators
  * because they would lose their place. `sortByLabel` turns that off. The property exists
  * in all supported versions but not in the published typings. If VS Code ever removes it,
- * this does nothing, and the headings disappear while there is text in the input box.
+ * this does nothing: while there is text in the input box, the headings disappear, and
+ * another row can be highlighted.
  */
-function keepSeparators(picker: object): void {
+function keepOrder(picker: object): void {
   Object.assign(picker, { sortByLabel: false });
 }

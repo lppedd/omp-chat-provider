@@ -359,6 +359,40 @@ try {
   assert.equal(stack.requests[before]?.model, UTILITY_MODEL.split("/")[1]);
   pass("commit message from the small utility model");
 
+  const savedReplies = join(window.profile, "data", "User", "globalStorage", "lppedd.omp-chat-provider", "replies");
+  const savedChats = (await readdir(savedReplies)).length;
+  assert(savedChats > 0);
+
+  const openSavedThinking = async () => {
+    await run("notifications.clearAll");
+    await window.page.click("OMP Chat Provider");
+    // Not the entry itself, because the list that was open before has the same text.
+    await until("the menu once more", () => shows(".quick-input-widget", "Configure Gateway Connection"));
+    await window.page.click("Check Saved Thinking");
+    await until("the size of the saved thinking", () =>
+      shows(".quick-input-widget .monaco-list-row.focused", "Keep Saved Thinking", "KB"),
+    );
+  };
+
+  await openSavedThinking();
+  await screenshot("saved-thinking");
+  // Only the other row matches this, so VS Code would normally hide this one.
+  await window.page.type("clear");
+  await sleep(500);
+  assert(await shows(".monaco-list-row.focused", "Keep Saved Thinking"));
+  assert(await shows(".quick-input-list", "Clear Saved Thinking"));
+  await window.page.press("Enter", 13);
+  await until("the closed list", () =>
+    window.page.evaluate("document.querySelector('.quick-input-widget').getClientRects().length === 0"),
+  );
+  assert.equal((await readdir(savedReplies)).length, savedChats);
+  await openSavedThinking();
+  await window.page.click("Clear Saved Thinking");
+  await until("the message", () => shows(".notifications-toasts", "The saved thinking was cleared."));
+  await screenshot("cleared-thinking");
+  await assert.rejects(readdir(savedReplies), { code: "ENOENT" });
+  pass("saved thinking kept with Enter, and cleared from the menu");
+
   /**
    * Restarts VS Code, opens the latest chat of the Copilot harness again and sends a message
    * with `turn`. Copilot must have dropped the reasoning, or the turn would prove nothing.

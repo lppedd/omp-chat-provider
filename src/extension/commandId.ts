@@ -10,5 +10,6 @@ export const enum CommandId {
   ShowQuotas = "ompChatProvider.showQuotas",
   SetUtilityModels = "ompChatProvider.setUtilityModels",
   ClearToken = "ompChatProvider.clearToken",
+  CheckThinking = "ompChatProvider.checkThinking",
   ShowLogs = "ompChatProvider.showLogs",
 }

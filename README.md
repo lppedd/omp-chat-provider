@@ -93,7 +93,16 @@ those, but doesn't change them. VS Code uses them there too, except in Copilot c
 Click **OMP Chat Provider** in the status bar to open the extension's menu. You can also run its entries from the Command Palette.
 
 <p align="center">
-  <img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility models and the logs">
+  <img src="docs/images/menu.png" width="594" alt="The extension's menu, connected to a gateway with 10 chat models, with entries for the connection, the token, the models, the quotas, the utility models, the saved thinking and the logs">
+</p>
+
+### Check saved thinking
+
+The extension saves a copy of the models' thinking, because chats in the Copilot harness need it after a restart. In the menu,
+**Check Saved Thinking** shows how much space it takes, and deletes it if you want. Your chats stay. [Privacy](#privacy) says what the models lose.
+
+<p align="center">
+  <img src="docs/images/checkSavedThinking.gif" width="800" alt="Manage Provider, run from the Command Palette, opens the menu. After choosing Check Saved Thinking there, a list shows that 38.2 MB are saved, and after choosing to clear it, a message says that the saved thinking was cleared">
 </p>
 
 ## Set up
@@ -173,8 +182,11 @@ machine. `127.0.0.1` is then the remote machine as well: run the gateway there, 
   again.
 - The extension keeps a copy of the model's thinking on your computer, so that the model still has it when you continue a chat in the
   Copilot harness after a restart. Thinking of Local chats is saved too, although they don't need the copy. If you haven't used a chat for
-  30 days, this copy is deleted. The chat itself stays in VS Code. You can also delete all copies yourself, in the extension's storage
-  folder `globalStorage/lppedd.omp-chat-provider/replies`.
+  30 days, this copy is deleted the next time VS Code starts. The chat itself stays in VS Code. To see how much space all copies take, or to
+  delete them now, run **OMP Chat Provider: Check Saved Thinking**. Local chats lose nothing by that. Chats in the Copilot harness go on too,
+  but once VS Code has reopened one, the model no longer has the thinking that you deleted. The copies are in the extension's storage folder,
+  `globalStorage/lppedd.omp-chat-provider/replies`. In a remote window, that folder is on the remote machine, and the command deletes only
+  the copies there.
 
 ## Known limits
 

@@ -225,6 +225,7 @@ describe("the connection to the gateway", () => {
         none,
         none,
         none,
+        none,
       );
     };
 

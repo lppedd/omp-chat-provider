@@ -6,7 +6,7 @@ import { QuickPickItemKind } from "vscode";
 import { UTILITY_NAMES } from "../extension/utilityModels.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
 import { accountTitle, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
-import { errorMessage, plainText, withoutUndefined } from "../shared.ts";
+import { errorMessage, plainText, shortSize, withoutUndefined } from "../shared.ts";
 
 /**
  * A row of the list of models.
@@ -25,7 +25,7 @@ export type ModelRow = QuickPickItem & {
  */
 export const UNSET_ROW: ModelRow = {
   label: "$(circle-slash) Unset Model",
-  detail: "VS Code uses a GitHub Copilot model by default, or none if you are not signed in",
+  detail: "VS Code uses a GitHub Copilot model by default, or none if you are not signed in.",
 };
 
 /**
@@ -78,6 +78,38 @@ export function modelRows(models: readonly OmpModel[], error: unknown): ModelRow
       model: model,
     }),
   );
+}
+
+/**
+ * A row of the list that asks whether to delete the saved thinking.
+ */
+export type ThinkingRow = QuickPickItem & {
+  /**
+   * Whether picking this row deletes the saved thinking.
+   */
+  readonly clears: boolean;
+};
+
+/**
+ * The rows that ask whether to delete the saved thinking. The first one is highlighted,
+ * so pressing Enter too often deletes nothing. `bytes` is the size of the saved thinking,
+ * or `undefined` if that is unknown.
+ */
+export function thinkingRows(bytes: number | undefined): ThinkingRow[] {
+  return [
+    {
+      label: "$(check) Keep Saved Thinking",
+      description: bytes === undefined ? "Unknown size" : shortSize(bytes),
+      detail: "A chat's copy is deleted after 30 days without use. The chat itself stays.",
+      clears: false,
+    },
+    {
+      label: "$(trash) Clear Saved Thinking",
+      description: "Cannot be undone",
+      detail: "Once VS Code reopens a Copilot chat, the model no longer has this thinking.",
+      clears: true,
+    },
+  ];
 }
 
 /**

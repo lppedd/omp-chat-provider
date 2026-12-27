@@ -91,7 +91,7 @@ describe("quotas and the status bar", () => {
   const list = async () => {
     const { shown } = scriptedUser();
     const none = {} as never;
-    await new ManagementWizard(new Panel(), none, none, none, none, none, none, client.quotas).showQuotas();
+    await new ManagementWizard(new Panel(), none, none, none, none, none, none, client.quotas, none).showQuotas();
     return shown[0]!.items;
   };
 
@@ -611,7 +611,7 @@ describe("quotas and the status bar", () => {
       await client.quotas["task"]["running"];
       expect(client.statusBar["item"].text).toBe("$(omp-chat-provider) OMP Chat Provider");
       expect(rows()).toEqual([
-        [expect.stringMatching(/codicon-info.*This gateway token can't read quotas\.$/)],
+        [expect.stringMatching(/codicon-info.*This gateway token cannot read quotas\.$/)],
         ["Chats work as usual. To see quotas, use the gateway's main token."],
       ]);
       vi.advanceTimersByTime(8 * HOUR);
@@ -625,7 +625,7 @@ describe("quotas and the status bar", () => {
 
       expect(await list()).toEqual([
         {
-          label: "$(info) This gateway token can't read quotas.",
+          label: "$(info) This gateway token cannot read quotas.",
           detail: "Chats work as usual. To see quotas, use the gateway's main token.",
           alwaysShow: true,
         },
