@@ -118,6 +118,12 @@ export const SUMMARY_REQUESTS = {
 export const CUT_OFF_REQUEST = "Go on until you are cut off";
 
 /**
+ * A user message with this text makes the scripted Claude model answer without tools, but
+ * still with `ANSWER`, so that only its thinking differs from that of other answers.
+ */
+export const NO_TOOLS_REQUEST = "Answer without tools";
+
+/**
  * The tools that the scripted model may call. The first one that the request offers is
  * used, because their names differ per harness.
  */
@@ -633,8 +639,8 @@ export function replyProblems(requests: readonly OpenAiRequest[]): string[] {
 
 /**
  * Decides what the scripted model answers: two rounds with thinking and a tool call, then
- * the final text. Requests without a known tool get text only. Requests for a summary get
- * one, although they may offer tools.
+ * the final text, or only that after `NO_TOOLS_REQUEST`. Requests without a known tool get
+ * text only. Requests for a summary get one, although they may offer tools.
  */
 function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock[]; stopReason: string } {
   if (Object.values(SUMMARY_REQUESTS).some((start) => lastText(body).includes(start))) {
@@ -678,7 +684,9 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
         ]
       : [];
 
-  if (step >= 2) {
+  const latest = body.messages.slice(body.messages.findLastIndex((message) => message.role === "assistant") + 1);
+
+  if (step >= 2 || JSON.stringify(latest).includes(NO_TOOLS_REQUEST)) {
     return {
       blocks: [...thinking, { type: "text", text: ANSWER }],
       stopReason: "end_turn",
@@ -751,6 +759,16 @@ function blockEvents(block: ScriptedBlock): { start: object; deltas: object[] } 
 function halves(text: string): string[] {
   const middle = Math.ceil(text.length / 2);
   return [text.slice(0, middle), text.slice(middle)];
+}
+
+/**
+ * The numbers of the requests whose thinking a request returns, in the order of the chat.
+ */
+export function thoughtNumbers(body: AnthropicRequest): number[] {
+  return body.messages
+    .flatMap((message) => (typeof message.content === "string" ? [] : message.content))
+    .filter((block) => block.type === "thinking")
+    .map((block) => Number(block.thinking?.slice(THOUGHT.length + 1)));
 }
 
 /**

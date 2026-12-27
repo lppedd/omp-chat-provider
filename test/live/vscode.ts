@@ -19,10 +19,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   ANSWER,
   lastText,
+  NO_TOOLS_REQUEST,
   reasoningProblems,
   replyProblems,
   startStack,
   SUMMARY_REQUESTS,
+  thoughtNumbers,
   UTILITY_ANSWER,
 } from "./stack.ts";
 import { startWindow, until } from "./window.ts";
@@ -204,8 +206,11 @@ try {
   );
   pass("Copilot harness: reasoning intact over three turns, although the chat was reopened");
 
+  const kept = await copilot.answerAlike();
   await afterRestart(() => copilot.turn("Look around after the restart."));
-  pass("Copilot harness: reasoning of all turns intact after a restart of VS Code");
+  const returned = thoughtNumbers(stack.requests.findLast((body) => body.model === MODEL.split("/")[1])!);
+  assert.deepEqual(returned.slice(0, kept.length), kept);
+  pass("Copilot harness: reasoning of all turns intact after a restart of VS Code, also of equal answers");
 
   const copilotSummary = await copilot.compact(SUMMARY_REQUESTS.copilot);
   assert.deepEqual(copilotSummary.body.system, copilotSummary.previous.system);
@@ -320,8 +325,10 @@ try {
   /**
    * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the
    * answer and checks that every request returned the reasoning unchanged, while `ask`
-   * only sends it. `compact` has the chat summarized, and returns that request and the
-   * one before it.
+   * only sends it. `answerAlike` gets three answers with the same text and no tool calls,
+   * the last of them in place of the second, because it sends a message again. It returns
+   * the numbers of the thoughts that the chat has then. `compact` has the chat summarized,
+   * and returns that request and the one before it.
    */
   async function openChat(name: string, type: string, options: object) {
     await run(`workbench.action.chat.openNewChatSessionInPlace.${type}`, "sidebar");
@@ -338,6 +345,7 @@ try {
       ),
     );
     let turns = 0;
+    let otherReplies = 0;
     const ask = (query: string) =>
       deadline(`${name}: ${query}`, run("workbench.action.chat.open", { query: query, blockOnResponse: true }));
     return {
@@ -353,9 +361,29 @@ try {
         const replies = requests()
           .at(-1)!
           .messages.filter((message) => message.role === "assistant");
-        assert.equal(replies.length, 3 * turns - 1, `${name} lost part of the history`);
+        assert.equal(replies.length, 3 * turns - 1 + otherReplies, `${name} lost part of the history`);
         assert.deepEqual(reasoningProblems(requests()), []);
         await screenshot(name);
+      },
+      answerAlike: async () => {
+        const chatRequests = () => stack.requests.filter((body) => body.tools?.length);
+        const question = `${NO_TOOLS_REQUEST} again.`;
+        await ask(`${NO_TOOLS_REQUEST}.`);
+        await ask(question);
+        otherReplies += 2;
+        const count = chatRequests().length;
+        await until("the message to edit", () => window.page.click(question));
+        await until("its input box", () =>
+          window.page.evaluate("document.activeElement?.closest('.chat-edit-input-container') !== null"),
+        );
+        await window.page.press("Enter", 13);
+        const last = await until("the message sent again", () => chatRequests()[count]);
+        // The restart must not cut it off.
+        await until(
+          "its answer",
+          async () => !(await window.page.evaluate("document.querySelector('.chat-response-loading') !== null")),
+        );
+        return [...thoughtNumbers(last), stack.requests.indexOf(last) + 1];
       },
       compact: async (instruction: string) => {
         const previous = stack.requests.findLast((body) => body.model === MODEL.split("/")[1])!;

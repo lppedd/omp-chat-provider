@@ -112,7 +112,7 @@ describe("the log", () => {
       expect(line(2, "Earlier")).toMatch(/missing 1\), fingerprints: missing$/);
       await ask([THINKING, TEXT], [user("Go")]);
       await ask([TEXT], [user("Go"), reply, user("Go")]);
-      expect(line(4, "Earlier")).toContain("missing 1, too many or too few on disk for 1)");
+      expect(line(4, "Earlier")).toContain("missing 1, no certain match on disk for 1)");
     });
 
     it("say when the first answer arrives, once and not for OMP's own start event", async () => {

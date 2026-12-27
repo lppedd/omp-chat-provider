@@ -12,6 +12,7 @@ import {
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
 } from "vscode";
+import { digest } from "../src/chat/replyStore.ts";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
@@ -278,6 +279,176 @@ describe("the chat provider", () => {
       ]);
       await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE]);
       expect(await replayed(history)).toMatchObject([{ content: DONE }, { content: DONE }]);
+    });
+
+    describe("to messages with a time", () => {
+      const REMINDER = user("<system_reminder>\nThere are more tools.\n</system_reminder>");
+
+      let seconds = 10;
+
+      /**
+       * A message as Copilot sends it, each at another time.
+       */
+      const ask = (text: string) =>
+        user(`<current_datetime>2026-12-27T09:42:${seconds++}.568+00:00</current_datetime>\n\n${text}`);
+
+      const signed = (signature: string) => [{ ...THINKING, thinkingSignature: signature }, ...DONE];
+
+      /**
+       * The messages with the answer "Done." and thinking that tells which one it is.
+       */
+      const answered = async (signature: string, history: NonNullable<Parameters<typeof reply>[1]>) => [
+        ...history,
+        await reply(signed(signature), history),
+      ];
+
+      const signatures = async (history: Parameters<typeof client.chat>[1]) => {
+        const messages: Array<{ content: Array<{ thinkingSignature?: string }> }> = await replayed(history);
+        return messages.map((message) => message.content[0]!.thinkingSignature);
+      };
+
+      it("are found after a message was edited or sent again", async () => {
+        const first = await answered("one", [ask("Go")]);
+        await answered("dropped", [...first, ask("Again")]);
+        const second = await answered("two", [...first, ask("Again")]);
+        expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
+        const edited = await answered("three", [ask("Go on")]);
+        expect(await signatures([...edited, ask("Next")])).toEqual(["three"]);
+      });
+
+      it("are found after the chat was compacted", async () => {
+        const compacted = await answered("dropped", [ask("Go")]);
+        await answered("dropped", [...compacted, ask("Again")]);
+        const first = await answered("one", [user("The conversation was summarized."), REMINDER, ask("Go")]);
+        const second = await answered("two", [...first, ask("Again")]);
+        expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
+      });
+
+      it("are told apart from those of a subagent, which has the same chat id", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const task = [...first, ask("Again"), await reply([{ ...CALL, id: "task" }])];
+        await answered("subagent", [ask("Do what the chat asks for")]);
+        const second = await answered("two", [...task, toolResult("task", "Done.")]);
+        expect(await signatures([...second, ask("Next")])).toEqual(["one", undefined, "two"]);
+      });
+
+      it("are told apart if the provider uses the ids of tool calls again", async () => {
+        const turn = async (signature: string, history: Message[]) => {
+          const call = await reply([{ ...THINKING, thinkingSignature: `${signature}-call` }, CALL], history);
+          return answered(signature, [...history, call, toolResult(CALL.id, "x")]);
+        };
+
+        await turn("dropped", [ask("Go")]);
+        const chat = await turn("one", [ask("Go")]);
+        await turn("subagent", [ask("Do what the chat asks for")]);
+        expect(await signatures([...chat, ask("Next")])).toEqual(["one-call", "one"]);
+      });
+
+      it("are found although a reminder from Copilot has moved", async () => {
+        const question = ask("Go");
+        const second = ask("Again");
+        const first = await answered("one", [question, REMINDER]);
+        // It was only seen in a message of its own, but should not matter in the user's either.
+        // The space at the end stands for changes of whitespace, which don't matter either.
+        const both = await answered("two", [...first, user(...REMINDER.content, ...second.content, " ")]);
+        const reopened = [question, first.at(-1)!, second, both.at(-1)!, ask("Next"), REMINDER];
+        expect(await signatures(reopened)).toEqual(["one", "two"]);
+      });
+
+      it("are found after Copilot removed the beginning of their turn", async () => {
+        const history = [
+          ask("Go"),
+          await reply([{ ...THINKING, thinkingSignature: "call" }, CALL]),
+          toolResult(CALL.id, "x"),
+        ];
+        const all = await answered("one", history);
+        const compacted = [user("Some of the conversation was summarized."), REMINDER, ...all.slice(1), ask("Again")];
+        expect(await signatures(compacted)).toEqual(["call", "one"]);
+        // Another one after the same call doesn't change what is sent for the first.
+        await answered("dropped", compacted);
+        const next = await answered("two", [...compacted.slice(0, -1), ask("Again")]);
+        expect(await signatures([...next, ask("Next")])).toEqual(["call", "one", "two"]);
+      });
+
+      it("get none if subagents that started at the same time gave the same answer", async () => {
+        const question = ask("Go");
+        const one = await answered("one", [question]);
+        const two = await answered("two", [question]);
+        expect(await signatures([...one, ask("Next")])).toEqual([undefined]);
+        expect(await signatures([...two, ask("Next")])).toEqual([undefined]);
+      });
+
+      it("are not used for an answer that was never saved", async () => {
+        await answered("dropped", [ask("Go")]);
+        const foreign = assistant(...user("Done.").content);
+        expect(await signatures([ask("Go"), foreign, ask("Next")])).toEqual([undefined]);
+      });
+
+      it("are told apart from one that was never saved by the tool call before them", async () => {
+        const foreign = assistant(...user("Done.").content);
+        const call = (id: string) => assistant(new LanguageModelToolCallPart(id, "read", {}));
+        const history = [
+          user("Go"),
+          call("a"),
+          toolResult("a", "x"),
+          foreign,
+          user("Go"),
+          call("b"),
+          toolResult("b", "x"),
+        ];
+        const all = await answered("one", history);
+        expect(await signatures([...all, user("Next")])).toEqual([undefined, undefined, undefined, "one"]);
+      });
+
+      it("are never used in the Local harness, where only replies of other providers lack a marker", async () => {
+        await answered("dropped", [user("Go")]);
+        gateway.replies = [textReply("Next")];
+        await client.chat(model, [user("Go"), assistant(...user("Done.").content), user("Next")], {
+          ...inChat("chat"),
+          requestInitiator: "GitHub.copilot-chat",
+        });
+        expect(sent().at(-1).context.messages[1].content).toEqual(DONE);
+      });
+
+      it("are found if version 0.7.0 saved them, next to newer ones", async () => {
+        // It filed all of these together, because its key lacks the user's message.
+        for (const signature of ["one", "two", "three"]) {
+          await client.store.save("chat", digest(["Done.", null]), {
+            reply: signature,
+            turn: {
+              api: MODEL.api,
+              provider: MODEL.provider,
+              model: MODEL.id,
+            },
+            entries: [
+              {
+                index: 0,
+                block: { ...THINKING, thinkingSignature: signature },
+              },
+              { index: 1, block: { type: "text", length: 5 } },
+            ],
+          });
+        }
+
+        const old = assistant(...user("Done.").content);
+        const history = [user("Go"), old, user("Again"), { ...old }, user("Go"), { ...old }, ask("Go")];
+        const next = [...(await answered("new", history)), ask("Next")];
+        expect(await signatures(next)).toEqual(["one", "two", "three", "new"]);
+        expect(await signatures(next.slice(2))).toEqual([undefined, undefined, "new"]);
+        // The old ones can't belong to an answer after a newer one.
+        const others = [ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next")];
+        expect(await signatures([...next.slice(-3, -1), ...others])).toEqual(["new", undefined, undefined, undefined]);
+      });
+    });
+
+    it("get none if equal messages without a time leave open which one it is", async () => {
+      const history = [user("Go"), await reply([THINKING, ...DONE])];
+      await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE], [...history, user("Again")]);
+      const last = await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE], [...history, user("Again")]);
+      expect(await replayed([...history, user("Again"), last, user("Next")])).toMatchObject([
+        { content: [THINKING, ...DONE] },
+        { content: DONE },
+      ]);
     });
 
     it("are not taken from another chat", async () => {
