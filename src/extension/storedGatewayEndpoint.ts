@@ -32,6 +32,11 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
 
   private changedWhileSaving = false;
 
+  /**
+   * The token that OMP on this computer has told us, see `useToken`.
+   */
+  private reported: { readonly url: string; readonly token: string } | undefined;
+
   readonly onDidChange = this.changed.event;
 
   constructor(
@@ -61,6 +66,10 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
   }
 
   async getToken(url: string): Promise<string | undefined> {
+    if (this.reported?.url === url) {
+      return this.reported.token;
+    }
+
     const stored = await this.secrets.get(TOKEN_KEY);
     const entry = stored === undefined ? undefined : parseEntry(stored);
     return entry?.url === url ? entry.token : undefined;
@@ -99,6 +108,20 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
     }
   }
 
+  /**
+   * Uses this token for the address instead of the stored one, until either is changed.
+   * Returns whether it is another one than before.
+   *
+   * It is not stored, because windows on this computer and on remote ones share the stored
+   * token, while `127.0.0.1` is another computer for each of them. They would replace each
+   * other's token again and again.
+   */
+  async useToken(url: string, token: string): Promise<boolean> {
+    const changed = (await this.getToken(url)) !== token;
+    this.reported = { url: url, token: token };
+    return changed;
+  }
+
   dispose(): void {
     for (const subscription of this.subscriptions) {
       subscription.dispose();
@@ -125,6 +148,8 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
    * Reports a change, or remembers it until `save` is done.
    */
   private reportChange(): void {
+    this.reported = undefined;
+
     if (this.saving) {
       this.changedWhileSaving = true;
     } else {

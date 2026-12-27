@@ -37,6 +37,7 @@ export class Commands {
     this.add(CommandId.SetToken, async () => wizard.setToken());
     this.add(CommandId.RefreshModels, async () => gatewaySetup.refresh());
     this.add(CommandId.RetryConnection, async () => gatewaySetup.refresh());
+    this.add(CommandId.StopGateway, async () => gatewaySetup.stopGateway());
     this.add(CommandId.ShowQuotas, async () => wizard.showQuotas());
     this.add(CommandId.SetUtilityModel, async () => wizard.setUtilityModel());
     this.add(CommandId.ClearToken, async () => gatewaySetup.clearToken());

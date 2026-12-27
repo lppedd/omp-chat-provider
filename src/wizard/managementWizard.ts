@@ -97,7 +97,11 @@ type MenuEntry = QuickPickItem &
     | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Model }
     | {
         readonly command:
-          CommandId.RefreshModels | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs;
+          | CommandId.RefreshModels
+          | CommandId.RetryConnection
+          | CommandId.StopGateway
+          | CommandId.ClearToken
+          | CommandId.ShowLogs;
       }
   );
 
@@ -116,6 +120,14 @@ const REFRESH_MODELS: MenuEntry = {
 const RETRY_CONNECTION: MenuEntry = {
   label: "$(refresh) Retry Connection",
   command: CommandId.RetryConnection,
+};
+
+/**
+ * Only there if the extension may start the gateway. It comes before `REFRESH_MODELS`.
+ */
+const STOP_GATEWAY: MenuEntry = {
+  label: "$(debug-stop) Stop Gateway",
+  command: CommandId.StopGateway,
 };
 
 /**
@@ -372,7 +384,13 @@ export class ManagementWizard {
    * Offers to try again first if that can help. The Command Palette follows the same rule.
    */
   private menuEntries(): readonly MenuEntry[] {
-    return this.connection.canRetry ? [RETRY_CONNECTION, ...MENU.filter((entry) => entry !== REFRESH_MODELS)] : MENU;
+    if (this.connection.canRetry) {
+      return [RETRY_CONNECTION, ...MENU.filter((entry) => entry !== REFRESH_MODELS)];
+    }
+
+    return this.settings.startsGateway()
+      ? MENU.flatMap((entry) => (entry === REFRESH_MODELS ? [STOP_GATEWAY, entry] : [entry]))
+      : MENU;
   }
 
   private connectionStatus(): string {

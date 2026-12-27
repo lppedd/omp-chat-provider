@@ -163,6 +163,8 @@ export async function startStack() {
     OMP_AUTH_BROKER_URL: `http://127.0.0.1:${brokerPort}`,
   };
 
+  const { OMP_AUTH_BROKER_URL: _broker, ...withoutBroker } = env;
+
   const children: ChildProcess[] = [];
   let log = "";
 
@@ -218,6 +220,11 @@ export async function startStack() {
       requests: anthropic.requests,
       openAiRequests: ompPass.requests,
       log: () => log,
+
+      /**
+       * What another OMP needs to use the same logins and scripted APIs, but a broker of its own.
+       */
+      env: withoutBroker,
       stop: stop,
     };
   } catch (error) {
@@ -246,7 +253,7 @@ async function reachable(url: string, log: () => string): Promise<void> {
   throw new Error(`${url} did not start:\n${log()}`);
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer();
   const { port } = new URL(await listen(server));
   await new Promise((resolve) => server.close(resolve));

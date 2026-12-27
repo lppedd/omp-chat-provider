@@ -11,7 +11,7 @@ import { BACK, Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
 import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts";
 import { checkUrl, ExtensionSettings } from "../src/extension/settings.ts";
-import { createClient } from "./support/client.ts";
+import { createClient, noLauncher } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
 import { QuickInput, QuickInputButtons, settings } from "./support/vscode.ts";
@@ -187,7 +187,14 @@ describe("the commands", () => {
     vi.spyOn(commands, "executeCommand").mockImplementation(async (id, ...args) =>
       id === "setContext" ? void context.set(args[0], args[1]) : registered.get(id)!(),
     );
-    const setup = new GatewaySetup({} as never, endpoint, client.connection, client.quotas);
+    const setup = new GatewaySetup(
+      {} as never,
+      endpoint,
+      client.connection,
+      client.quotas,
+      noLauncher,
+      extensionSettings,
+    );
     const wizard = new ManagementWizard(
       new Panel(),
       extensionSettings,
@@ -280,6 +287,10 @@ describe("the commands", () => {
     await run(CommandId.Manage, "Retry Connection");
     expect(show).toHaveBeenLastCalledWith("OMP gateway connected: 1 chat models.");
     expect(await labels()).toEqual(usual);
+
+    settings.set("ompChatProvider.startGateway", true);
+    const place = usual.indexOf("Refresh Models");
+    expect(await labels()).toEqual([...usual.slice(0, place), "Stop Gateway", ...usual.slice(place)]);
   });
 
   it("are Refresh Models or Retry Connection in the Command Palette, as in the menu", async () => {

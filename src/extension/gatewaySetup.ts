@@ -1,12 +1,15 @@
 import type { ExtensionContext } from "vscode";
+import process from "node:process";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, ProgressLocation, window } from "vscode";
 import { GatewayTokenError } from "../gateway/errors.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { IExtensionContext } from "../injectionTokens.ts";
 import { Quotas } from "../quota/quotas.ts";
+import { GatewayLauncher } from "../launch/gatewayLauncher.ts";
 import { CommandId } from "./commandId.ts";
 import { GatewayConnection } from "./gatewayConnection.ts";
+import { ExtensionSettings } from "./settings.ts";
 import { StoredGatewayEndpoint } from "./storedGatewayEndpoint.ts";
 
 /**
@@ -23,6 +26,8 @@ export class GatewaySetup {
     @Inject(StoredGatewayEndpoint) private readonly endpoint: StoredGatewayEndpoint,
     @Inject(GatewayConnection) private readonly connection: GatewayConnection,
     @Inject(Quotas) private readonly quotas: Quotas,
+    @Inject(GatewayLauncher) private readonly launcher: GatewayLauncher,
+    @Inject(ExtensionSettings) private readonly settings: ExtensionSettings,
   ) {}
 
   /**
@@ -90,6 +95,44 @@ export class GatewaySetup {
   }
 
   /**
+   * Stops the gateway and the broker, if this extension has started them. Asks before,
+   * because all windows use them.
+   */
+  async stopGateway(): Promise<void> {
+    const label = "Stop";
+    const detail =
+      "Replies that are still arriving are cut off, in other windows too. The gateway is no longer started automatically." +
+      // There is no gentle way to end a process there, see `LaunchedProcesses.stop`.
+      (process.platform === "win32" ? " If OMP is renewing a login at this moment, you have to sign in again." : "");
+    const picked = await window.showWarningMessage(
+      "Stop the OMP gateway that this extension has started?",
+      { modal: true, detail: detail },
+      label,
+    );
+
+    if (picked !== label) {
+      return;
+    }
+
+    const { stopped, left } = await this.launcher.stop();
+    await this.connection.reconnect();
+
+    if (left.includes("gateway")) {
+      void window.showWarningMessage("The OMP gateway could not be stopped.");
+    } else if (left.includes("broker")) {
+      void window.showInformationMessage(
+        "The OMP gateway was stopped. Its broker is still busy, probably with renewing a login, and ends when that is done.",
+      );
+    } else {
+      void window.showInformationMessage(
+        stopped.length === 0
+          ? "No OMP gateway is running that this extension has started."
+          : "The OMP gateway was stopped. It is no longer started automatically.",
+      );
+    }
+  }
+
+  /**
    * Shows a connection error with a button that runs the matching command.
    *
    * Many failing requests don't pile up messages, because VS Code replaces a message by a
@@ -99,6 +142,26 @@ export class GatewaySetup {
    */
   async offerFix(error: unknown): Promise<void> {
     const rejected = error instanceof GatewayTokenError;
+
+    if (await this.launcher.canOffer(error)) {
+      const start = "Start Automatically";
+      const picked = await window.showWarningMessage(
+        "The OMP gateway isn't running. This extension can start it when needed. " +
+          "It then keeps running after VS Code is closed, until you choose Stop Gateway.",
+        start,
+        "Configure",
+      );
+
+      if (picked === start) {
+        await this.settings.setStartsGateway(true);
+        await this.refresh();
+      } else if (picked !== undefined) {
+        await commands.executeCommand(CommandId.Configure);
+      }
+
+      return;
+    }
+
     const label = rejected ? "Set Token" : "Configure";
     const message = rejected ? error.title : plainText(errorMessage(error));
     const picked = await window.showWarningMessage(message, label);

@@ -11,6 +11,7 @@ import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
+import { GatewayLauncher } from "../launch/gatewayLauncher.ts";
 import { RetryWait } from "./retryWait.ts";
 
 /**
@@ -49,7 +50,7 @@ export class GatewayConnection implements NoticeSource {
   private readonly task = new BackgroundTask((signal, scheduled) => this.discover(signal, scheduled));
   private readonly retryWait = new RetryWait(FIRST_RETRY_MS, MAX_RETRY_MS);
   private readonly log: OutcomeLog;
-  private readonly subscription: Disposable;
+  private readonly subscriptions: readonly Disposable[];
   private lastDiscovery: Discovery | undefined;
 
   /**
@@ -79,12 +80,20 @@ export class GatewayConnection implements NoticeSource {
   constructor(
     @Inject(IGatewayEndpoint) private readonly endpoint: GatewayEndpoint,
     @Inject(ILog) log: LogOutputChannel,
+    @Inject(GatewayLauncher) private readonly launcher: GatewayLauncher,
   ) {
     this.log = new OutcomeLog(log, "connection");
-    this.subscription = endpoint.onDidChange(() => {
-      this.reset();
-      void this.reconnect();
-    });
+    this.subscriptions = [
+      endpoint.onDidChange(() => {
+        this.reset();
+        void this.reconnect();
+      }),
+      launcher.onDidChange(() => {
+        if (this.canRetry) {
+          void this.reconnect();
+        }
+      }),
+    ];
   }
 
   get state(): ConnectionState {
@@ -172,7 +181,11 @@ export class GatewayConnection implements NoticeSource {
 
   dispose(): void {
     this.disposed = true;
-    this.subscription.dispose();
+
+    for (const subscription of this.subscriptions) {
+      subscription.dispose();
+    }
+
     this.task.stop();
     this.stateChanged.dispose();
     this.noticesChanged.dispose();
@@ -213,8 +226,7 @@ export class GatewayConnection implements NoticeSource {
 
     try {
       const url = this.endpoint.getUrl();
-      const client = new GatewayClient(url, await this.endpoint.getToken(url));
-      const discovery = await client.discover(signal);
+      const discovery = await this.connect(url, signal);
 
       if (signal.aborted) {
         return;
@@ -247,6 +259,26 @@ export class GatewayConnection implements NoticeSource {
     this.refreshedAt = Date.now();
     this.stateChanged.fire(this.state);
     this.noticesChanged.fire();
+  }
+
+  /**
+   * Reads the models. If that fails, it is tried a second time if the launcher could do
+   * something about the reason, such as starting the gateway. Meanwhile, nobody is told
+   * about a failure, and whoever waits for the models waits for the start too.
+   */
+  private async connect(url: string, signal: AbortSignal): Promise<Discovery> {
+    const discover = async (): Promise<Discovery> =>
+      new GatewayClient(url, await this.endpoint.getToken(url)).discover(signal);
+
+    try {
+      return await discover();
+    } catch (error) {
+      if (signal.aborted || !(await this.launcher.recover(url, error))) {
+        throw error;
+      }
+
+      return discover();
+    }
   }
 }
 
@@ -298,6 +330,14 @@ function remarksAbout(discovery: Discovery): Notice[] {
   const { version, malformed } = discovery;
   const remarks: Notice[] = [];
   const skipped = malformed.length;
+
+  if (skipped === 0 && discovery.models.length === 0) {
+    remarks.push({
+      severity: "warning",
+      title: "The OMP gateway offers no chat models.",
+      detail: "Run `omp auth-broker login` in a terminal to sign in to a provider.",
+    });
+  }
 
   if (skipped > 0) {
     remarks.push({

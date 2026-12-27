@@ -8,7 +8,7 @@ import { StoredGatewayEndpoint } from "../src/extension/storedGatewayEndpoint.ts
 import { ExtensionSettings } from "../src/extension/settings.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
-import { createClient } from "./support/client.ts";
+import { createClient, noLauncher } from "./support/client.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
 import { commands, EventEmitter, settings, window, workspace } from "./support/vscode.ts";
 
@@ -172,7 +172,7 @@ describe("the connection to the gateway", () => {
         },
         onDidChange: changed.event,
       };
-      connection = new GatewayConnection(away, { debug: () => {}, error: () => {} } as never);
+      connection = new GatewayConnection(away, { debug: () => {}, error: () => {} } as never, noLauncher);
     });
 
     afterEach(() => {
@@ -212,7 +212,8 @@ describe("the connection to the gateway", () => {
 
     const quotas = { refresh: async () => undefined } as never;
 
-    const createSetup = () => new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never, quotas);
+    const createSetup = () =>
+      new GatewaySetup({} as never, endpoint, { reconnect: reconnect } as never, quotas, noLauncher, extensionSettings);
 
     const createWizard = (connection: GatewayConnection = {} as GatewayConnection) => {
       const none = {} as never;
@@ -279,7 +280,7 @@ describe("the connection to the gateway", () => {
       vi.useFakeTimers({ toFake: ["setTimeout"] });
       settings.set("ompChatProvider.gatewayUrl", 4000);
       const log = { error: vi.fn() };
-      const connection = new GatewayConnection(endpoint, log as never);
+      const connection = new GatewayConnection(endpoint, log as never, noLauncher);
       await connection.refresh();
       expect(vi.getTimerCount()).toBe(0);
       vi.useRealTimers();
@@ -312,7 +313,14 @@ describe("the connection to the gateway", () => {
         for (const error of errors) {
           show.mockClear();
           const gateway = { refresh: async () => {}, error: error };
-          await new GatewaySetup({ globalState: globalState } as never, endpoint, gateway as never, quotas).welcome();
+          await new GatewaySetup(
+            { globalState: globalState } as never,
+            endpoint,
+            gateway as never,
+            quotas,
+            noLauncher,
+            extensionSettings,
+          ).welcome();
           messages.push(show.mock.calls.length);
         }
 

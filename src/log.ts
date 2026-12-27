@@ -7,7 +7,7 @@ import { errorMessage } from "./shared.ts";
  * The parts of the extension that a log message can come from. They stand in brackets
  * before the message, so that the filter of VS Code's log view finds them.
  */
-export type LogSection = "extension" | "connection" | "quotas" | "chat";
+export type LogSection = "extension" | "connection" | "launcher" | "quotas" | "chat";
 
 /**
  * Whether debug messages are shown. Ask before working out something that only they need.

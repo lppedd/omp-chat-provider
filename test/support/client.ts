@@ -7,12 +7,22 @@ import { OmpChatProvider } from "../../src/chat/provider.ts";
 import { ModelRegistry } from "../../src/chat/registry.ts";
 import { ReplyStore } from "../../src/chat/replyStore.ts";
 import { GatewayConnection } from "../../src/extension/gatewayConnection.ts";
+import { GatewayLauncher } from "../../src/launch/gatewayLauncher.ts";
 import { GatewaySetup } from "../../src/extension/gatewaySetup.ts";
 import { ExtensionSettings } from "../../src/extension/settings.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
 import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "../../src/injectionTokens.ts";
+
+/**
+ * Stands in for the launcher where nothing may be started.
+ */
+export const noLauncher = {
+  recover: async () => false,
+  canOffer: async () => false,
+  onDidChange: () => ({ dispose() {} }),
+} as never;
 
 /**
  * Connects the extension's components to a gateway, without VS Code. Tests use it to list
@@ -44,6 +54,7 @@ export function createClient(url: string, token: string | undefined, storage: st
     .register(IGatewayEndpoint, { useValue: endpoint })
     .register(GatewaySetup, { useValue: { offerFix: async () => void rejected.count++ } as never })
     .register(ExtensionSettings)
+    .register(GatewayLauncher, { useValue: noLauncher })
     .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)

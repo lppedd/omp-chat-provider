@@ -16,6 +16,7 @@ import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
 import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "./injectionTokens.ts";
+import { GatewayLauncher } from "./launch/gatewayLauncher.ts";
 import { Panel } from "./wizard/panel.ts";
 import { ManagementWizard } from "./wizard/managementWizard.ts";
 
@@ -51,6 +52,7 @@ export function activate(context: ExtensionContext): void {
     .register(IGatewayEndpoint, { useExisting: StoredGatewayEndpoint })
     .register(ExtensionSettings)
     .register(StoredGatewayEndpoint)
+    .register(GatewayLauncher)
     .register(GatewayConnection)
     .register(ModelRegistry)
     .register(ReplyStore)

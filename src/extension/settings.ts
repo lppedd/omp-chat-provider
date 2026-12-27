@@ -1,5 +1,6 @@
 import type { Disposable } from "vscode";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
+import { nonEmptyString } from "../shared.ts";
 
 /**
  * What the names of this extension's settings start with.
@@ -41,13 +42,23 @@ export type Setting<Value> =
  */
 export class ExtensionSettings {
   private readonly gatewayUrlChanged = new EventEmitter<void>();
+  private readonly startGatewayChanged = new EventEmitter<void>();
   private readonly subscription: Disposable;
   readonly onDidChangeGatewayUrl = this.gatewayUrlChanged.event;
+
+  /**
+   * Fires when starting the gateway was turned on or off, or has to use another `omp`.
+   */
+  readonly onDidChangeStartGateway = this.startGatewayChanged.event;
 
   constructor() {
     this.subscription = workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(`${SECTION}.gatewayUrl`)) {
         this.gatewayUrlChanged.fire();
+      }
+
+      if (event.affectsConfiguration(`${SECTION}.startGateway`) || event.affectsConfiguration(`${SECTION}.ompPath`)) {
+        this.startGatewayChanged.fire();
       }
     });
   }
@@ -97,9 +108,29 @@ export class ExtensionSettings {
     return workspace.getConfiguration(SECTION).get<unknown>("removeCopilotMentions") === true;
   }
 
+  /**
+   * Whether to start the gateway if it isn't running. Anything but `true` counts as off,
+   * which is the default.
+   */
+  startsGateway(): boolean {
+    return workspace.getConfiguration(SECTION).get<unknown>("startGateway") === true;
+  }
+
+  async setStartsGateway(starts: boolean): Promise<void> {
+    await workspace.getConfiguration(SECTION).update("startGateway", starts, ConfigurationTarget.Global);
+  }
+
+  /**
+   * Where the `omp` program is, or `undefined` if the extension should look for it.
+   */
+  getOmpPath(): string | undefined {
+    return nonEmptyString(workspace.getConfiguration(SECTION).get<unknown>("ompPath"))?.trim();
+  }
+
   dispose(): void {
     this.subscription.dispose();
     this.gatewayUrlChanged.dispose();
+    this.startGatewayChanged.dispose();
   }
 }
 

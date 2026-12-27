@@ -1,4 +1,4 @@
-import { errorMessage } from "../shared.ts";
+import { errorMessage, isRecord } from "../shared.ts";
 import { moment, timeZone } from "../time.ts";
 
 /**
@@ -134,11 +134,31 @@ export function modelRequestError(message: string | undefined, status: number | 
  * There was no answer. `cause` is the error of the request.
  */
 export class GatewayUnreachableError extends GatewayError {
-  constructor(url: string, cause: unknown) {
+  /**
+   * Whether the computer has refused the connection, so no program listens there. Anything
+   * else, such as a timeout, can also come from a server that hangs.
+   */
+  readonly refused: boolean;
+
+  constructor(
+    readonly url: string,
+    cause: unknown,
+  ) {
     super(`Cannot reach the OMP gateway at ${url}.`, {
       detail: `Is \`omp auth-gateway serve\` running? (${networkReason(cause)})`,
     });
     this.name = "GatewayUnreachableError";
+    this.refused = isRecord(cause) && cause["code"] === "ECONNREFUSED";
+  }
+}
+
+/**
+ * The gateway isn't running, and starting it has failed.
+ */
+export class GatewayStartError extends GatewayError {
+  constructor(title: string, detail: string) {
+    super(title, { detail: detail });
+    this.name = "GatewayStartError";
   }
 }
 
