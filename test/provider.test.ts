@@ -1392,8 +1392,18 @@ describe("the chat provider", () => {
       ["nonsense", "not an OMP gateway"],
     ])("rejects gateway version %s", async (version, message) => {
       gateway.version = version;
+      gateway.requests.length = 0;
       await client.connection.reconnect();
       expect(String(client.connection.error)).toContain(message);
+      // The quotas are still being read for the connection before.
+      const requests = gateway.requests.filter((request) => request.path !== "/v1/usage");
+      expect(requests).toEqual([
+        {
+          path: "/healthz",
+          authorization: undefined,
+          body: undefined,
+        },
+      ]);
     });
 
     it.each([
@@ -1401,12 +1411,17 @@ describe("the chat provider", () => {
       [404, '{"error":{"message":"Unknown route"}}'],
       [200, "<html></html>"],
       [200, "{}"],
-    ])("says that a server isn't an OMP gateway if it answers with %d and %s", async (status, body) => {
-      const server = createServer((_request, response) => void response.writeHead(status).end(body));
+    ])("sends no token to a server that isn't an OMP gateway and answers with %d and %s", async (status, body) => {
+      const tokens: Array<string | undefined> = [];
+      const server = createServer((request, response) => {
+        tokens.push(request.headers.authorization);
+        response.writeHead(status).end(body);
+      });
       const url = await listen(server);
       await expect(new GatewayClient(url, TOKEN).discover()).rejects.toThrow(
         `The server at ${url} is not an OMP gateway.`,
       );
+      expect(tokens).toEqual([undefined]);
       server.close();
     });
 

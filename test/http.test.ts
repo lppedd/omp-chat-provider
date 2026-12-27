@@ -69,8 +69,8 @@ describe("HTTP requests", () => {
       paths.push(request.url);
       response.writeHead(302, { location: "/elsewhere" }).end();
     });
-    await expect(new GatewayClient(url, "token").discover()).rejects.toThrow("HTTP 302");
-    expect(paths).toEqual(["/healthz"]);
+    await expect(new GatewayClient(url, "token").usage()).rejects.toThrow("HTTP 302");
+    expect(paths).toEqual(["/v1/usage"]);
   });
 
   it("uses TLS for https addresses", async () => {

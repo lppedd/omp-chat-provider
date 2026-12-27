@@ -99,7 +99,7 @@ export class GatewayClient {
       );
     }
 
-    const response = await this.request("/v1/pi/models", { signal: combined });
+    const response = await this.requestWithToken("/v1/pi/models", { signal: combined });
     return {
       version: version,
       ...parseModels(await readJson(response)),
@@ -111,7 +111,7 @@ export class GatewayClient {
    * remembers the answers for about 5 minutes, so calling it more often brings nothing new.
    */
   async usage(signal?: AbortSignal): Promise<QuotaReport> {
-    const response = await this.request(USAGE_PATH, { signal: withTimeout(signal, USAGE_TIMEOUT_MS) });
+    const response = await this.requestWithToken(USAGE_PATH, { signal: withTimeout(signal, USAGE_TIMEOUT_MS) });
     return parseUsage(await readJson(response));
   }
 
@@ -127,7 +127,7 @@ export class GatewayClient {
    * request at the provider.
    */
   async *stream(request: StreamRequest, signal: AbortSignal): AsyncGenerator<StreamEvent> {
-    const response = await this.request("/v1/pi/stream", {
+    const response = await this.requestWithToken("/v1/pi/stream", {
       headers: {
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
@@ -159,7 +159,8 @@ export class GatewayClient {
 
   /**
    * Asks `/healthz` for the version. The route needs no token, so its answer tells a
-   * missing gateway, or some other server, apart from a wrong token.
+   * missing gateway, or some other server, apart from a wrong token. The token is left
+   * out, so that some other server at the address doesn't get it.
    */
   private async version(signal: AbortSignal): Promise<string> {
     const body = await this.request("/healthz", { signal: signal })
@@ -182,7 +183,20 @@ export class GatewayClient {
   }
 
   /**
-   * Sends a request with the token, and turns every kind of failure into a `GatewayError`
+   * Sends a request with the token, which every route but `/healthz` needs.
+   */
+  private async requestWithToken(path: string, options: HttpRequest): Promise<IncomingMessage> {
+    return this.request(path, {
+      ...options,
+      headers: {
+        ...options.headers,
+        ...(this.token === undefined ? {} : { Authorization: `Bearer ${this.token}` }),
+      },
+    });
+  }
+
+  /**
+   * Sends a request without the token, and turns every kind of failure into a `GatewayError`
    * that says what to do. Only a deliberate cancellation is passed on as it is.
    *
    * `x-omp-app` tells OMP which program the usage belongs to.
@@ -198,7 +212,6 @@ export class GatewayClient {
           headers: {
             ...headers,
             "x-omp-app": "vscode",
-            ...(this.token === undefined ? {} : { Authorization: `Bearer ${this.token}` }),
           },
           body: body,
           signal: signal,
