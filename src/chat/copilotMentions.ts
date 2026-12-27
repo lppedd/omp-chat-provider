@@ -101,6 +101,8 @@ export const COPILOT_CHANGES: readonly Change[] = [
 export function withoutCopilotMentions(prompt: string, harness: Harness | undefined): string {
   switch (harness) {
     case "Local": {
+      // The prompt has up to three parts: VS Code's text, the user's text, and VS Code's again,
+      // such as the paragraph about Voice Mode. Only the user's must stay as it is.
       const userText = USER_TEXT.exec(prompt);
 
       if (userText === null) {
@@ -108,6 +110,10 @@ export function withoutCopilotMentions(prompt: string, harness: Harness | undefi
       }
 
       const start = userText.index;
+
+      // The user's text can contain closing tags too, but VS Code's own comes after all of
+      // them. What was written after `/compact` has none, so it goes on to the end. So does a
+      // tag that is never closed, because then nothing tells where the user's text ends.
       const lastTag = userText[0].startsWith("<") ? prompt.lastIndexOf("</") : -1;
       const end = lastTag > start ? lastTag : prompt.length;
       return (

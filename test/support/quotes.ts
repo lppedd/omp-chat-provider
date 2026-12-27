@@ -3,7 +3,8 @@
  * in their instructions. It must stay as it is there.
  *
  * Keep it below 1000 characters. It is also the description of a skill, and Copilot leaves
- * out a skill whose description has more than 1024.
+ * out a skill whose description has more than 1024. So what follows a mention can be shorter
+ * than in VS Code.
  */
 export const QUOTES = [
   'When asked for your name, you must respond with "GitHub Copilot".',

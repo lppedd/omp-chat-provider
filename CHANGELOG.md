@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- With `ompChatProvider.removeCopilotMentions` on, Local chats no longer tell the model to follow Microsoft's content policies.
-- With the same setting on, VS Code's remark that your instructions are in `copilot-instructions.md` now becomes "AGENTS.md, CLAUDE.md, or
-  other harness-specific files".
-- With the same setting on, Local chats no longer tell the model that it is GitHub Copilot when you use Voice Mode.
+- `ompChatProvider.removeCopilotMentions` now covers more of what VS Code tells the model in Local chats. It is no longer told to follow
+  Microsoft's content policies, or that it is GitHub Copilot when you use Voice Mode. As examples of files with your instructions, it now
+  reads "AGENTS.md, CLAUDE.md, or other harness-specific files".
 - If tools are added during a chat with GPT-5.4 or newer, the chat so far can stay in the prompt cache, so that it isn't charged at the full
   price again. This is only for models used with an API key of OpenAI, or with OpenCode Go, not for a ChatGPT login or another address of
   OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.
