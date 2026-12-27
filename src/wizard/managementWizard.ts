@@ -5,9 +5,10 @@ import type { UtilityModelSetting } from "../extension/utilityModels.ts";
 import type { Back } from "./panel.ts";
 import type { ModelRow } from "./rows.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { commands } from "vscode";
+import { commands, window } from "vscode";
 import { formatEffort } from "../chat/models.ts";
 import { ModelRegistry } from "../chat/registry.ts";
+import { ReplyStore } from "../chat/replyStore.ts";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
@@ -18,7 +19,7 @@ import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { timeZone } from "../time.ts";
 import { BACK, Panel } from "./panel.ts";
-import { modelRows, quotaRows, UNSET_ROW, utilityRows } from "./rows.ts";
+import { modelRows, quotaRows, thinkingRows, UNSET_ROW, utilityRows } from "./rows.ts";
 
 /**
  * The lists and input boxes that the wizard can show.
@@ -31,6 +32,7 @@ const enum Step {
   Utility,
   Model,
   Effort,
+  Thinking,
 }
 
 /**
@@ -94,7 +96,9 @@ interface EffortState extends StepState<Step.Effort> {
   readonly model: OmpModel;
 }
 
-type State = MenuState | UrlState | TokenState | QuotasState | UtilityState | ModelState | EffortState;
+type ThinkingState = StepState<Step.Thinking>;
+
+type State = MenuState | UrlState | TokenState | QuotasState | UtilityState | ModelState | EffortState | ThinkingState;
 
 /**
  * What comes after a step: another one, the one before with `BACK`, or nothing.
@@ -106,7 +110,7 @@ type Next = State | Back | undefined;
  */
 type MenuEntry = QuickPickItem &
   (
-    | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Utility }
+    | { readonly step: Step.Url | Step.Token | Step.Quotas | Step.Utility | Step.Thinking }
     | {
         readonly command:
           CommandId.RefreshModels | CommandId.RetryConnection | CommandId.ClearToken | CommandId.ShowLogs;
@@ -156,6 +160,11 @@ const MENU: readonly MenuEntry[] = [
     command: CommandId.ClearToken,
   },
   {
+    label: "$(thinking) Check Saved Thinking",
+    description: "$(warning) Cannot be undone",
+    step: Step.Thinking,
+  },
+  {
     label: "$(output) Show Logs",
     command: CommandId.ShowLogs,
   },
@@ -179,6 +188,7 @@ export class ManagementWizard {
     @Inject(ModelRegistry) private readonly registry: ModelRegistry,
     @Inject(UtilityModels) private readonly utilityModels: UtilityModels,
     @Inject(Quotas) private readonly quotas: Quotas,
+    @Inject(ReplyStore) private readonly store: ReplyStore,
   ) {}
 
   /**
@@ -218,6 +228,13 @@ export class ManagementWizard {
   }
 
   /**
+   * Shows how much thinking is saved, and offers to delete it.
+   */
+  async checkThinking(): Promise<void> {
+    await this.run({ step: Step.Thinking });
+  }
+
+  /**
    * Shows a step, then those that follow it, until there is none or the user cancels.
    */
   private async run(first: State): Promise<void> {
@@ -245,6 +262,8 @@ export class ManagementWizard {
         return this.askModel(state);
       case Step.Effort:
         return this.askEffort(state);
+      case Step.Thinking:
+        return this.askAboutThinking(state);
     }
   }
 
@@ -424,6 +443,32 @@ export class ManagementWizard {
     }
 
     await this.utilityModels.setModel(setting, model, picked.value);
+    return undefined;
+  }
+
+  /**
+   * Shows how much thinking is saved, and deletes it if the user picks that.
+   * The list can't be filtered. Otherwise VS Code would highlight the best match for what
+   * is typed, which can be the row that deletes.
+   */
+  private async askAboutThinking(state: ThinkingState): Promise<Next> {
+    const picked = await this.panel.pick({
+      title: "Check Saved Thinking",
+      placeholder: "This is only a copy of the models' thinking. Your chats stay in VS Code.",
+      items: this.store.measure().then(thinkingRows),
+      canFilter: false,
+      canGoBack: state.back !== undefined,
+    });
+
+    if (picked === BACK) {
+      return BACK;
+    }
+
+    if (picked?.clears) {
+      await this.store.clear();
+      void window.showInformationMessage("The saved thinking was cleared.");
+    }
+
     return undefined;
   }
 

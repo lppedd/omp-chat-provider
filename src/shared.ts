@@ -37,6 +37,14 @@ export function shortNumber(value: number): string {
 }
 
 /**
+ * Writes the size of files in short, such as "12 KB" or "38.2 MB". Kilobytes are rounded
+ * up, so that only nothing at all is "0 KB".
+ */
+export function shortSize(bytes: number): string {
+  return bytes <= 999_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+/**
  * The value if it is a real number, otherwise `undefined`. `NaN` and infinity are not
  * real numbers here.
  */

@@ -28,6 +28,7 @@ const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * conversation's id, and of what the history still shows of the reply. Replies that look
  * the same share a file, with one state per line. Disk errors are logged but never
  * thrown, because a chat works without this, only with less reasoning.
+ * Only `clear` throws, because the user has asked for it.
  */
 export class ReplyStore {
   private readonly root: string;
@@ -94,6 +95,42 @@ export class ReplyStore {
       } catch (error) {
         this.warnUnlessMissing("Could not delete old saved reasoning", error);
       }
+    }
+  }
+
+  /**
+   * Deletes everything that is saved. Chats that go on are saved again from their next reply.
+   *
+   * @throws {Error} if some of it could not be deleted. The message has no paths, so that
+   * it can be shown to the user.
+   */
+  async clear(): Promise<void> {
+    try {
+      // Another window may be saving a reply just now, or a virus scanner may have a file
+      // open on Windows. A moment later, it usually works.
+      await rm(this.root, { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      this.log.error(`[chat] Could not delete all saved reasoning: ${describeError(error)}`);
+      throw new Error("Some of the saved thinking could not be deleted. Please try again.", { cause: error });
+    }
+
+    this.log.info("[chat] The user has deleted all saved reasoning.");
+  }
+
+  /**
+   * How many bytes all saved replies have, or `undefined` if that can't be found out.
+   * A missing file or folder means that nothing is saved. If another window has deleted
+   * only some replies in the meantime, 0 is therefore wrong, but only this once.
+   */
+  async measure(): Promise<number | undefined> {
+    try {
+      const entries = await readdir(this.root, { recursive: true, withFileTypes: true });
+      const files = entries.filter((entry) => entry.isFile());
+      const stats = await Promise.all(files.map(async (file) => stat(join(file.parentPath, file.name))));
+      return stats.reduce((total, file) => total + file.size, 0);
+    } catch (error) {
+      this.warnUnlessMissing("Could not measure the saved reasoning", error);
+      return hasCode(error, "ENOENT") ? 0 : undefined;
     }
   }
 

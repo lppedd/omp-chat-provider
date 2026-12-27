@@ -72,6 +72,11 @@
         "category": "OMP Chat Provider"
       },
       {
+        "command": "ompChatProvider.checkThinking",
+        "title": "Check Saved Thinking",
+        "category": "OMP Chat Provider"
+      },
+      {
         "command": "ompChatProvider.refreshModels",
         "title": "Refresh Models",
         "category": "OMP Chat Provider"

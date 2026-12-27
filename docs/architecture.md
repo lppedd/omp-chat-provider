@@ -110,6 +110,10 @@ What the saved copy can't do:
   on while Copilot compacts it (not tried).
 - Equal answers that version 0.7.0 saved stay without reasoning if the chat was edited or compacted, or if a subagent gave the same answer.
   Their copies are matched by order alone, so if their number fits by chance, an answer can get the reasoning of another one, as before.
+- Once the user has cleared the saved thinking, reopened Copilot chats lack the deleted reasoning, and open ones the signatures of text of OpenAI's and
+  Gemini's models. Local chats lose nothing. Rarely, an answer from before gets the reasoning of a later one (tried with the mock gateway). For
+  that, the provider must use the ids of tool calls again, and the later answer must look the same and have two copies, because the message was sent
+  again or a subagent gave the same answer. A reply that could not be saved can cause the same.
 - It is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 - A message that Copilot merged from several replies goes out without the signatures of its text.
 
@@ -184,9 +188,9 @@ What the saved copy can't do:
 
 ## Log
 
-- **Every message starts with its section**: `[extension]`, `[connection]`, `[quotas]` or `[chat request#12]`. A chat sends several requests,
-  and the code after `chat` in their first message tells which of them belong together. VS Code adds the time and the level, and its filter finds
-  a section or a number.
+- **Every message starts with its section**: `[extension]`, `[connection]`, `[quotas]`, `[chat]` for the saved thinking, or
+  `[chat request#12]`. A chat sends several requests, and the code after `chat` in their first message tells which of them belong together.
+  VS Code adds the time and the level, and its filter finds a section or a number.
 - **Levels**: `error` if something the user wants doesn't work, `warn` if it works with less, `info` for what a bug report always needs, and
   `debug` for the course of each request. There is no `trace`, so that people only have to be asked for one level.
 - **What is done again and again goes through `OutcomeLog`** (`src/log.ts`). Failures in a row are numbered and keep their level, however many there are.
@@ -199,17 +203,19 @@ What the saved copy can't do:
 ## Lists and input boxes
 
 - **One wizard asks, and others act.** `ManagementWizard` is a loop over steps, and each step returns the next one, with the step that its Back
-  arrow leads to. A step that the wizard starts with has no arrow. The answers go to `GatewaySetup` and `UtilityModels`, which don't know the
-  wizard. Two runs can overlap, so what belongs to one is in its states, never in a field.
-- **All lists and input boxes go through `Panel`**, never through `window.showQuickPick` or `showInputBox`, which have no Back arrow. A step shows
-  its successor before it closes. Otherwise VS Code closes the panel and fades in a new one, which takes a quarter of a second.
+  arrow leads to. A step that the wizard starts with has no arrow. The answers go to `GatewaySetup`, `UtilityModels` and `ReplyStore`, which don't know
+  the wizard. Two runs can overlap, so what belongs to one is in its states, never in a field.
+- **All lists and input boxes go through `Panel`**, never through `window.showQuickPick` or `showInputBox`, which have no Back arrow. It is
+  generic and knows none of the steps: an option that only makes sense for one of them doesn't belong there. A step shows its successor before
+  it closes. Otherwise VS Code closes the panel and fades in a new one, which takes a quarter of a second.
 - **Nobody closes the panel.** Each step closes itself a moment after its answer, and only itself, never what another command shows. So don't wait
   for anything between two steps, or the panel is closed and faded in again. Give the next step a promise instead. If that fails, the step closes
   itself too, and `Commands` shows the error.
 - **The box for the token holds the stored one**, so that Enter keeps it, and an empty box can mean that the gateway needs none. VS Code selects
   it, so pasting replaces it. It is only filled in for the address it was entered for.
-- **Typing in the list of quotas hides nothing**, because the list is only there to be read. Every row has `alwaysShow`, and `sortByLabel`, which
-  the typings lack, keeps the account names.
+- **Typing hides nothing in two lists.** The quotas are only there to be read. In **Check Saved Thinking**, VS Code would otherwise highlight the
+  best match, which can be the row that deletes. Every row has `alwaysShow`, and `sortByLabel`, which the typings lack, keeps the order and the
+  account names.
 
 ## Status bar and notices
 

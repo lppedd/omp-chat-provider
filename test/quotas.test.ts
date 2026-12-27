@@ -91,7 +91,7 @@ describe("quotas and the status bar", () => {
   const list = async () => {
     const { shown } = scriptedUser();
     const none = {} as never;
-    await new ManagementWizard(new Panel(), none, none, none, none, none, none, client.quotas).showQuotas();
+    await new ManagementWizard(new Panel(), none, none, none, none, none, none, client.quotas, none).showQuotas();
     return shown[0]!.items;
   };
 

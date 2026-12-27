@@ -40,6 +40,7 @@ export class Commands {
     this.add(CommandId.ShowQuotas, async () => wizard.showQuotas());
     this.add(CommandId.SetUtilityModels, async () => wizard.setUtilityModels());
     this.add(CommandId.ClearToken, async () => gatewaySetup.clearToken());
+    this.add(CommandId.CheckThinking, async () => wizard.checkThinking());
     this.add(CommandId.ShowLogs, async () => this.log.show());
     this.registrations.push(this.connection.onDidChangeState(() => this.updatePalette()));
 

@@ -206,6 +206,7 @@ describe("the commands", () => {
       client.registry,
       client.utilityModels,
       client.quotas,
+      client.store,
     );
     new Commands(wizard, setup, client.connection, { error() {}, show: showLogs } as never).register();
     QuickInput.visible = undefined;
@@ -235,7 +236,7 @@ describe("the commands", () => {
   });
 
   it("come back to the menu from every entry that asks something", async () => {
-    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Set Utility Models"];
+    const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Check Saved Thinking", "Set Utility Models"];
     const { steps, shown } = await run(
       CommandId.Manage,
       ...entries.flatMap((entry) => [entry, GO_BACK] as const),
@@ -248,6 +249,8 @@ describe("the commands", () => {
       "← OMP Gateway Token",
       "OMP Chat Provider",
       "← OMP Quotas",
+      "OMP Chat Provider",
+      "← Check Saved Thinking",
       "OMP Chat Provider",
       "← Set Utility Models",
       "OMP Chat Provider",
@@ -539,6 +542,40 @@ describe("the commands", () => {
     settings.set("chat.utilityModel", "other/model");
     workspaceSettings.set("chat.utilityModel", "");
     expect(await first()).toContain("Unset Model");
+  });
+
+  it("show how much thinking is saved, and delete it only if that is picked", async () => {
+    const clear = vi.spyOn(client.store, "clear").mockResolvedValue();
+    const show = vi.spyOn(window, "showInformationMessage");
+    const { shown } = await run(CommandId.Manage, "Check Saved Thinking", "Keep Saved Thinking");
+    expect(shown[1]!.items[0]!.label).toBe("$(check) Keep Saved Thinking");
+    // Otherwise typing could highlight the other row, so that Enter deletes.
+    expect(shown[1]).toMatchObject({ sortByLabel: false });
+    expect(clear).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+
+    clear.mockRejectedValueOnce(new Error("Try again."));
+    const showError = vi.spyOn(window, "showErrorMessage");
+    await run(CommandId.CheckThinking, "Clear Saved Thinking");
+    expect(showError).toHaveBeenLastCalledWith("Try again.");
+    expect(show).not.toHaveBeenCalled();
+
+    await run(CommandId.CheckThinking, "Clear Saved Thinking");
+    expect(clear).toHaveBeenCalledTimes(2);
+    expect(show).toHaveBeenLastCalledWith("The saved thinking was cleared.");
+  });
+
+  it.each([
+    [undefined, "Unknown size"],
+    [0, "0 KB"],
+    [1, "1 KB"],
+    [999_000, "999 KB"],
+    [999_001, "1.0 MB"],
+    [38_249_000, "38.2 MB"],
+  ])("show %s bytes of saved thinking as %s", async (bytes, text) => {
+    vi.spyOn(client.store, "measure").mockResolvedValue(bytes);
+    const { shown } = await run(CommandId.CheckThinking, "Keep Saved Thinking");
+    expect(shown[0]!.items[0]!.description).toBe(text);
   });
 
   it("explain why there are no models to choose from", async () => {

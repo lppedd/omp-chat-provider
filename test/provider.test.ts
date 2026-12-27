@@ -1,7 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -500,6 +500,35 @@ describe("the chat provider", () => {
       gateway.replies = [{ events: replyEvents(DONE) }];
       await client.chat(model, [user("Go")]);
       expect(await readdir(join(storage, "replies"))).toHaveLength(0);
+    });
+
+    it("are measured, and all deleted if the user wants that", async () => {
+      expect(await client.store.measure()).toBe(0);
+      await client.store.clear();
+      const earlier = await reply([THINKING, ...DONE]);
+      // The folder of the chat comes first, then the file of the reply.
+      const names = await readdir(join(storage, "replies"), { recursive: true });
+      const { size } = await stat(join(storage, "replies", names.at(-1)!));
+      await writeFile(join(storage, "other"), "x");
+      expect(await client.store.measure()).toBe(size);
+
+      await client.store.clear();
+      expect(await readdir(storage)).toEqual(["other"]);
+      expect(await replayed([user("Go"), earlier, user("Again")])).toMatchObject([{ content: DONE }]);
+      expect(await client.store.measure()).toBeGreaterThan(0);
+    });
+
+    // Windows reports a file in place of a folder as if nothing was there.
+    it.skipIf(process.platform === "win32")("are not said to be deleted if that failed", async () => {
+      const file = join(storage, "file");
+      await writeFile(file, "not a folder");
+      const { store, logs, dispose } = createClient(gateway.url, TOKEN, file);
+      onTestFinished(async () => void dispose());
+      expect(await store.measure()).toBeUndefined();
+      await expect(store.clear()).rejects.toThrow(/^Some of the saved thinking could not be deleted/);
+      expect(logs.join()).toContain("Could not delete all saved reasoning: ENOTDIR");
+      // The path would contain the name of the user.
+      expect(logs.join()).not.toContain(storage);
     });
 
     it("are deleted although one of them is gone in the meantime", async () => {
