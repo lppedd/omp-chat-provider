@@ -25,7 +25,7 @@ export type ModelRow = QuickPickItem & {
  */
 export const UNSET_ROW: ModelRow = {
   label: "$(circle-slash) Unset Model",
-  detail: "VS Code uses a GitHub Copilot model by default, or none if you are not signed in",
+  detail: "VS Code uses a GitHub Copilot model by default, or none if you are not signed in.",
 };
 
 /**

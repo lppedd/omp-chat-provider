@@ -358,7 +358,7 @@ export class ManagementWizard {
   private async askUtility(state: UtilityState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "Set Utility Models",
-      placeholder: "Besides your chat model, VS Code uses two more for smaller jobs. Pick the one to set",
+      placeholder: "Besides your chat model, VS Code uses two more for smaller jobs. Pick the one to set.",
       items: utilityRows((setting) => this.utilityModels.getModelName(setting, this.registry.models)),
       isActive: (row) => row.setting === state.active,
       canGoBack: state.back !== undefined,
