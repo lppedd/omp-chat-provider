@@ -14,7 +14,7 @@ import { checkUrl, ExtensionSettings } from "../src/extension/settings.ts";
 import { createClient } from "./support/client.ts";
 import { MODEL, startGateway, TOKEN } from "./support/gateway.ts";
 import { GO_BACK, scriptedUser } from "./support/user.ts";
-import { QuickInput, QuickInputButtons, settings } from "./support/vscode.ts";
+import { QuickInput, QuickInputButtons, settings, workspaceSettings } from "./support/vscode.ts";
 
 const ONE = { label: "One" };
 const TWO = { label: "Two" };
@@ -159,6 +159,7 @@ describe("the commands", () => {
 
   beforeEach(async () => {
     settings.clear();
+    workspaceSettings.clear();
     openWhileSaving = [];
     gateway = await startGateway();
     client = createClient(gateway.url, TOKEN);
@@ -461,6 +462,22 @@ describe("the commands", () => {
     // Another extension's model, and an effort that the model no longer has.
     const unknown = ["other/model", `${id}:utility-gone`] as const;
     expect(await descriptions(...unknown)).toEqual(unknown);
+  });
+
+  it("say if the workspace has its own utility model", async () => {
+    const show = vi.spyOn(window, "showInformationMessage").mockClear();
+    const warn = vi.spyOn(window, "showWarningMessage").mockClear();
+    const entry = `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`;
+    workspaceSettings.set("chat.utilityModel", entry);
+    const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "High");
+    expect(shown[0]!.items[1].description).toBe(`${MODEL.name} (Low)`);
+    expect(settings.get("chat.utilityModel")).toBe(entry.replace("low", "high"));
+    expect(show).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.lastCall![0]).toMatch(/^This only affects your user settings\. The Utility Model is also set/);
+
+    await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "Low");
+    expect(show.mock.lastCall![0]).toContain("VS Code now uses");
   });
 
   it("explain why there are no models to choose from", async () => {

@@ -79,7 +79,8 @@ out, it uses none, and Local chats ask you to set the missing one until both are
 model.
 
 The command changes `chat.utilitySmallModel` and `chat.utilityModel` in your VS Code user settings. If a workspace has its own settings for
-these models, VS Code uses those there, except in Copilot chats, where only your user settings count.
+these models, the command shows those, but doesn't change them. VS Code uses them there too, except in Copilot chats, where only your user
+settings count.
 
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
 

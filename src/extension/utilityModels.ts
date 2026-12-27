@@ -81,13 +81,31 @@ export class UtilityModels {
    */
   async setModel(setting: UtilityModelSetting, model: OmpModel, effort?: string): Promise<void> {
     const id = effort === undefined ? model.id : utilityModelId(model.id, effort);
-    await workspace.getConfiguration("chat").update(setting, PREFIX + id, ConfigurationTarget.Global);
-    void window.showInformationMessage(`VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
+    await save(setting, PREFIX + id, `VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
   }
 
   dispose(): void {
     this.subscription.dispose();
     this.changed.dispose();
+  }
+}
+
+/**
+ * Saves an entry in the user's settings, and shows the message.
+ *
+ * Another entry can win over it, usually one of the workspace. We leave that alone, because
+ * it is often shared with others, and show a warning instead of the message. VS Code then
+ * uses the other one, except in Copilot chats, which only look at the user's settings.
+ */
+async function save(setting: UtilityModelSetting, entry: string, message: string): Promise<void> {
+  await workspace.getConfiguration("chat").update(setting, entry, ConfigurationTarget.Global);
+
+  if (getEntry(setting) === entry) {
+    void window.showInformationMessage(message);
+  } else {
+    void window.showWarningMessage(
+      `This only affects your user settings. The ${UTILITY_NAMES[setting]} is also set elsewhere, for example in this workspace.`,
+    );
   }
 }
 

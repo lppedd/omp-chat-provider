@@ -200,6 +200,19 @@ try {
   await until("the model of the workspace", () => hasModel(`omp-chat-provider/${MODEL}:utility-low`));
   await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilitySmallModel": lowEffort }));
   await until("the model of the user", () => hasModel(lowEffort));
+  // The command only ends once the list is closed.
+  void run("ompChatProvider.setUtilityModels").catch(() => {});
+  await until("the utility models again", () => shows(".quick-input-widget", "Used rarely"));
+  await window.page.click("Utility Model");
+  await until("the list of models again", () => shows(".quick-input-widget", "per 1M tokens"));
+  await window.page.type(UTILITY_MODEL);
+  await until("the typed model again", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await window.page.press("Enter", 13);
+  await until("the efforts again", () => shows(".quick-input-widget", "Set Utility Thinking Effort", "Low"));
+  await window.page.click("Low");
+  await until("the warning", () => shows(".notifications-toasts", "This only affects your user settings"));
+  await screenshot("workspace-model");
+  pass("a warning if the workspace has its own utility model");
 
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: {
