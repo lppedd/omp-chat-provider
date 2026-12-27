@@ -38,6 +38,7 @@ the sentences that we remove. [updateCopilotMentions.md](updateCopilotMentions.m
   only what the official types lack, `settings` and `workspaceSettings`.
 - `test/support/gateway.ts` is the mock gateway, and `test/support/client.ts` connects the extension's components to a gateway without
   VS Code.
+- `test/extension.test.ts` runs the real `activate`, with the stand-in and the mock gateway.
 - `test/live/stack.ts` starts the real broker and gateway against scripted APIs of Anthropic, Kimi and OMP's own pass.
 - `test/live/vscode.ts` and `test/live/prompts.ts` run without a build step, because Node 22.18 and newer ignore types. This only works
   for types that can simply be left out, so use no enums or parameter properties in them and the files they import.

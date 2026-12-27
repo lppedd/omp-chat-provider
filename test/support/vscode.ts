@@ -185,7 +185,17 @@ export class QuickInput {
 
 export const QuickInputButtons = { Back: {} };
 
+export const version = "1.151.1";
+export const env = {};
+export const lm = { registerLanguageModelChatProvider: () => ({ dispose() {} }) };
+
 export const window = {
+  createOutputChannel: () => ({
+    debug() {},
+    info() {},
+    warn() {},
+    error() {},
+  }),
   createStatusBarItem: () => ({
     name: "",
     text: "",

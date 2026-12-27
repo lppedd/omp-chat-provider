@@ -112,6 +112,22 @@ describe("the connection to the gateway", () => {
       expect(changed).not.toHaveBeenCalled();
     });
 
+    it("is reported again after the address and the token were saved, also if that failed", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      await endpoint.save(NEW, "secret");
+      await extensionSettings.setGatewayUrl(OLD);
+      expect(changed).toHaveBeenCalledTimes(2);
+
+      vi.spyOn(stored, "set").mockImplementationOnce(() => {
+        throw new Error("locked");
+      });
+      // This still changes the address.
+      await expect(endpoint.save(NEW, "other")).rejects.toThrow("locked");
+      await extensionSettings.setGatewayUrl(OLD);
+      expect(changed).toHaveBeenCalledTimes(4);
+    });
+
     it("makes VS Code ask for the models again if it concerns the utility models", async () => {
       const client = createClient(OLD, undefined);
       const changed = vi.fn();

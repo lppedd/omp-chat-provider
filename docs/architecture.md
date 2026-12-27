@@ -56,8 +56,9 @@ explains much of what follows.
 
 - A component is a class with one job, registered in `src/extension.ts` with one instance per window. It gets what it needs through its
   constructor, with decorators: `@Inject(ModelRegistry) private readonly registry: ModelRegistry`. Don't use `inject()` in fields.
-- The compiler does not check that the token fits the parameter's type, or that a component is registered. Register new components in
-  `test/support/client.ts` too, or cover them in `test:vscode`, which starts the real container.
+- The compiler does not check that the token fits the parameter's type, or that a component is registered. `test/extension.test.ts` fails
+  if one that others need is missing in `src/extension.ts`. A new `INoticeSource` needs a check of its own there, because nothing else fails
+  without it. Register new components in `test/support/client.ts` too if tests need them.
 - A component listens itself to what it depends on, such as settings, and disposes its listeners. It exists only once something asks for it,
   so `src/extension.ts` must create, directly or through others, whatever has to listen from the start.
 - `deactivate` disposes the container, which calls `dispose()` on every component it has created. VS Code waits for it, so a `dispose()` may
