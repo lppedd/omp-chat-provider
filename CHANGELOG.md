@@ -6,6 +6,8 @@
 - If tools are added during a chat with GPT-5.4 or newer, the chat so far can stay in the prompt cache, so that it isn't charged at the full
   price again. This is only for models used with an API key of OpenAI, or with OpenCode Go, not for a ChatGPT login or another address of
   OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.
+- An address of the gateway that ends with `?` or `#` is refused with the reason. Before, the extension said that the server is not an OMP
+  gateway.
 
 ## 0.7.0
 
