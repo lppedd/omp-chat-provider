@@ -16,10 +16,11 @@ Only one kind gets a change: OMP is told not to store that request in the provid
 
 **Why the first two stay as they are.** Providers charge little for the part of a request that is the same as in a recent
 one. The captured requests were identical to the chat request before them, up to the added message: same model, tools, system
-prompt, history and effort, also with an effort chosen by the user (live). In the Local harness the summary even
-leaves at the same moment as the next chat request. Leaving out the tools would be expensive: they come first in the prompt, so
-nothing after them could come from the cache. OMP doesn't repair that: without tools, its request shared no part with the one
-before (live).
+prompt, history and effort, also with an effort chosen by the user (live). In the Local harness the summary even leaves at
+the same moment as the next chat request. There, Copilot Chat leaves out our markers, so the thinking of earlier turns comes
+from the saved copy, see [architecture.md](architecture.md). Without it, the requests differ from the first reply of an
+earlier turn on (live). Leaving out the tools would be expensive: they come first in the prompt, so nothing after them could
+come from the cache. OMP doesn't repair that: without tools, its request shared no part with the one before (live).
 
 The input of a summary of 800,000 tokens costs this much at Anthropic's prices for Claude Opus 5.6 and Haiku 5.5 of
 2026-12-23. This is calculated, not measured:

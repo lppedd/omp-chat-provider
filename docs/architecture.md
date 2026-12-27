@@ -101,21 +101,33 @@ explains much of what follows.
   tool calls do: they are known only after the text, so every answer would end with one.
 - `COPILOT_STRIP_REASONING_ON_RESUME=false` in VS Code's environment stops Copilot from stripping. An extension cannot set it, and it is only
   mentioned in the runtime's type definitions, so nothing here depends on it.
-- **Replies of Local chats are saved too**, because Copilot Chat sends a `_conversationId` as well (live). They are never read again: a marker
-  already has the whole state. In Local, a reply without a marker of ours comes from another provider, even if it has the same text.
+- **Local chats need the saved copy around a summary.** Copilot Chat sends a `_conversationId` as well (live). It leaves out all markers when it
+  summarizes a chat in the background. After that, the replies written while the summary was made, and usually the one just before, stay in
+  the chat, but without their markers (both live, the reason in `extChatEndpoint.ts`). The copy brings their reasoning back, and the prompt
+  cache stays useful. A marker already has the whole state, so replies with one are not looked up.
+- **Any reply in Local can lack its marker, not only the oldest ones.** VS Code can lose a summary when it restarts, if the turn that first used
+  it was sent again or ended with an error. The replies from before the summary then have their markers again, but those from after it don't (live).
+  So the place of a reply without a marker doesn't tell whether it is ours.
+- **In Local, a reply of another provider can get our reasoning** if it has the same text as one of ours that is no longer in the chat, or that
+  has lost its marker, and answers the same words (live). If it has tool calls, their ids must be the same too, and if the provider uses the same
+  ids again, the user's words don't matter (live). Local's messages only contain the date, not the time. This is accepted, because it is rare,
+  and the reasoning fits the text.
 
 What the saved copy can't do:
 
 - It cannot restore turns that Copilot compacted or forked into another chat, nor replies with the same text to the same message if one was
   repeated or not saved, or if they are from different subagents. They go out without reasoning.
-- An answer without tool calls is not found if Copilot has kept it, but compacted the last tool call before it. This can happen if the chat goes
-  on while Copilot compacts it (not tried).
+- An answer without tool calls is not found if VS Code has kept it, but summarized the last tool call before it, because the name of the file
+  contains that call's id. In Local, this happens after a turn with a single tool call (live). The answer then has no reasoning until the next
+  summary. If the chat began with the same answer to the same words, it gets the reasoning of that one (live). In Copilot chats, it can happen
+  if the chat goes on while Copilot compacts it (not tried).
 - Equal answers that version 0.7.0 saved stay without reasoning if the chat was edited or compacted, or if a subagent gave the same answer.
   Their copies are matched by order alone, so if their number fits by chance, an answer can get the reasoning of another one, as before.
-- Once the user has cleared the saved thinking, reopened Copilot chats lack the deleted reasoning, and open ones the signatures of text of OpenAI's and
-  Gemini's models. Local chats lose nothing. Rarely, an answer from before gets the reasoning of a later one (tried with the mock gateway). For
-  that, the provider must use the ids of tool calls again, and the later answer must look the same and have two copies, because the message was sent
-  again or a subagent gave the same answer. A reply that could not be saved can cause the same.
+- Once the user has cleared the saved thinking, reopened Copilot chats lack the deleted reasoning, and open ones the signatures of text of
+  OpenAI's and Gemini's models. Local chats only lack it around the next summary. Rarely, an answer from before gets the reasoning of a later one
+  (tried with the mock gateway). For that, the provider must use the ids of tool calls again, and the later answer must look the same and have
+  two copies, because the message was sent again or a subagent gave the same answer. In Local, the same words as message are enough instead of
+  the same ids. A reply that could not be saved can cause the same.
 - It is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 - A message that Copilot merged from several replies goes out without the signatures of its text.
 

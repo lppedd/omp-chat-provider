@@ -140,11 +140,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
-      // In the Local harness, a reply of ours has a marker. One without is from another provider.
       const restored =
-        conversation === undefined || harnessOf(requestInitiator) === "Local"
-          ? undefined
-          : await restoreStates(messages, conversation, this.store, log);
+        conversation === undefined ? undefined : await restoreStates(messages, conversation, this.store, log);
       const request = buildRequest(
         model,
         messages,

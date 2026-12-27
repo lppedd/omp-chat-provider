@@ -443,14 +443,58 @@ describe("the chat provider", () => {
         expect(await signatures([...all, user("Next")])).toEqual([undefined, undefined, undefined, "one"]);
       });
 
-      it("are never used in the Local harness, where only replies of other providers lack a marker", async () => {
-        await answered("dropped", [user("Go")]);
-        gateway.replies = [textReply("Next")];
-        await client.chat(model, [user("Go"), assistant(...user("Done.").content), user("Next")], {
+      it("are found in the Local harness too, which leaves out some markers after a summary", async () => {
+        const local = {
           ...inChat("chat"),
           requestInitiator: "GitHub.copilot-chat",
-        });
-        expect(sent().at(-1).context.messages[1].content).toEqual(DONE);
+        };
+        const history: Message[] = [user("Go")];
+
+        for (const signature of ["one", "two"]) {
+          gateway.replies = [{ events: replyEvents(signed(signature)) }];
+          const parts = await client.chat(model, history, local);
+          history.push(localHistory(parts, false), user(`After ${signature}`));
+        }
+
+        const withoutMarker = (message: Message) =>
+          assistant(...message.content.filter((part) => part instanceof LanguageModelTextPart));
+        const [go, first, afterOne, second, afterTwo] = history as [Message, Message, Message, Message, Message];
+
+        // The background summary has no markers, and the chat that goes on may lack some.
+        // They are the newer ones if VS Code has lost the summary in a restart.
+        for (const messages of [
+          [go, withoutMarker(first), afterOne, withoutMarker(second), afterTwo],
+          [go, withoutMarker(first), afterOne, second, afterTwo],
+          [go, first, afterOne, withoutMarker(second), afterTwo],
+        ]) {
+          gateway.replies = [textReply("Next")];
+          await client.chat(model, messages, local);
+          expect(sent().at(-1).context.messages).toMatchObject([
+            { role: "user" },
+            { content: signed("one") },
+            { role: "user" },
+            { content: signed("two") },
+            { role: "user" },
+          ]);
+        }
+      });
+
+      it("are never used for a second reply in the Local harness", async () => {
+        const local = {
+          ...inChat("chat"),
+          requestInitiator: "GitHub.copilot-chat",
+        };
+        // Another provider gave the first answer. Ours to the same message is the same, and
+        // was given twice, because the message was sent again.
+        const history = [user("Go"), assistant(...user("Done.").content), user("Go")];
+        gateway.replies = ["one", "two"].map((signature) => ({ events: replyEvents(signed(signature)) }));
+        const kept = localHistory(await client.chat(model, history, local), false);
+        await client.chat(model, history, local);
+        gateway.replies = [textReply("Next")];
+        await client.chat(model, [...history, kept, user("Next")], local);
+        const [, foreign, , own] = sent().at(-1).context.messages;
+        expect(own.content).toEqual(signed("one"));
+        expect(foreign.content).not.toEqual(signed("one"));
       });
 
       it("are found if version 0.7.0 saved them, next to newer ones", async () => {

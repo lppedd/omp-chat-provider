@@ -68,8 +68,16 @@ export async function saveState(
  * Looks up the saved states of all replies, except those that arrive with a marker, which
  * already is the whole state.
  *
- * Only the Copilot harness drops the markers. In an open chat, it still sends the
- * reasoning, but not the signatures of text. In a chat that it has reopened, it sends neither.
+ * The Copilot harness drops all markers.
+ * In an open chat, it still sends the reasoning, but not the signatures of text.
+ * In a chat that it has reopened, it sends neither.
+ *
+ * The Local harness leaves out the markers when it summarizes a chat in the background,
+ * and later those of the replies that were written before the summary was ready, but that
+ * it doesn't cover (live, VS Code 1.151.1).
+ * Any reply can lack its marker, not only the oldest ones: VS Code can lose a summary when
+ * it restarts, and then sends the markers from before it, but not those from after it (live).
+ *
  * If a message carries the reasoning of several replies, no saved state describes it, so
  * there is no lookup and `inPartOrder` uses what is there.
  */
@@ -101,10 +109,10 @@ export async function restoreStates(
 }
 
 /**
- * The ids of all replies whose reasoning a message carries.
+ * The ids of all replies whose reasoning a message carries, in thinking parts or a marker.
  */
 function replyIds(message: LanguageModelChatRequestMessage): ReadonlySet<string> {
-  return new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
+  return new Set(message.content.flatMap((part) => (thinkingState(part) ?? markerState(part))?.reply ?? []));
 }
 
 /**
@@ -117,8 +125,10 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
 /**
  * Finds out which saved state belongs to which reply, for replies that look the same.
  *
- * While a chat is open, a message carries the id of its reply with its reasoning, so the
- * right state is certain. For the others, `matchByQuestion` decides.
+ * A message with a marker carries the id of its reply, and so does one with reasoning.
+ * The right state is then certain, and no other reply can have it: OpenAI's reasoning and
+ * messages have ids of their own, which must not be sent twice.
+ * For the others, `matchByQuestion` decides.
  */
 function matchStates(
   replies: readonly EarlierReply[],
