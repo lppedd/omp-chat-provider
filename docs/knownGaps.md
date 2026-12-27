@@ -162,6 +162,9 @@ don't appear in VS Code.
 **What is missing.** Text files and images in the formats PNG, JPEG, GIF and WebP reach the model. For any other attachment, such as a PDF or a BMP
 image, the model only gets a note that something was left out.
 
+In the Local harness, a PDF doesn't even reach the extension, and the model gets no note (live). VS Code marks the file in yellow, but not for Claude,
+GPT-5 and GPT-6: it takes for granted that they get the PDF, and then loses it on the way to the extension (live with Claude, otherwise source).
+
 **Why.** OMP's own message format has text, images, audio and references to videos, but no documents (source, `UserContentBlock` in OMP's `types.ts`).
 
 **What you can do.** Convert the PDF to text or images, or let the model read it with a tool. Closing the gap needs a new kind of content in OMP.

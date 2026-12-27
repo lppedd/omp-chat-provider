@@ -45,6 +45,24 @@ describe("the model registry", () => {
     server.close();
   });
 
+  it("gives VS Code the family without the maker and the region", async () => {
+    const families = {
+      "claude-opus-5-5": "claude-opus-5-5",
+      "anthropic/claude-opus-5-5": "claude-opus-5-5",
+      "anthropic.claude-opus-5-5": "claude-opus-5-5",
+      "us.anthropic.claude-opus-5-5": "claude-opus-5-5",
+      "us-gov.openai.gpt-oss-20b-1:0": "gpt-oss-20b-1:0",
+      "global.xai.grok-4.6": "grok-4.6",
+      "openai-gpt-5.1": "gpt-5.1",
+      "gpt-6.1-sol": "gpt-6.1-sol",
+      "qwen3.5-coder": "qwen3.5-coder",
+    };
+    gateway.models = Object.keys(families).map((id) => ({ ...MODEL, id: id }));
+    release();
+    const models = await client.models();
+    expect(Object.fromEntries(models.map((model) => [model.version, model.family]))).toEqual(families);
+  });
+
   describe("a refresh that is running", () => {
     it("ends before VS Code's request to add the provider asks for an address", async () => {
       const run = vi.spyOn(commands, "executeCommand");

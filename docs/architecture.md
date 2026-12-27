@@ -133,6 +133,10 @@ What the saved copy can't do:
 - **`maxContextWindowTokens` must be the sum of input and output.** The Copilot harness keeps the input within what the output leaves of it, and doesn't
   even send a request if that is nothing (live). So VS Code shows 200K for Claude Haiku 5.5, of which 100K are for the input.
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
+- **The Local harness picks its system prompt by a model's `family`** (live). It recognizes Claude, GPT and Grok only at the start of the name, so
+  `modelFamily` removes the maker and region that Bedrock and others put in front. MiniMax, Kimi, GLM 4.6 and GLM 4.7 are also found behind them
+  (source). Venice writes `gpt-56` for GPT-5.6, which therefore gets the prompt for GPT-6, as other GPT models do that VS Code doesn't know (live).
+  Copilot Chat decides more by the family, such as whether it accepts a PDF (live). The Copilot harness ignores the family (live).
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).
 - **VS Code has two utility models, and neither stands in for the other.** `chat.utilitySmallModel` does nearly all jobs, in both harnesses:
