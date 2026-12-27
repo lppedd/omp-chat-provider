@@ -495,6 +495,21 @@ describe("the commands", () => {
     expect(await highlighted("")).toEqual([undefined, undefined]);
   });
 
+  it("unset a utility model", async () => {
+    const show = vi.spyOn(window, "showInformationMessage");
+    settings.set("chat.utilitySmallModel", "other/model");
+    settings.set("chat.utilityModel", `omp-chat-provider/${MODEL.provider}/${MODEL.id}:utility-low`);
+    const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", "Unset Model");
+    expect(shown[1]!.items.map((item) => item.label)).toEqual(["$(circle-slash) Unset Model", MODEL.name]);
+    expect([...settings]).toEqual([["chat.utilitySmallModel", "other/model"]]);
+    expect(show.mock.lastCall![0]).toBe("The Utility Model is no longer set.");
+
+    const again = await run(CommandId.SetUtilityModels, "Utility Model");
+    expect(again.shown[1]!.items.map((item) => item.label)).toEqual([MODEL.name]);
+    await run(CommandId.SetUtilityModels, "Utility Small Model", "Unset Model");
+    expect(settings.size).toBe(0);
+  });
+
   it("say if the workspace has its own utility model", async () => {
     const show = vi.spyOn(window, "showInformationMessage").mockClear();
     const warn = vi.spyOn(window, "showWarningMessage").mockClear();
@@ -503,12 +518,27 @@ describe("the commands", () => {
     const { shown } = await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "High");
     expect(shown[0]!.items[1].description).toBe(`${MODEL.name} (Low)`);
     expect(settings.get("chat.utilityModel")).toBe(entry.replace("low", "high"));
+    await run(CommandId.SetUtilityModels, "Utility Model", "Unset Model");
+    expect(settings.size).toBe(0);
     expect(show).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.lastCall![0]).toMatch(/^This only affects your user settings\. The Utility Model is also set/);
 
     await run(CommandId.SetUtilityModels, "Utility Model", MODEL.name, "Low");
     expect(show.mock.lastCall![0]).toContain("VS Code now uses");
+  });
+
+  it("offer to unset a utility model only if the user's settings have one", async () => {
+    const first = async () => {
+      const { shown } = await run(CommandId.SetUtilityModels, "Utility Model");
+      return shown[1]!.items[0].label;
+    };
+
+    workspaceSettings.set("chat.utilityModel", "other/model");
+    expect(await first()).toBe(MODEL.name);
+    settings.set("chat.utilityModel", "other/model");
+    workspaceSettings.set("chat.utilityModel", "");
+    expect(await first()).toContain("Unset Model");
   });
 
   it("explain why there are no models to choose from", async () => {

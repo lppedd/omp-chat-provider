@@ -194,8 +194,18 @@ try {
   await until("the utility models again", () => shows(".quick-input-widget", "Used rarely", "(Low)"));
   await window.page.click("Utility Model");
   await until("the model that is set", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
-  await window.page.press("Escape", 27);
-  pass("the utility model that is set highlighted in the list");
+  await screenshot("unset-model");
+  // If the list has scrolled down to that model, the first entry is out of sight.
+  await window.page.type("unset");
+  await until("the entry to unset the model", () => shows(".monaco-list-row.focused", "Unset Model"));
+  await window.page.press("Enter", 13);
+  await until("only the usual models again", async () => !(await hasModel(lowEffort)));
+  const unset = JSON.parse(await readFile(settingsFile, "utf8"));
+  assert(!("chat.utilityModel" in unset));
+  assert.equal(unset["chat.utilitySmallModel"], settings["chat.utilitySmallModel"]);
+  await until("the message", () => shows(".notifications-toasts", "The Utility Model is no longer set."));
+  await writeFile(settingsFile, JSON.stringify(settings));
+  pass("a utility model unset");
 
   await mkdir(join(workspace, ".vscode"));
   await writeFile(

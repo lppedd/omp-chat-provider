@@ -118,7 +118,13 @@ export const workspace = {
     inspect: (key: string) => ({ globalValue: settings.get(`${section}.${key}`) }),
     update: async (key: string, value: unknown, target?: number) => {
       const changed = target === ConfigurationTarget.Workspace ? workspaceSettings : settings;
-      changed.set(`${section}.${key}`, value);
+
+      if (value === undefined) {
+        changed.delete(`${section}.${key}`);
+      } else {
+        changed.set(`${section}.${key}`, value);
+      }
+
       settingChanged.fire({ affectsConfiguration: (other) => other === `${section}.${key}` });
     },
   }),

@@ -78,9 +78,9 @@ If you only want to set one, set the small one. For a model that isn't set, VS C
 out, it uses none, and Local chats ask you to set the missing one until both are set. The summary of a long chat comes from the chat's own
 model.
 
-The command changes `chat.utilitySmallModel` and `chat.utilityModel` in your VS Code user settings. If a workspace has its own settings for
-these models, the command shows those, but doesn't change them. VS Code uses them there too, except in Copilot chats, where only your user
-settings count.
+The command changes `chat.utilitySmallModel` and `chat.utilityModel` in your VS Code user settings. To unset a model, run it again, pick the
+same one and choose **Unset Model**, the first entry of the list. If a workspace has its own settings for these models, the command shows
+those, but doesn't change them. VS Code uses them there too, except in Copilot chats, where only your user settings count.
 
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
 

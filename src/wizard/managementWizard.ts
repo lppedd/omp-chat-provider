@@ -18,7 +18,7 @@ import { Quotas } from "../quota/quotas.ts";
 import { errorMessage, plainText } from "../shared.ts";
 import { timeZone } from "../time.ts";
 import { BACK, Panel } from "./panel.ts";
-import { modelRows, quotaRows, utilityRows } from "./rows.ts";
+import { modelRows, quotaRows, UNSET_ROW, utilityRows } from "./rows.ts";
 
 /**
  * The lists and input boxes that the wizard can show.
@@ -358,14 +358,13 @@ export class ManagementWizard {
   }
 
   /**
-   * Asks for a utility model. The one that is set is highlighted or, after going back, the
-   * row that was picked.
+   * Asks for a utility model, or offers to unset the one that is set. That one is
+   * highlighted or, after going back, the row that was picked.
    */
   private async askModel(state: ModelState): Promise<Next> {
     const { setting, active } = state;
     const advice = setting === "utilitySmallModel" ? "small, fast model" : "model";
-    const rows =
-      state.rows ?? this.connection.refresh().then(() => modelRows(this.registry.models, this.connection.error));
+    const rows = state.rows ?? this.loadModelRows(setting);
     const isCurrent = (row: ModelRow): boolean =>
       row.model !== undefined && this.utilityModels.hasModel(setting, row.model);
     const picked = await this.panel.pick({
@@ -378,6 +377,11 @@ export class ManagementWizard {
 
     if (picked === undefined || picked === BACK) {
       return picked;
+    }
+
+    if (picked === UNSET_ROW) {
+      await this.utilityModels.unsetModel(setting);
+      return undefined;
     }
 
     const { model } = picked;
@@ -397,6 +401,12 @@ export class ManagementWizard {
       model: model,
       back: { ...state, rows: await rows, active: picked },
     };
+  }
+
+  private async loadModelRows(setting: UtilityModelSetting): Promise<ModelRow[]> {
+    await this.connection.refresh();
+    const rows = modelRows(this.registry.models, this.connection.error);
+    return this.utilityModels.isSetByUser(setting) ? [UNSET_ROW, ...rows] : rows;
   }
 
   private async askEffort(state: EffortState): Promise<Next> {

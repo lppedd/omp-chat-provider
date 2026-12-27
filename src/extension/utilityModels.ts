@@ -66,6 +66,14 @@ export class UtilityModels {
   }
 
   /**
+   * Whether the user's settings have a model, even one of another extension. Only such a model
+   * can be unset, because we leave the workspace's settings alone.
+   */
+  isSetByUser(setting: UtilityModelSetting): boolean {
+    return getUserEntry(setting) !== undefined;
+  }
+
+  /**
    * Whether a setting has this model, with whatever effort.
    */
   hasModel(setting: UtilityModelSetting, model: OmpModel): boolean {
@@ -99,6 +107,15 @@ export class UtilityModels {
     await save(setting, PREFIX + id, `VS Code now uses ${model.name} for ${UTILITY_JOBS[setting]}.`);
   }
 
+  /**
+   * Removes the model from one of the user's settings. VS Code's settings editor can't do
+   * that for our hidden copies: it doesn't list them, so it shows "Default" instead, and
+   * choosing that changes nothing.
+   */
+  async unsetModel(setting: UtilityModelSetting): Promise<void> {
+    await save(setting, undefined, `The ${UTILITY_NAMES[setting]} is no longer set.`);
+  }
+
   dispose(): void {
     this.subscription.dispose();
     this.changed.dispose();
@@ -106,13 +123,13 @@ export class UtilityModels {
 }
 
 /**
- * Saves an entry in the user's settings, and shows the message.
+ * Saves an entry in the user's settings, or removes the one there, and shows the message.
  *
  * Another entry can win over it, usually one of the workspace. We leave that alone, because
  * it is often shared with others, and show a warning instead of the message. VS Code then
  * uses the other one, except in Copilot chats, which only look at the user's settings.
  */
-async function save(setting: UtilityModelSetting, entry: string, message: string): Promise<void> {
+async function save(setting: UtilityModelSetting, entry: string | undefined, message: string): Promise<void> {
   await workspace.getConfiguration("chat").update(setting, entry, ConfigurationTarget.Global);
 
   if (getEntry(setting) === entry) {

@@ -13,9 +13,19 @@ import { errorMessage, plainText, withoutUndefined } from "../shared.ts";
  */
 export type ModelRow = QuickPickItem & {
   /**
-   * Missing in the row that explains why there are no models.
+   * Missing in `UNSET_ROW` and in the row that explains why there are no models.
    */
   readonly model?: OmpModel;
+};
+
+/**
+ * The first row of the list of models, if the user has set the utility model. The label
+ * doesn't say which one, because with "Utility Small Model" in it, typing "small" to find a
+ * model would highlight this row.
+ */
+export const UNSET_ROW: ModelRow = {
+  label: "$(circle-slash) Unset Model",
+  detail: "VS Code uses a GitHub Copilot model by default, or none if you are not signed in",
 };
 
 /**
