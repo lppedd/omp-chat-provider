@@ -64,7 +64,8 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
   exactly.
 - The Copilot chat again after Copilot reopened it, and after a restart of VS Code, with the reasoning of all turns intact. The test also
   checks that Copilot did strip the reasoning, so that it cannot pass by accident.
-- The message ids and phases of an OpenAI model over two turns in the Copilot harness.
+- A Copilot chat with an OpenAI model over two turns and after a restart of VS Code, with its reasoning, the ids and phases of its messages
+  and the ids of its tool calls unchanged.
 - Two Local chats with an OpenAI model that start the same, each with a name of its own in all its requests.
 - `/compact` in both harnesses: Copilot's request uses the prompt cache, and Local's stays out of it.
 - VS Code's prompt unchanged by default, and without the mentions of Copilot with `removeCopilotMentions` on, with a Claude model in the
@@ -76,7 +77,7 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 
 ### `npm run test:gateway`
 
-Tool chats with returned thinking for a newer and an older Claude model, OpenAI's message ids and phases, the names of Local chats,
+Tool chats with returned thinking for a newer and an older Claude model, an OpenAI model's replies, the names of Local chats,
 parallel tool calls, a tool call that is cut off at the output limit, images in a format that OMP refuses, and quotas. The
 history of both harnesses is imitated.
 

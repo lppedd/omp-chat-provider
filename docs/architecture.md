@@ -75,6 +75,10 @@ explains much of what follows.
   request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids, or the last tool call before
   it. Replies that match are told apart by their order. If more or fewer were saved than the history has, none is restored: wrong reasoning is
   worse than none.
+- **Reopening also changes the ids of tool calls**: `call_1|fc_1`, as OMP names those of OpenAI's models, becomes `call_1_fc_1` (live). So ids
+  are compared by `comparableCallId`, and the original goes back to OMP for the call and its result. Otherwise the request would differ from
+  the ones before it, and the prompt cache would be lost. Copilot can still change the start of a request itself: it adds a line to the
+  system prompt when some tools arrive, and after a restart it moves its reminder of deferred tools to the end (live).
 - **The same copy returns the signatures of text in open Copilot chats**: OpenAI's message id and phase, and Gemini's `thoughtSignature`. The
   Agent Host has no place for them. An open chat's thinking parts carry the random id of their reply, so the copy with that id is used. A reply
   without thinking has no id and is matched by order, as in a reopened chat. The signatures can't go into an empty thinking part, as those of

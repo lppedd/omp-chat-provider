@@ -19,8 +19,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   ANSWER,
   lastText,
-  phaseProblems,
   reasoningProblems,
+  replyProblems,
   startStack,
   SUMMARY_REQUESTS,
   UTILITY_ANSWER,
@@ -204,22 +204,7 @@ try {
   );
   pass("Copilot harness: reasoning intact over three turns, although the chat was reopened");
 
-  await window.restart();
-  await until("the chat in the list of sessions", () => window.page.click(UTILITY_ANSWER));
-  await until("the old chat", () =>
-    window.page.evaluate(
-      `document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`,
-    ),
-  );
-  // VS Code is still registering tools. If some came between the next turn and the
-  // request for a summary, that request would rightly differ from the turn.
-  await sleep(5000);
-  const drops = await droppedReasoning(window);
-  await copilot.turn("Look around after the restart.");
-  assert(
-    (await droppedReasoning(window)) > drops,
-    "The Copilot harness kept the reasoning itself, so this run proves nothing.",
-  );
+  await afterRestart(() => copilot.turn("Look around after the restart."));
   pass("Copilot harness: reasoning of all turns intact after a restart of VS Code");
 
   const copilotSummary = await copilot.compact(SUMMARY_REQUESTS.copilot);
@@ -263,16 +248,21 @@ try {
       id: `omp-chat-provider/${OPENAI_MODEL}`,
     },
   });
-  await gpt.ask("Look around.");
-  await gpt.ask("Look around again.");
-  const gptRequests = await until("the requests to the OpenAI model", () => {
-    const chat = stack.openAiRequests.filter((body) => body.tools?.length);
-    return chat.length === 6 && chat;
-  });
-  assert.equal(gptRequests.at(-1)!.input.filter((item) => item.role === "assistant").length, 5);
-  assert.deepEqual(phaseProblems(gptRequests), []);
-  assertNoMentions(gptRequests.at(-1));
-  pass("Copilot harness: ids and phases of an OpenAI model's messages intact over two turns");
+  const gptTurn = async (query: string, turns: number) => {
+    await gpt.ask(query);
+    const requests = await until(`the requests of turn ${turns} to the OpenAI model`, () => {
+      const chat = stack.openAiRequests.filter((body) => body.tools?.length);
+      return chat.length === 3 * turns && chat;
+    });
+    assert.equal(requests.at(-1)!.input.filter((item) => item.role === "assistant").length, 3 * turns - 1);
+    assert.deepEqual(replyProblems(requests), []);
+    assertNoMentions(requests.at(-1));
+  };
+
+  await gptTurn("Look around.", 1);
+  await gptTurn("Look around again.", 2);
+  await afterRestart(() => gptTurn("Look around after the restart.", 3));
+  pass("Copilot harness: replies of an OpenAI model intact over two turns, and after a restart of VS Code");
 
   const names: Array<Array<string | undefined>> = [];
 
@@ -303,6 +293,29 @@ try {
   assert.equal(await until("the commit message", () => run("commitMessage")), UTILITY_ANSWER);
   assert.equal(stack.requests[before]?.model, UTILITY_MODEL.split("/")[1]);
   pass("commit message from the utility model");
+
+  /**
+   * Restarts VS Code, opens the latest chat of the Copilot harness again and sends a message
+   * with `turn`. Copilot must have dropped the reasoning, or the turn would prove nothing.
+   */
+  async function afterRestart(turn: () => Promise<void>): Promise<void> {
+    await window.restart();
+    await until("the chat in the list of sessions", () => window.page.click(UTILITY_ANSWER));
+    await until("the old chat", () =>
+      window.page.evaluate(
+        `document.querySelector('.interactive-session')?.innerText.includes(${JSON.stringify(ANSWER)})`,
+      ),
+    );
+    // VS Code is still registering tools. If some came between the turn and a request for a
+    // summary after it, that request would rightly differ from the turn.
+    await sleep(5000);
+    const drops = await droppedReasoning(window);
+    await turn();
+    assert(
+      (await droppedReasoning(window)) > drops,
+      "The Copilot harness kept the reasoning itself, so this run proves nothing.",
+    );
+  }
 
   /**
    * Opens a new chat in one of the harnesses. `turn` sends a message, waits for the

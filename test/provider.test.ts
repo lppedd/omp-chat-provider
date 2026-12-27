@@ -206,11 +206,20 @@ describe("the chat provider", () => {
     const inChat = (id: string) => ({ tools: [TOOL], modelOptions: { _conversationId: id } });
     const DONE = [{ type: "text", text: "Done." }];
 
+    // Copilot also replaces the `|` in the ids of tool calls, and in those of their results.
+    const reopenedId = (id: string) => id.replaceAll("|", "_");
+
     const reopened = (parts: Awaited<ReturnType<typeof client.chat>>) => {
       const message = copilotHistory(parts);
       return {
         ...message,
-        content: message.content.filter((part) => !(part instanceof LanguageModelThinkingPart)),
+        content: message.content
+          .filter((part) => !(part instanceof LanguageModelThinkingPart))
+          .map((part) =>
+            part instanceof LanguageModelToolCallPart
+              ? new LanguageModelToolCallPart(reopenedId(part.callId), part.name, part.input)
+              : part,
+          ),
       };
     };
 
@@ -240,7 +249,7 @@ describe("the chat provider", () => {
         { type: "text", text: "Two.\n" },
         { ...CALL, thoughtSignature: "gemini-sig" },
       ];
-      const history = [user("Go"), await reply(content), toolResult(CALL.id, "x")];
+      const history = [user("Go"), await reply(content), toolResult(reopenedId(CALL.id), "x")];
       history.push(await reply([THINKING, ...DONE], history), user("Again"));
       const restarted = createClient(gateway.url, TOKEN, storage);
       const messages = await replayed(history, "chat", restarted);
@@ -251,6 +260,11 @@ describe("the chat provider", () => {
         provider: MODEL.provider,
         model: MODEL.id,
         credentialId: 7,
+      });
+      // The result goes back with the original id too, or it would belong to no call.
+      expect(sent().at(-1).context.messages[2]).toMatchObject({
+        toolCallId: CALL.id,
+        toolName: CALL.name,
       });
     });
 

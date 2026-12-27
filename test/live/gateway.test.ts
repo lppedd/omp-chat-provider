@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LanguageModelDataPart } from "vscode";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
-import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, phaseProblems, reasoningProblems, startStack } from "./stack.ts";
+import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, reasoningProblems, replyProblems, startStack } from "./stack.ts";
 
 describe("the extension with a real gateway", () => {
   let stack: Awaited<ReturnType<typeof startStack>>;
@@ -74,7 +74,7 @@ describe("the extension with a real gateway", () => {
   }
 
   for (const [harness, toHistory] of Object.entries({ Local: localHistory, Copilot: copilotHistory })) {
-    it(`returns the ids and phases of OpenAI's messages in the ${harness} harness`, async () => {
+    it(`returns the replies of an OpenAI model unchanged in the ${harness} harness`, async () => {
       const storage = await mkdtemp(join(tmpdir(), "omp-replies-"));
       const { client, model } = await connect("stencil/openai/gpt-6.1-terra", storage);
       const before = stack.openAiRequests.length;
@@ -95,7 +95,7 @@ describe("the extension with a real gateway", () => {
 
       const requests = stack.openAiRequests.slice(before);
       expect(requests.at(-1)!.input.filter((item) => item.role === "assistant")).toHaveLength(5);
-      expect(phaseProblems(requests)).toEqual([]);
+      expect(replyProblems(requests)).toEqual([]);
       client.dispose();
       await rm(storage, { recursive: true, force: true });
     });

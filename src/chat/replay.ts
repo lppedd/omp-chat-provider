@@ -163,6 +163,17 @@ export function isOpaque(block: WireBlock): boolean {
 }
 
 /**
+ * The id of a tool call in a form that can be compared with the one in VS Code's history.
+ *
+ * When the Agent Host reopens a session, the Copilot runtime replaces special characters in
+ * the ids by `_`, as seen with VS Code 1.151.1. OMP's ids for OpenAI's models have one,
+ * because they consist of OpenAI's two ids of the call, such as `call_1|fc_1`.
+ */
+export function comparableCallId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+/**
  * Packs a state into text that survives VS Code's history: compressed JSON in base64url.
  */
 export function encodeState(state: ReplayState): string {
