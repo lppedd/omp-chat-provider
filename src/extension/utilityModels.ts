@@ -66,6 +66,21 @@ export class UtilityModels {
   }
 
   /**
+   * Whether a setting has this model, with whatever effort.
+   */
+  hasModel(setting: UtilityModelSetting, model: OmpModel): boolean {
+    const entry = getEntry(setting);
+    return entry === PREFIX + model.id || entry?.startsWith(PREFIX + utilityModelId(model.id, "")) === true;
+  }
+
+  /**
+   * Whether a setting has this model with this effort.
+   */
+  hasEffort(setting: UtilityModelSetting, model: OmpModel, effort: string): boolean {
+    return getEntry(setting) === PREFIX + utilityModelId(model.id, effort);
+  }
+
+  /**
    * The name of the model in a setting, or `undefined` if none is set. A model that isn't in
    * `models`, such as one of another extension, is shown as the setting has it.
    */

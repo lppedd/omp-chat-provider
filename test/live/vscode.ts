@@ -189,6 +189,14 @@ try {
   await until("the message", () => shows(".notifications-toasts", "VS Code now uses", "occasional jobs"));
   pass("one of the two utility models set on its own");
 
+  // The command only ends once the list is closed.
+  void run("ompChatProvider.setUtilityModels").catch(() => {});
+  await until("the utility models again", () => shows(".quick-input-widget", "Used rarely", "(Low)"));
+  await window.page.click("Utility Model");
+  await until("the model that is set", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
+  await window.page.press("Escape", 27);
+  pass("the utility model that is set highlighted in the list");
+
   await mkdir(join(workspace, ".vscode"));
   await writeFile(
     join(workspace, ".vscode", "settings.json"),
@@ -200,11 +208,10 @@ try {
   await until("the model of the workspace", () => hasModel(`omp-chat-provider/${MODEL}:utility-low`));
   await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilitySmallModel": lowEffort }));
   await until("the model of the user", () => hasModel(lowEffort));
-  // The command only ends once the list is closed.
   void run("ompChatProvider.setUtilityModels").catch(() => {});
-  await until("the utility models again", () => shows(".quick-input-widget", "Used rarely"));
+  await until("the utility models once more", () => shows(".quick-input-widget", "Used rarely"));
   await window.page.click("Utility Model");
-  await until("the list of models again", () => shows(".quick-input-widget", "per 1M tokens"));
+  await until("the workspace's model in the list", () => shows(".quick-input-widget .monaco-list-row.focused", MODEL));
   await window.page.type(UTILITY_MODEL);
   await until("the typed model again", () => shows(".quick-input-widget .monaco-list-row.focused", UTILITY_MODEL));
   await window.page.press("Enter", 13);

@@ -38,7 +38,7 @@ describe("a panel", () => {
       title: "List",
       placeholder: "",
       items: items,
-      active: TWO,
+      isActive: (item) => item === TWO,
       canGoBack: true,
     });
 
@@ -78,6 +78,14 @@ describe("a panel", () => {
     expect(input.items).toEqual([]);
     await Promise.resolve();
     expect(input).toMatchObject({ busy: false, items: [ONE, TWO] });
+  });
+
+  it("leaves the highlight to VS Code if the user types while it loads", async () => {
+    void pick(Promise.resolve([ONE, TWO]));
+    const input = QuickInput.visible!;
+    input.value = "on";
+    await Promise.resolve();
+    expect(input).toMatchObject({ items: [ONE, TWO], activeItems: [] });
   });
 
   it("keeps all rows if it can't be filtered", async () => {
@@ -462,6 +470,29 @@ describe("the commands", () => {
     // Another extension's model, and an effort that the model no longer has.
     const unknown = ["other/model", `${id}:utility-gone`] as const;
     expect(await descriptions(...unknown)).toEqual(unknown);
+  });
+
+  it.each([
+    ["Utility Small Model", "chat.utilitySmallModel"],
+    ["Utility Model", "chat.utilityModel"],
+  ])("highlight the model and the effort that are set as the %s", async (name, setting) => {
+    gateway.models = ["model", "model-2", "model-3"].map((id) => ({ ...MODEL, id: id, name: id }));
+    await client.connection.reconnect();
+    const highlighted = async (entry: string) => {
+      settings.set(setting, entry);
+      const { shown } = await run(CommandId.SetUtilityModels, name, "model-2");
+      return shown.slice(1).map((step) => step.activeItems[0]?.label);
+    };
+
+    const id = `omp-chat-provider/${MODEL.provider}/model-2`;
+    expect(await highlighted(`${id}:utility-high`)).toEqual(["model-2", "High"]);
+    expect(await highlighted(id)).toEqual(["model-2", undefined]);
+    expect(await highlighted(`omp-chat-provider/${MODEL.provider}/model-3:utility-high`)).toEqual([
+      "model-3",
+      undefined,
+    ]);
+    expect(await highlighted("other/model-2")).toEqual([undefined, undefined]);
+    expect(await highlighted("")).toEqual([undefined, undefined]);
   });
 
   it("say if the workspace has its own utility model", async () => {

@@ -253,7 +253,7 @@ export class ManagementWizard {
       title: "OMP Chat Provider",
       placeholder: this.connectionStatus(),
       items: this.menuEntries(),
-      active: state.active,
+      isActive: (entry) => entry === state.active,
     });
 
     if (picked === undefined || picked === BACK) {
@@ -337,12 +337,11 @@ export class ManagementWizard {
    * Asks which of VS Code's two utility models to set, and shows what they are now.
    */
   private async askUtility(state: UtilityState): Promise<Next> {
-    const rows = utilityRows((setting) => this.utilityModels.getModelName(setting, this.registry.models));
     const picked = await this.panel.pick({
       title: "Set Utility Models",
       placeholder: "Besides your chat model, VS Code uses two more for smaller jobs. Pick the one to set",
-      items: rows,
-      active: rows.find((row) => row.setting === state.active),
+      items: utilityRows((setting) => this.utilityModels.getModelName(setting, this.registry.models)),
+      isActive: (row) => row.setting === state.active,
       canGoBack: state.back !== undefined,
     });
 
@@ -358,16 +357,22 @@ export class ManagementWizard {
     };
   }
 
+  /**
+   * Asks for a utility model. The one that is set is highlighted or, after going back, the
+   * row that was picked.
+   */
   private async askModel(state: ModelState): Promise<Next> {
-    const { setting } = state;
+    const { setting, active } = state;
     const advice = setting === "utilitySmallModel" ? "small, fast model" : "model";
     const rows =
       state.rows ?? this.connection.refresh().then(() => modelRows(this.registry.models, this.connection.error));
+    const isCurrent = (row: ModelRow): boolean =>
+      row.model !== undefined && this.utilityModels.hasModel(setting, row.model);
     const picked = await this.panel.pick({
       title: `Set ${UTILITY_NAMES[setting]}`,
       placeholder: `Pick a ${advice} for ${UTILITY_JOBS[setting]}`,
       items: rows,
-      active: state.active,
+      isActive: active === undefined ? isCurrent : (row) => row === active,
       canGoBack: state.back !== undefined,
     });
 
@@ -400,6 +405,7 @@ export class ManagementWizard {
       title: "Set Utility Thinking Effort",
       placeholder: "Lower is faster and cheaper",
       items: model.efforts.map((value) => ({ label: formatEffort(value), value: value })),
+      isActive: (row) => this.utilityModels.hasEffort(setting, model, row.value),
       canGoBack: state.back !== undefined,
     });
 
