@@ -113,6 +113,19 @@ export interface ReplayState {
    * thinking part, only the block that is attached to it.
    */
   readonly entries: ReplayEntry[];
+
+  /**
+   * Only on disk: a hash of the user's last message before the reply. It tells replies apart
+   * that look the same, such as two that say "Done.". Copilot starts what the user
+   * writes with the time, to the millisecond, and keeps it when it reopens a chat (live, VS
+   * Code 1.151.1). So the same text has another hash when it is sent again.
+   */
+  readonly question?: string;
+
+  /**
+   * Only on disk: whether the reply has tool calls, or there was one between it and the question.
+   */
+  readonly afterCall?: boolean;
 }
 
 /**
@@ -208,6 +221,8 @@ function isReplayState(value: unknown): value is ReplayState {
     isRecord(value) &&
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
+    ["string", "undefined"].includes(typeof value["question"]) &&
+    ["boolean", "undefined"].includes(typeof value["afterCall"]) &&
     isRecord(value["turn"]) &&
     typeof value["turn"]["api"] === "string" &&
     typeof value["turn"]["provider"] === "string" &&

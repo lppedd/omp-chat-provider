@@ -240,7 +240,7 @@ export function visibleBlock(part: unknown): WireBlock[] {
 /**
  * All text of a message in one piece.
  */
-function textOf(parts: Parts): string {
+export function textOf(parts: Parts): string {
   return parts
     .filter((part) => part instanceof LanguageModelTextPart)
     .map((part) => part.value)

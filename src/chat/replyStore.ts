@@ -58,8 +58,8 @@ export class ReplyStore {
 
   /**
    * Finds the states of all replies that look the same, in the order in which they were written.
-   * One that can't be read is `undefined`, so that their number stays right. `key` comes
-   * from `replyKey` in `savedStates.ts`.
+   * One that can't be read is `undefined`, and counts as one without a question. `key`
+   * comes from `replyKey` in `savedStates.ts`.
    */
   async find(conversation: string, key: string): Promise<Array<ReplayState | undefined>> {
     try {
