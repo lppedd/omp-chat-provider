@@ -140,7 +140,8 @@ export function replayTurn(message: AssistantMessage): ReplayTurn {
 /**
  * Reduces a block to what must be saved. Text is replaced by its `length`, so that it can
  * be cut again where the model started a new block. The name and input of a tool call are
- * left out. All other blocks are kept whole.
+ * left out, but unknown fields are kept, because they can be signatures. All other blocks
+ * are kept whole.
  */
 export function toEntry(block: WireBlock, index: number): ReplayEntry {
   if (block.type === "text") {
@@ -152,7 +153,12 @@ export function toEntry(block: WireBlock, index: number): ReplayEntry {
   }
 
   if (block.type === "toolCall") {
-    const { name: _name, arguments: _arguments, ...rest } = block;
+    // `partialArgs` and `streamIndex` are only here because of a bug in OMP, last seen in
+    // 19.8.14. Its Chat Completions provider deletes them when a call is complete, but
+    // `wrapLeakedThinkingStream` has copied them by then, and we get the copy.
+    // `partialArgs` is the whole input again.
+    // Once no supported OMP has this bug, they don't have to be named here anymore.
+    const { name: _name, arguments: _arguments, partialArgs: _partialArgs, streamIndex: _streamIndex, ...rest } = block;
     return { index: index, block: rest };
   }
 
@@ -169,7 +175,8 @@ export function isOpaque(block: WireBlock): boolean {
   }
 
   if (block.type === "toolCall") {
-    return Object.keys(block).some((key) => !["type", "id", "name", "arguments"].includes(key));
+    // More than its type and id.
+    return Object.keys(toEntry(block, 0).block).length > 2;
   }
 
   return true;

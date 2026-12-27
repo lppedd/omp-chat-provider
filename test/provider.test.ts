@@ -12,6 +12,7 @@ import {
   LanguageModelToolCallPart,
   LanguageModelToolResultPart,
 } from "vscode";
+import { markerState, thinkingState } from "../src/chat/replay.ts";
 import { digest } from "../src/chat/replyStore.ts";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
@@ -161,6 +162,42 @@ describe("the chat provider", () => {
       const first = await client.chat(model, [user("Hello")]);
       await client.chat(model, [user("Hello"), localHistory(first, false), user("Again")]);
       expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Hi" }]);
+    });
+
+    it("doesn't save the input of a tool call again, which OMP repeats for some providers", async () => {
+      const signed = { ...CALL, id: "call_2", thoughtSignature: "gemini-sig" };
+      const leftover = {
+        partialArgs: JSON.stringify(CALL.arguments),
+        streamIndex: 0,
+      };
+      gateway.replies = [
+        {
+          events: replyEvents([
+            { ...CALL, ...leftover },
+            { ...signed, ...leftover },
+          ]),
+        },
+      ];
+      const parts = await client.chat(model, [user("Go")]);
+      // Only the signed call needs a thinking part, and the marker has both.
+      const states = parts.flatMap((part) => thinkingState(part) ?? markerState(part) ?? []);
+      expect(states.map((state) => state.entries.map((entry) => entry.block))).toEqual([
+        [
+          {
+            type: "toolCall",
+            id: "call_2",
+            thoughtSignature: "gemini-sig",
+          },
+        ],
+        [
+          { type: "toolCall", id: CALL.id },
+          {
+            type: "toolCall",
+            id: "call_2",
+            thoughtSignature: "gemini-sig",
+          },
+        ],
+      ]);
     });
 
     it("keeps thinking in front when the host changed the text", async () => {
