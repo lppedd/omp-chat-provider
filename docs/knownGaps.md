@@ -178,6 +178,12 @@ image, the model only gets a note that something was left out.
   `languageModelChatProviders` entry of `package.json`. It then asks for the values itself and passes them on as `options.configuration` when it wants
   the models (source). That field isn't in the published typings yet, and the quotas would need the address and the token too, so the extension keeps
   `managementCommand` for now.
+- **Copilot chats always use the larger context of a model** if it has two, as most GPT models with a ChatGPT login do. We offer the choice as
+  `contextSize`, but that harness drops it (live), so a chat with GPT-6.2 Sol is only summarized at about 600,000 tokens (live). VS Code has to
+  pass the choice on: [issue 333017](https://github.com/microsoft/vscode/issues/333017), with a fix in
+  [pull request 341913](https://github.com/microsoft/vscode/pull/341913), which was not in its `main` on December 27, 2026. That fix reads our
+  `contextSize` as it is, with its default, so nothing has to change here (source). Don't work around it with a `maxContextWindowTokens` made for
+  the smaller context: Copilot respects that (live), but it would also limit the larger choice once the fix is there (source).
 - **Token counts are estimates.** See `src/chat/tokens.ts`, [tokenCounts.md](tokenCounts.md) for thinking and
   [updateImageTokens.md](updateImageTokens.md) for images.
 - **No web search by the provider itself.** OMP's `/v1/pi/stream` has no option for it (source). The tools of VS Code and MCP servers work
