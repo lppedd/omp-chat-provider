@@ -11,7 +11,7 @@
 import type { Window } from "./window.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -179,13 +179,33 @@ try {
   await window.page.press("Escape", 27);
   pass("quotas and saved resets in the status bar's tooltip and the list from its menu, and the way back");
 
+  await mkdir(join(workspace, ".vscode"));
+  await writeFile(
+    join(workspace, ".vscode", "settings.json"),
+    JSON.stringify({
+      "chat.utilityModel": `omp-chat-provider/${MODEL}:utility-low`,
+      "chat.utilitySmallModel": `omp-chat-provider/${MODEL}`,
+    }),
+  );
+  await until("the model of the workspace", () => hasModel(`omp-chat-provider/${MODEL}:utility-low`));
+  await writeFile(settingsFile, JSON.stringify({ ...settings, "chat.utilitySmallModel": lowEffort }));
+  await until("the model of the user", () => hasModel(lowEffort));
+
   const copilot = await openChat("Copilot", "agent-host-copilotcli", {
     modelSelector: {
       vendor: "agent-host-copilotcli",
       id: `omp-chat-provider/${MODEL}`,
     },
   });
+  const beforeTitle = stack.requests.length;
   await copilot.turn("Look around.");
+  await until("the title from the user's model, not the workspace's", () =>
+    stack.requests.slice(beforeTitle).some((body) => body.model === UTILITY_MODEL.split("/")[1]),
+  );
+  pass("Copilot harness: the title comes from the user's utility model, even if the workspace has its own");
+  await rm(join(workspace, ".vscode"), { recursive: true });
+  await writeFile(settingsFile, JSON.stringify(settings));
+  await until("only the usual models once more", async () => !(await hasModel(lowEffort)));
   await copilot.turn("Look around again.");
 
   // Signed out, a new profile has the built-in Copilot Chat extension disabled, and Local

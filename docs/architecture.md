@@ -121,6 +121,8 @@ What the saved copy can't do:
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).
+- **Copilot chats ignore the utility models in a workspace's settings.** The Agent Host only gets `chat.utilitySmallModel` from the user's
+  settings (live), because it serves all windows (source). So the provider also publishes the user's model if the workspace has another one.
 - Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.

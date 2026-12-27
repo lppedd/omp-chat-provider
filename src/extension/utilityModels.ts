@@ -14,6 +14,7 @@ const PREFIX = "omp-chat-provider/";
  * `utilitySmallModel` for commit messages and other quick jobs.
  */
 const UTILITY_MODEL_SETTINGS = ["utilityModel", "utilitySmallModel"] as const;
+type UtilityModelSetting = (typeof UTILITY_MODEL_SETTINGS)[number];
 
 /**
  * Manages which OMP models VS Code uses for small jobs: commit messages, chat titles and summaries.
@@ -38,11 +39,13 @@ export class UtilityModels {
   /**
    * The ids of our models that the settings name. Some may be hidden copies, which the
    * provider has to publish, or VS Code won't find them. `withUtilityAliases` explains them.
+   * Those of the user count even if the workspace has its own, because Copilot chats only
+   * look at the user's.
    */
   getConfiguredModelIds(): Set<string> {
-    const chat = workspace.getConfiguration("chat");
-    const ids = UTILITY_MODEL_SETTINGS.map((setting) => toModelId(chat.get<unknown>(setting)));
-    return new Set(ids.filter((id) => id !== undefined));
+    const entries = UTILITY_MODEL_SETTINGS.flatMap((setting) => [getEntry(setting), getUserEntry(setting)]);
+    const ours = entries.filter((entry) => entry !== undefined).filter((entry) => entry.startsWith(PREFIX));
+    return new Set(ours.map((entry) => entry.slice(PREFIX.length)));
   }
 
   /**
@@ -68,9 +71,24 @@ export class UtilityModels {
 }
 
 /**
- * The id of the model that a setting names, or `undefined` if it isn't one of ours.
- * The value can be anything, because VS Code doesn't check what is in `settings.json`.
+ * What a setting contains, or `undefined` if it isn't set. An entry of the workspace wins over
+ * one of the user.
  */
-function toModelId(value: unknown): string | undefined {
-  return typeof value === "string" && value.startsWith(PREFIX) ? value.slice(PREFIX.length) : undefined;
+function getEntry(setting: UtilityModelSetting): string | undefined {
+  return toEntry(workspace.getConfiguration("chat").get<unknown>(setting));
+}
+
+/**
+ * What a setting contains in the user's settings, even if the workspace has its own.
+ */
+function getUserEntry(setting: UtilityModelSetting): string | undefined {
+  return toEntry(workspace.getConfiguration("chat").inspect(setting)?.globalValue);
+}
+
+/**
+ * The value can be anything, because VS Code doesn't check what is in `settings.json`. Like
+ * VS Code, this ignores empty texts, and everything that isn't a text.
+ */
+function toEntry(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
 }

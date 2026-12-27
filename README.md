@@ -65,7 +65,8 @@ needs your attention, you find it there too.
 ### Let a small model do the small jobs
 
 Run **OMP Chat Provider: Set Utility Model** to choose the OMP model that writes your commit messages, chat titles and summaries. This
-changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user settings.
+changes `chat.utilityModel` and `chat.utilitySmallModel` in your VS Code user settings. If a workspace has its own settings for these
+models, VS Code uses those there, except in Copilot chats, where only your user settings count.
 
 ![The button Generate Commit Message in the Source Control view, with a generated message, next to the change it describes](docs/images/commitMessage.png)
 

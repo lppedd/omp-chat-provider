@@ -77,7 +77,7 @@ export class LanguageModelError extends Error {
 export const LanguageModelChatMessageRole = { User: 1, Assistant: 2 };
 export const LanguageModelChatToolMode = { Auto: 1, Required: 2 };
 export const InputBoxValidationSeverity = { Info: 1, Warning: 2, Error: 3 };
-export const ConfigurationTarget = { Global: 1 };
+export const ConfigurationTarget = { Global: 1, Workspace: 2 };
 
 export class EventEmitter<T> {
   private listeners = new Set<(value: T) => void>();
@@ -100,17 +100,25 @@ export class EventEmitter<T> {
  */
 export const settings = new Map<string, unknown>();
 
+/**
+ * The settings of the workspace, which win over those of the user.
+ */
+export const workspaceSettings = new Map<string, unknown>();
+
 const settingChanged = new EventEmitter<{ affectsConfiguration: (section: string) => boolean }>();
 
 export const workspace = {
   getConfiguration: (section: string) => ({
     // Like VS Code, it passes on `null`.
     get: (key: string, fallback: unknown) => {
-      const value = settings.get(`${section}.${key}`);
+      const name = `${section}.${key}`;
+      const value = workspaceSettings.has(name) ? workspaceSettings.get(name) : settings.get(name);
       return value === undefined ? fallback : value;
     },
-    update: async (key: string, value: unknown) => {
-      settings.set(`${section}.${key}`, value);
+    inspect: (key: string) => ({ globalValue: settings.get(`${section}.${key}`) }),
+    update: async (key: string, value: unknown, target?: number) => {
+      const changed = target === ConfigurationTarget.Workspace ? workspaceSettings : settings;
+      changed.set(`${section}.${key}`, value);
       settingChanged.fire({ affectsConfiguration: (other) => other === `${section}.${key}` });
     },
   }),

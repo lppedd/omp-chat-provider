@@ -19,7 +19,12 @@ import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./su
 import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
 import { QUOTES } from "./support/quotes.ts";
 // The stable types have no thinking part yet.
-import { LanguageModelThinkingPart, LanguageModelError as MockLanguageModelError, settings } from "./support/vscode.ts";
+import {
+  LanguageModelThinkingPart,
+  LanguageModelError as MockLanguageModelError,
+  settings,
+  workspaceSettings,
+} from "./support/vscode.ts";
 
 describe("the chat provider", () => {
   let gateway: MockGateway;
@@ -36,6 +41,7 @@ describe("the chat provider", () => {
 
   afterEach(async () => {
     settings.clear();
+    workspaceSettings.clear();
     client.dispose();
     await gateway.stop();
     await rm(storage, { recursive: true, force: true });
@@ -1326,6 +1332,14 @@ describe("the chat provider", () => {
   });
 
   describe("the settings for utility models", () => {
+    it("publish the user's model too if the workspace has another one", async () => {
+      settings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-low");
+      workspaceSettings.set("chat.utilitySmallModel", "omp-chat-provider/anthropic/claude-test:utility-high");
+      const ids = (await client.models()).map((entry) => entry.id);
+      expect(ids).toContain("anthropic/claude-test:utility-low");
+      expect(ids).toContain("anthropic/claude-test:utility-high");
+    });
+
     it.each([null, 5, true, ["omp-chat-provider/x"], {}, "", "copilot/x", " omp-chat-provider/x"])(
       "hide no models if one is %j",
       async (value) => {
