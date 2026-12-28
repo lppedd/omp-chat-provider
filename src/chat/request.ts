@@ -8,7 +8,7 @@ import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts"
 import { isSeparateSummary } from "./compaction.ts";
 import { convertMessages } from "./convert.ts";
 import { withoutCopilotMentions } from "./copilotMentions.ts";
-import { type HostRequestOptions, harnessOf } from "./host.ts";
+import { type Harness, type HostRequestOptions, harnessOf } from "./host.ts";
 import { NO_THINKING } from "./models.ts";
 import { markerState } from "./replay.ts";
 
@@ -56,7 +56,7 @@ export function buildRequest(
     options: withoutUndefined({
       sessionId: sessionId(model, context, name),
       ...thinkingOptions(model, options),
-      maxTokens: outputLimit(model, options),
+      maxTokens: outputLimit(model, options, harness),
       // Anthropic charges extra for storing a prompt, and nothing would read this one again.
       cacheRetention: isSeparateSummary(context) ? "none" : undefined,
       toolChoice: tools.length > 0 ? toolChoice : undefined,
@@ -87,7 +87,18 @@ function thinkingOptions(
  * The output limit that the caller asks for, if it is lower than what the model allows.
  * Otherwise `undefined`, and OMP chooses one that fits.
  */
-function outputLimit(model: OmpModel, options: ProvideLanguageModelChatResponseOptions): number | undefined {
+function outputLimit(
+  model: OmpModel,
+  options: ProvideLanguageModelChatResponseOptions,
+  harness: Harness | undefined,
+): number | undefined {
+  // The title of a Copilot chat. Its limit is only 32 tokens, and many providers count the
+  // thinking too, so nothing may be left for the title.
+  // Of the requests that VS Code itself sends outside of a chat, only this one has a limit.
+  if (harness === "Copilot" && conversationId(options) === undefined) {
+    return undefined;
+  }
+
   const limit = positiveInteger(options.modelOptions?.["max_tokens"]);
   return limit !== undefined && limit < model.maxOutputTokens && !model.omitMaxOutputTokens ? limit : undefined;
 }

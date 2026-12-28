@@ -165,6 +165,11 @@ What the saved copy can't do:
   `isUserSelectable` on to the Agent Host. [Issue 340138](https://github.com/microsoft/vscode/issues/340138) is about other fields that it drops.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.
+- **The output limit for the title of a Copilot chat is not passed on** (`outputLimit` in `src/chat/request.ts`). It is 32 tokens (live), but
+  OpenAI and others count the thinking too, and OMP adds room for it only with some models, such as Claude (live). Turning thinking off often
+  doesn't help, because OMP then sends many models the lowest effort (live). The title is recognized as a request of VS Code itself (`core`)
+  without a `_conversationId`. Its other requests like that, such as those of MCP servers, have no limit (source). The Local harness
+  isn't affected, because it asks for titles without a limit (live). Limits of other extensions are still passed on (live).
 - **Mentions of Copilot are removed by their exact wording** (`src/chat/copilotMentions.ts`), only if the user turns on
   `ompChatProvider.removeCopilotMentions`. Searching for the word would also change the user's instructions, and names that the model needs,
   such as the tool `copilot_getNotebookSummary` or the folder `.copilot`. VS Code 1.151.1 has four wordings in the Local harness, depending

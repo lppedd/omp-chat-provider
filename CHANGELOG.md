@@ -42,6 +42,8 @@
 - With many models that OMP reaches through an OpenAI-compatible API, such as DeepSeek, Copilot chats no longer show an empty "Finished
   thinking" before a tool call, and the saved copy of the thinking no longer contains the input of tool calls, such as the text of an edited
   file.
+- **Copilot chats get a title even if the Utility Small Model thinks first.** Before, the thinking of many models, such as OpenAI's, could use
+  up the 32 tokens that VS Code allows for a title, and your first message stayed the title.
 
 ## 0.7.0
 
