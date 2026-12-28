@@ -29,7 +29,8 @@ const MAX_OUTPUT_SHARE = 0.5;
 
 /**
  * From this size on, in tokens, the window of a model used with a ChatGPT login includes
- * the reply. The smaller ones are for the input alone.
+ * the reply. According to OpenAI, its largest models take at most 922,000 tokens of input,
+ * and 1,050,000 together with the reply. So a window of a million can't be the input alone.
  */
 const CODEX_TOTAL_WINDOW = 1_000_000;
 
@@ -199,8 +200,8 @@ function tokenLimits(model: GatewayModel, window: number): TokenLimits {
  *   turns on `extendedContext`, OMP gives that threshold as their window, although the
  *   models can take more. Cursor's models are left out, because for most of them, the real
  *   window has the same size.
- * - With a ChatGPT login, OMP passes on the windows that OpenAI reports, and these are for
- *   the input. Only the windows of `CODEX_TOTAL_WINDOW` and more include the reply.
+ * - With a ChatGPT login, the window is the largest input, whether OpenAI reports it or OMP
+ *   corrects it. Only the windows of `CODEX_TOTAL_WINDOW` and more include the reply.
  */
 function isInputWindow(model: GatewayModel, window: number): boolean {
   if (model.api === "openai-codex-responses") {

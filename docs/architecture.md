@@ -124,10 +124,12 @@ What the saved copy can't do:
   markers of the replies carry it from then on (`localChatName`).
 - **Some context windows are for the input alone** (`tokenLimits` in `src/chat/models.ts`), so the space for the reply isn't taken out of them.
   Either OMP lowered the window to the size from which the whole request costs more, unless its setting `extendedContext` is on, or the model is
-  used with a ChatGPT login (source). The first case is recognized by a window that equals the threshold in the price. It isn't recognized
-  for 12 models of GitHub Copilot, because their rows don't have the threshold, nor for Cursor's, whose real window can have the same size.
-  These keep the smaller input. VS Code compacts a chat at about 80% of the input limit (live). A large tool result can still take a request
-  over the threshold.
+  used with a ChatGPT login (source). The first case is recognized by a window that equals the threshold in the price. VS Code compacts a
+  chat at about 80% of the input limit (live), but a large tool result can still take a request over the threshold.
+- **For some models, this isn't recognized, or left out on purpose**, so they keep a smaller input than they could have. The rows of 12 models of
+  GitHub Copilot don't have the threshold. The GPT-5 Codex models of other providers than the ChatGPT login have a window of 272K, which is
+  only their input (source), but nothing except their names says so. The real window of Cursor's models can have the same size as the threshold.
+  That of Devin's models is larger, according to OMP's changelog, so they aren't left out, but we have never seen their rows.
 - **`maxContextWindowTokens` must be the sum of input and output.** The Copilot harness keeps the input within what the output leaves of it, and doesn't
   even send a request if that is nothing (live). So VS Code shows 200K for Claude Haiku 5.5, of which 100K are for the input.
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.

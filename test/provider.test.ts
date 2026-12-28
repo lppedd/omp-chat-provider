@@ -1332,6 +1332,14 @@ describe("the chat provider", () => {
         { ...row, name: "C", id: "c", api: "cursor-agent" },
         // The reply can be as long as the real window, which isn't known.
         { ...row, name: "D", id: "d", maxTokens: 500_000 },
+        // This window ends before the higher price starts, so it is the real one.
+        {
+          ...row,
+          name: "E",
+          id: "e",
+          contextWindow: 80_000,
+          maxTokens: 20_000,
+        },
       );
       expect(models).toMatchObject([
         {
@@ -1354,6 +1362,11 @@ describe("the chat provider", () => {
           maxOutputTokens: 100_000,
           maxContextWindowTokens: 200_000,
         },
+        {
+          maxInputTokens: 60_000,
+          maxOutputTokens: 20_000,
+          maxContextWindowTokens: 80_000,
+        },
       ]);
       expect(models[0]!.tooltip).toContain("100K input · 64K max output");
       expect(models[1]!.tooltip).toContain("1M context · 64K max output");
@@ -1371,6 +1384,8 @@ describe("the chat provider", () => {
         { ...row, name: "A", id: "a" },
         { ...row, name: "B", id: "b", maxContextWindow: 872_000 },
         { ...row, name: "C", id: "c", contextWindow: 1_000_000 },
+        // The largest input, which OMP gives as the window with `extendedContext`.
+        { ...row, name: "D", id: "d", contextWindow: 922_000 },
       );
       expect(models).toMatchObject([
         {
@@ -1396,6 +1411,11 @@ describe("the chat provider", () => {
           maxInputTokens: 872_000,
           maxOutputTokens: 128_000,
           maxContextWindowTokens: 1_000_000,
+        },
+        {
+          maxInputTokens: 922_000,
+          maxOutputTokens: 128_000,
+          maxContextWindowTokens: 1_050_000,
         },
       ]);
       expect(models[1]!.tooltip).toContain("272K input · up to 872K · 128K max output");
