@@ -811,6 +811,21 @@ describe("the chat provider", () => {
       }
     });
 
+    it("ignores the output limit for the title of a Copilot chat, but no other one", async () => {
+      const limit = async (requestInitiator: string, modelOptions: object = {}) => {
+        const options = {
+          requestInitiator: requestInitiator,
+          modelOptions: { max_tokens: 32, ...modelOptions },
+        };
+        return (await ask([user("Title?")], options)).options.maxTokens;
+      };
+
+      expect(await limit("core")).toBeUndefined();
+      expect(await limit("core", { _conversationId: "chat" })).toBe(32);
+      expect(await limit("GitHub.copilot-chat")).toBe(32);
+      expect(await limit("another.extension")).toBe(32);
+    });
+
     it("keeps only summaries with a system prompt of their own out of the prompt cache", async () => {
       const summaryPrompt = system(
         "Your task is to create a comprehensive, detailed summary of the entire conversation that captures all details.",
