@@ -19,6 +19,19 @@ const NAME = "OMP Chat Provider";
 const ICON = "$(omp-chat-provider)";
 
 /**
+ * The line between the notices and the quotas, with an empty table to keep them apart.
+ *
+ * In tooltips, VS Code moves what follows a line 4 pixels up.
+ * Paragraphs have enough space around them for that, but tables have none,
+ * so the quotas would overlap the line.
+ * The empty table makes up for the 4 pixels and adds 4 more,
+ * which leaves as much space below the line as above it.
+ *
+ * An empty paragraph would look the same today, but its space is up to VS Code's styles.
+ */
+const DIVIDER = '\n<hr>\n<table height="8"></table>\n';
+
+/**
  * The "OMP Chat Provider" item in the status bar. Pointing at it shows what the user
  * should know at the moment, then the quotas of all accounts. A click opens the
  * extension's menu.
@@ -74,7 +87,10 @@ export class StatusBar {
     };
 
     const tables = [notices.length === 0 ? undefined : noticeTable(notices), quotaTable(this.quotas)];
-    const tooltip = tables.filter((table) => table !== undefined).join("\n<hr>\n");
+    const tooltip = tables
+      .filter((table) => table !== undefined)
+      .map((table) => table.code)
+      .join(DIVIDER);
 
     // An open tooltip would flicker with every attempt to reconnect.
     if (tooltip !== this.tooltip) {

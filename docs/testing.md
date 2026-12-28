@@ -78,7 +78,7 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 - The token count of a full HD image, asked through VS Code's API for a high-resolution and an older Claude model.
 - **Check Saved Thinking** from the menu: the size, both entries still there after typing and no deletion with Enter, and no folder after
   clearing.
-- The glyph in the status bar, and quotas and saved resets in its tooltip and the list.
+- The glyph in the status bar, and quotas and saved resets in its tooltip and the list. The tooltip's bars have their color and size.
 
 ### `npm run test:gateway`
 
@@ -110,7 +110,7 @@ No test covers these in a real VS Code. They worked when they were last tried, s
 | `src/gateway/http.ts`                   | A gateway behind `http.proxy`, and an `https://` gateway whose certificate only the system knows. A system certificate file that can't be read to its end: models still load over `http://`, and `https://` fails after 15 seconds |
 | The settings                            | `null`, an empty text, a number and an address with a password as the gateway's address. The status bar and the menu say what is wrong, and the password is in no log                                                              |
 | The menu, its lists and input boxes     | Every way through it with the Back arrow and Escape, also with a slow gateway or a second command in between. The panel never closes between two steps, and the stored token stays hidden                                          |
-| The tooltip                             | Long account names, several accounts, no quotas, and notices above the quotas, in light, dark and high contrast themes. An open tooltip doesn't flicker while the extension tries to reconnect                                     |
+| The tooltip                             | Long account names, several accounts, limits at 90% and 100%, no quotas, and notices above the quotas, in light, dark and high contrast themes. An open tooltip doesn't flicker while the extension tries to reconnect             |
 | What happens when the gateway goes away | Stop it during a chat and start it again: the error icon appears, and goes away while the next reply is still arriving. Without a chat, **Retry Connection** in the menu and in the Command Palette brings the models back         |
 | Errors of a provider                    | A scripted 429 with a wait: chats in both harnesses say when to try again                                                                                                                                                          |
 

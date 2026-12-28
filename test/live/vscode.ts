@@ -143,10 +143,22 @@ try {
     return shows(
       ".monaco-hover",
       ...["kimi-code", "Weekly limit", "62% used", "97% used", "resets"],
-      ...["stencil", "2 saved resets", "1 usable now", "next expires"],
+      ...["stencil", "2 saved resets", "1 usable", "next expires"],
     );
   });
 
+  // VS Code removes a style that it doesn't allow, and the bars would be invisible.
+  const bar = await window.page.evaluate(`(() => {
+    const parts = [...document.querySelectorAll('.monaco-hover td span')].filter((part) => part.querySelector('table'));
+    return parts.slice(0, 2).map((part) => {
+      const { width, height } = part.getBoundingClientRect();
+      return { width, height, visible: getComputedStyle(part).backgroundColor !== 'rgba(0, 0, 0, 0)' };
+    });
+  })()`);
+  assert.deepEqual(bar, [
+    { width: 50, height: 6, visible: true },
+    { width: 30, height: 6, visible: true },
+  ]);
   await screenshot("quota-tooltip");
   await window.page.click("OMP Chat Provider");
   await until("the menu", () => shows(".quick-input-widget", "Configure Gateway Connection", "Show Quotas"));
@@ -158,7 +170,7 @@ try {
     shows(
       ".quick-input-widget",
       ...["kimi-code", "Weekly limit", "62% used", "97% used"],
-      ...["stencil", "2 saved resets", "1 usable now · next expires", "omp usage reset"],
+      ...["stencil", "2 saved resets", "1 usable · next expires", "omp usage reset"],
     ),
   );
   await screenshot("quota-list");

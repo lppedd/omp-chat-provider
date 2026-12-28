@@ -68,14 +68,20 @@ describe("quotas and the status bar", () => {
   const tooltip = () => (client.statusBar["item"].tooltip as { value: string }).value;
 
   /**
-   * The texts in the cells of the tooltip's table, row by row.
+   * The texts in the cells of the tooltip's tables, row by row, without the empty rows
+   * between accounts. Each part of a bar is written as its color and width, and the empty
+   * table that keeps its cell wide enough is left out.
    */
-  const rows = () =>
-    [...tooltip().matchAll(/<tr>(.*)<\/tr>/g)].map(([, cells]) =>
-      [...cells!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) =>
-        cell!.replace(/<\/?strong>/g, "").replaceAll("&nbsp;", "\u00A0"),
-      ),
-    );
+  const rows = () => {
+    const text = tooltip()
+      .replace(/<span style="background-color:(.*?);.*?<table width="(\d+)" height="\d+"><\/table><\/span>/g, "[$1 $2]")
+      .replaceAll('<table width="80"></table>', "")
+      .replace(/<\/?strong>|<span style="color:var\(--vscode-descriptionForeground\);">|<\/span>/g, "")
+      .replaceAll("\u00A0", " ");
+    return [...text.matchAll(/<tr>(.*?)<\/tr>/g)]
+      .map(([, cells]) => [...cells!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) => cell!.trim()))
+      .filter((cells) => cells.some((cell) => cell !== ""));
+  };
 
   /**
    * Connects and waits for the quotas, which are read in the background.
@@ -114,21 +120,42 @@ describe("quotas and the status bar", () => {
       expect(rows()).toEqual([
         ["anthropic · me_too@example.com · Max 20x"],
         [
-          "Claude 5 Hour\u00A0\u00A0",
-          "██████░░░░\u00A0\u00A0",
-          "62%\u00A0used\u00A0\u00A0",
-          expect.stringMatching(/^resets\u00A0[A-Z][a-z]{2}\u00A0\d+,\u00A0\d\d:\d\d$/),
+          "Claude 5 Hour",
+          "[var(--vscode-charts-blue) 50][#8886 30]",
+          "62% used",
+          expect.stringMatching(/^resets [A-Z][a-z]{2} \d+, \d\d:\d\d$/),
         ],
-        ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
+        ["Claude (7 Day)", "[var(--vscode-charts-yellow) 76][#8886 4]", "99% used", ""],
         ["openai-codex · plus"],
         [
-          "Claude 5 Hour\u00A0\u00A0",
-          "██████░░░░\u00A0\u00A0",
-          "62%\u00A0used\u00A0\u00A0",
-          expect.stringMatching(/^resets\u00A0[A-Z][a-z]{2}\u00A0\d+,\u00A0\d\d:\d\d$/),
+          "Claude 5 Hour",
+          "[var(--vscode-charts-blue) 50][#8886 30]",
+          "62% used",
+          expect.stringMatching(/^resets [A-Z][a-z]{2} \d+, \d\d:\d\d$/),
         ],
-        ["Claude (7 Day)\u00A0\u00A0", "█████████░\u00A0\u00A0", "99%\u00A0used\u00A0\u00A0", ""],
+        ["Claude (7 Day)", "[var(--vscode-charts-yellow) 76][#8886 4]", "99% used", ""],
         [expect.stringMatching(/^Updated [A-Z][a-z]{2} \d+, \d\d:\d\d \(all times GMT\+[12]\)$/)],
+      ]);
+    });
+
+    it("keeps the columns and the accounts apart", async () => {
+      gateway.reports = [REPORT, { ...REPORT, provider: "openai-codex" }];
+      await connect();
+      expect(tooltip()).toContain(
+        "<tr><td>Claude (7 Day)\u00A0\u00A0</td>" +
+          '<td><table width="80"></table>' +
+          '<span style="background-color:var(--vscode-charts-yellow);display:inline-block;"><table width="76" height="6"></table></span>' +
+          '<span style="background-color:#8886;display:inline-block;"><table width="4" height="6"></table></span></td>' +
+          '<td align="right">\u00A0\u00A099%\u00A0used</td>' +
+          '<td><span style="color:var(--vscode-descriptionForeground);">\u00A0\u00A0</span></td></tr>',
+      );
+      expect(tooltip()).toMatch(/\u00A0\u00A0resets\u00A0/);
+
+      const groups = tooltip().split('<tr><td height="4"></td></tr>');
+      expect(groups).toEqual([
+        expect.stringContaining("anthropic"),
+        expect.stringMatching(/^<tr><td colspan="4"><strong>openai-codex/),
+        expect.stringMatching(/^<tr><td colspan="4"><span[^>]*>Updated /),
       ]);
     });
 
@@ -136,16 +163,70 @@ describe("quotas and the status bar", () => {
       gateway.reports = [
         {
           ...REPORT,
-          metadata: { orgName: "A & B\n\n<img src=x>" },
-          limits: [limit("<b>Extra</b> usage", { unit: "usd", remaining: 1234.5 })],
+          metadata: { orgName: 'A & "B"\n\n<img src=x>' },
+          limits: [
+            limit(
+              "<b>Extra</b> usage",
+              { unit: "usd", remaining: 1234.5 },
+              {
+                window: {
+                  id: "5h",
+                  resetsAt: NOW + HOUR,
+                  resetLabel: "renews\n\nat \t",
+                },
+              },
+            ),
+          ],
         },
         { ...REPORT, limits: [] },
       ];
       await connect();
-      expect(tooltip()).toContain('<td colspan="4"><strong>anthropic · A &amp; B &lt;img src=x></strong></td>');
-      expect(tooltip()).toContain("<td>&lt;b>Extra&lt;/b> usage&nbsp;&nbsp;</td>");
-      expect(tooltip()).toContain('<td align="right">$1,234.50&nbsp;left&nbsp;&nbsp;</td>');
-      expect(rows().at(-2)).toEqual(["No limits reported"]);
+      expect(tooltip()).toContain(
+        '<td colspan="4"><strong>anthropic · A &amp; &quot;B&quot; &lt;img src=x></strong></td>',
+      );
+      expect(tooltip()).toContain("<td>&lt;b>Extra&lt;/b> usage\u00A0\u00A0</td>");
+      expect(tooltip()).toContain('<td align="right">\u00A0\u00A0$1,234.50\u00A0left</td>');
+      expect(tooltip()).toMatch(/>\u00A0\u00A0renews\u00A0at\u00A0\S+\u00A0\d+,\u00A0\d\d:\d\d</);
+      expect(rows().at(-2)?.[0]).toBe("No limits reported");
+    });
+
+    it.each([
+      [0, "[#8886 80]"],
+      [0.001, "[var(--vscode-charts-blue) 4][#8886 76]"],
+      [0.5, "[var(--vscode-charts-blue) 40][#8886 40]"],
+      [0.894, "[var(--vscode-charts-blue) 72][#8886 8]"],
+      [0.896, "[var(--vscode-charts-yellow) 72][#8886 8]"],
+      [0.999, "[var(--vscode-charts-yellow) 76][#8886 4]"],
+      [1, "[var(--vscode-charts-red) 80]"],
+      [1.2, "[var(--vscode-charts-red) 80]"],
+      [undefined, ""],
+    ])("draws a bar for %s", async (usedFraction, bar) => {
+      gateway.reports = [
+        {
+          ...REPORT,
+          limits: [limit("Any", { usedFraction: usedFraction })],
+        },
+      ];
+      await connect();
+      expect(rows()[1]![1]).toBe(bar);
+    });
+
+    it("styles only what VS Code lets through", async () => {
+      await connect();
+      // The tooltip then has a notice too, with a style of its own.
+      gateway.reports = undefined as never;
+      await client.quotas.refresh();
+      expect(tooltip()).toContain("<hr>");
+      const styles = [...tooltip().matchAll(/<(\w+)[^>]* style="([^"]*)"/g)];
+      expect(styles).not.toHaveLength(0);
+
+      // The check of VS Code 1.151.1. It removes any other style without a word.
+      for (const [, element, style] of styles) {
+        expect(element).toBe("span");
+        expect(style).toMatch(
+          /^(color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(background-color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(display:inline-block;)?(border-radius:[0-9]+px;)?$/,
+        );
+      }
     });
 
     describe("tells accounts that look the same apart", () => {
@@ -233,7 +314,10 @@ describe("quotas and the status bar", () => {
         {
           ...REPORT,
           notes: ["Estimated"],
-          limits: [limit("Claude 5 Hour", { usedFraction: 0.7 }, { notes: ["Extra"] })],
+          limits: [
+            limit("Claude 5 Hour", { usedFraction: 0.7 }, { notes: ["Extra"] }),
+            limit("Any", { usedFraction: 0.99 }),
+          ],
         },
       ];
       expect(await list()).toMatchObject([
@@ -246,9 +330,14 @@ describe("quotas and the status bar", () => {
           description: "70% used",
           detail: "███████░░░  Extra",
         },
+        {
+          label: "Any",
+          description: "99% used",
+          detail: "█████████░",
+        },
         { label: "$(info) Estimated" },
       ]);
-      expect(tooltip()).toContain("70%&nbsp;used");
+      expect(tooltip()).toContain("70%\u00A0used");
     });
 
     it("says that a limit is unlimited, and only once", async () => {
@@ -305,19 +394,19 @@ describe("quotas and the status bar", () => {
         "2 saved resets",
         expect.stringMatching(/^Updated /),
       ]);
-      expect(rows()[3]?.[2]?.trim()).toBe("1\u00A0usable\u00A0now");
-      expect(rows()[3]?.[3]).toContain("next\u00A0expires");
+      expect(rows()[3]?.[2]).toBe("1 usable");
+      expect(rows()[3]?.[3]).toContain("next expires");
       expect((await list())[3]).toMatchObject({
         label: "2 saved resets",
-        description: `1 usable now · next expires ${next}`,
+        description: `1 usable · next expires ${next}`,
         detail: 'To use one, run "omp usage reset" in a terminal.',
       });
     });
 
     it.each([
-      [{ availableCount: 1 }, "1 saved reset", "usable now"],
-      [{ availableCount: 3, redeemableCount: 3 }, "3 saved resets", "usable now"],
-      [{ availableCount: 2, redeemableCount: 0, credits: "?" }, "2 saved resets", "not usable now"],
+      [{ availableCount: 1 }, "1 saved reset", "usable"],
+      [{ availableCount: 3, redeemableCount: 3 }, "3 saved resets", "usable"],
+      [{ availableCount: 2, redeemableCount: 0, credits: "?" }, "2 saved resets", "not usable"],
       [{ availableCount: 0, redeemableCount: 0, credits: [] }, undefined, undefined],
       [{ availableCount: "2" }, undefined, undefined],
       [undefined, undefined, undefined],
@@ -350,7 +439,7 @@ describe("quotas and the status bar", () => {
       expect(items[0]).toMatchObject({ label: "$(warning) Quotas are not up to date" });
       expect(items[0].detail).toContain('Is "omp auth-gateway serve" running?');
       expect(rows()).toHaveLength(6);
-      expect(tooltip()).toContain("62%&nbsp;used");
+      expect(tooltip()).toContain("62%\u00A0used");
     });
   });
 
@@ -400,7 +489,7 @@ describe("quotas and the status bar", () => {
         ["The OMP gateway sent the quotas in an unknown format."],
         ["anthropic · me_too@example.com · Max 20x"],
       ]);
-      expect(tooltip()).toContain("</table>\n<hr>\n<table>");
+      expect(tooltip()).toContain('</table>\n<hr>\n<table height="8"></table>\n<table>');
     });
 
     it.each(["a chat", "reading the quotas"])("report a lost connection after %s, until it is back", async (cause) => {
@@ -412,7 +501,7 @@ describe("quotas and the status bar", () => {
         : client.quotas.refresh());
       await vi.waitFor(() => expect(item().text).toBe("$(error) OMP Chat Provider"));
       expect(client.quotas.notices).toEqual([]);
-      expect(tooltip()).toContain("62%&nbsp;used");
+      expect(tooltip()).toContain("62%\u00A0used");
 
       gateway = await startGateway();
       client.endpoint.url = gateway.url;
@@ -555,7 +644,7 @@ describe("quotas and the status bar", () => {
         { severity: "warning", title: "B" },
       ]);
       expect([first, second, third].map((notice) => notice?.title)).toEqual(["A", "B", "C"]);
-      expect(noticeTable([first!])).toContain("<td>&lt;b>$(error)&lt;/b> <code>x</code></td>");
+      expect(noticeTable([first!]).code).toContain("<td>&lt;b>$(error)&lt;/b> <code>x</code></td>");
     });
   });
 
