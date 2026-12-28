@@ -23,7 +23,8 @@ explains much of what follows.
 - `src/injectionTokens.ts`: injection tokens for what the container cannot create, such as VS Code's `ExtensionContext`.
 - `src/notices.ts`: what components tell the user in the status bar's tooltip.
 - `src/time.ts`: how times are written for the user, always with the date.
-- `src/shared.ts`, `src/html.ts`: small functions that several of these use, such as checks of unknown data.
+- `src/shared.ts`: small functions that several of these use, such as checks of unknown data.
+- `src/html.ts`: writes the HTML of the tooltip, and escapes every text in it.
 - `src/log.ts`: how messages look in the log, and how errors are described there. See [Log](#log).
 - `src/backgroundTask.ts`: work that is scheduled for later or running, such as reading the models and the quotas.
 - `src/extension/`: settings, the connection and its setup, commands, the utility models, and the status bar item with its notices.
@@ -43,7 +44,8 @@ explains much of what follows.
 - `src/chat/host.ts`: VS Code features that exist at runtime but not in the published typings.
 - `src/chat/tokens.ts`: estimates how many tokens a message has.
 - `src/imageTokens/`: how many tokens an image costs, copied from OMP. To update it, follow [updateImageTokens.md](updateImageTokens.md).
-- `src/quota/`: `quotas.ts` reads and keeps the quotas, `quotaTable.ts` writes the table for the tooltip, `format.ts` words them.
+- `src/quota/`: `quotas.ts` reads and keeps the quotas, `format.ts` words them for the tooltip and the list, and
+  `quotaTable.ts` writes the table for the tooltip.
 - `media/`: the drawings `icon.svg` (the extension's icon) and `glyph.svg` (the one in the status bar), and the files that
   `scripts/icons.mjs` makes from them. Only those go into the `.vsix`.
 - `test/`: see [testing.md](testing.md).
@@ -248,6 +250,20 @@ What the saved copy can't do:
 - **The Command Palette follows the menu**: it has either **Refresh Models** or **Retry Connection**. They are two commands that do the same, because
   VS Code allows one title per command. `Commands` sets the context key for the `when` conditions in `package.json`. Both commands still run while
   they are hidden, so keyboard shortcuts for them always work.
+- **VS Code lets little HTML into the tooltip**, and leaves out the rest without a word (source). Styles are only allowed for a `<span>`, and only
+  `color`, `background-color`, `display:inline-block` and `border-radius`, in this order. Cells can have a `width` and a `height`, but no
+  padding, and their texts can't be kept on one line. So the space between columns is made of non-breaking spaces, that between accounts is
+  an empty row, and each part of a bar is a colored `<span>` around an empty table, which gives it its size (live). Another empty
+  table keeps the cell of a bar as wide as the bar, even if long texts make the table wider than the tooltip (live). The bar has no
+  round ends, because its parts can't lie on top of each other: a `<span>` with another one inside is as high as a line of text (live).
+- **The line between the notices and the quotas has an empty table after it**, which makes the space below the line. In its tooltips, VS Code
+  moves what follows a line 4 pixels up (source). Paragraphs have enough space around them for that, but tables have none, so the quotas would
+  overlap the line (live).
+- The bars turn yellow at 90%, where OMP starts to warn too (source), and red at 100%. They have VS Code's colors for charts.
+  The bars of its own chat have the color of the focus border instead of blue (source). In the dark high contrast theme, that is an orange which
+  is hard to tell from the yellow and the red (live).
+- **The tooltip and the Show Quotas list put their rows together separately**, from the same small functions in `format.ts`, because they show
+  different things: the tooltip leaves out OMP's notes, and draws other bars.
 - Times always have the date, as in "Dec 25, 20:45", because VS Code doesn't say when it opens the tooltip, so a text can still be there the next
   day. For the same reason, reset times are moments, not countdowns.
 - Times use a 24-hour clock and English names, whatever the computer's language, like the rest of the texts. The time zone is shown once, because in

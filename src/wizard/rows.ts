@@ -1,11 +1,11 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
 import type { UtilityModelSetting } from "../extension/utilityModels.ts";
-import type { AccountQuota } from "../gateway/protocol.ts";
+import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.ts";
 import { QuickPickItemKind } from "vscode";
 import { UTILITY_NAMES } from "../extension/utilityModels.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
-import { accountTitles, bar, limitTitle, NO_QUOTAS, resetText, savedResetsRows, usedText } from "../quota/format.ts";
+import { accountTitles, limitTitle, NO_QUOTAS, resetText, savedResetsTexts, usedText } from "../quota/format.ts";
 import { errorMessage, plainText, shortSize, withoutUndefined } from "../shared.ts";
 
 /**
@@ -156,25 +156,44 @@ function quotaErrorRow(error: unknown): QuickPickItem {
  * The rows of one account: its limits, its saved resets, then what OMP notes about them.
  */
 function accountRows(account: AccountQuota): QuickPickItem[] {
-  const { limits, notes } = account;
+  const { limits, savedResets, notes } = account;
   return [
-    ...limits.map((limit) => {
-      const used = usedText(limit);
-      // For an unlimited quota, `used` and OMP's note are both "Unlimited".
-      // The note is left out then, so that the list doesn't show the word twice.
-      const details = [bar(limit.usedFraction), ...limit.notes].filter((part) => part !== "" && part !== used);
-      return {
-        label: limitTitle(limit),
-        description: [used, resetText(limit)].filter((part) => part !== undefined).join(" · "),
-        ...(details.length === 0 ? {} : { detail: details.join("  ") }),
-      };
-    }),
+    ...limits.map(limitRow),
     ...(limits.length === 0 ? [{ label: "No limits reported" }] : []),
-    ...savedResetsRows(account).map((row) => ({
-      label: row.title,
-      description: [row.usable, row.expiry].filter((part) => part !== undefined).join(" · "),
-      detail: 'To use one, run "omp usage reset" in a terminal.',
-    })),
+    ...(savedResets === undefined ? [] : [savedResetsRow(savedResets)]),
     ...notes.map((note) => ({ label: `$(info) ${note}` })),
   ];
+}
+
+function limitRow(limit: QuotaLimit): QuickPickItem {
+  const used = usedText(limit);
+  // For an unlimited quota, `used` and OMP's note are both "Unlimited".
+  // The note is left out then, so that the list doesn't show the word twice.
+  const details = [textBar(limit.usedFraction), ...limit.notes].filter((part) => part !== "" && part !== used);
+  return {
+    label: limitTitle(limit),
+    description: [used, resetText(limit)].filter((part) => part !== undefined).join(" · "),
+    ...(details.length === 0 ? {} : { detail: details.join("  ") }),
+  };
+}
+
+function savedResetsRow(resets: SavedResets): QuickPickItem {
+  const { title, usable, expiry } = savedResetsTexts(resets);
+  return {
+    label: title,
+    description: [usable, expiry].filter((part) => part !== undefined).join(" · "),
+    detail: 'To use one, run "omp usage reset" in a terminal.',
+  };
+}
+
+/**
+ * Draws a bar of ten characters. Only a limit that is used up gets a full one.
+ */
+function textBar(usedFraction: number | undefined): string {
+  if (usedFraction === undefined) {
+    return "";
+  }
+
+  const filled = Math.min(usedFraction < 1 ? 9 : 10, Math.max(0, Math.round(usedFraction * 10)));
+  return "█".repeat(filled) + "░".repeat(10 - filled);
 }
