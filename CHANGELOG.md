@@ -28,6 +28,11 @@
 - **Copilot chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens them. Before, the
   model could lose its thinking behind all of these answers, or get that of another one, if you had edited a message or sent it again, if the
   chat had been compacted, or if a subagent had given the same answer.
+- **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
+  for these models.** Before, VS Code didn't recognize them and used its general instructions.
+- Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".
+- Very small amounts in the quotas no longer look like nothing. For example, 0.04 credits are shown as "<0.1 credits left" instead of
+  "0 credits left".
 
 ## 0.7.0
 

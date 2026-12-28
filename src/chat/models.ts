@@ -155,7 +155,7 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     api: model.api,
     provider: model.provider,
     name: ambiguousName ? `${model.name} (${model.id})` : model.name,
-    family: model.id.slice(model.id.lastIndexOf("/") + 1),
+    family: modelFamily(model.id),
     version: model.id,
     detail: model.provider,
     tooltip: tooltip(model, window, limits.output, pricing),
@@ -209,6 +209,20 @@ function isInputWindow(model: GatewayModel, window: number): boolean {
   }
 
   return model.api !== "cursor-agent" && window === model.cost?.longContextThreshold;
+}
+
+/**
+ * The name by which Copilot Chat recognizes a model in the Local harness. It has system
+ * prompts of its own for Claude, GPT, Grok and others, but recognizes these three only if
+ * the name starts with theirs. MiniMax, Kimi, GLM 4.6 and GLM 4.7 are also found behind a
+ * prefix.
+ *
+ * Some providers put the maker in front of the name, and Bedrock also the region, such as
+ * `us.anthropic.claude-opus-5-5` or `openai-gpt-5.1`. Without removing both, these models
+ * would get the general prompt.
+ */
+function modelFamily(id: string): string {
+  return id.slice(id.lastIndexOf("/") + 1).replace(/^(?:[a-z-]+\.)?(?:anthropic|openai|xai)[.-]/, "");
 }
 
 /**
