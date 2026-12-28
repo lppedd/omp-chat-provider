@@ -1,4 +1,6 @@
+import type { LookupAddress } from "node:dns";
 import type { RequestListener, Server } from "node:http";
+import dns from "node:dns";
 import { Agent, createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -80,6 +82,15 @@ describe("HTTP requests", () => {
   it("names the reason if no address of a host answers", async () => {
     // Nothing listens on port 1, and no other test can be given it as a free port.
     await expect(new GatewayClient("http://127.0.0.1:1", undefined).discover()).rejects.toThrow("ECONNREFUSED");
+
+    // With several addresses, Node's error has only a code and no message. Not every
+    // computer has two for localhost, so this makes sure that there are.
+    const lookup = (_host: string, _options: unknown, callback: (error: null, addresses: LookupAddress[]) => void) =>
+      callback(null, [
+        { address: "127.0.0.1", family: 4 },
+        { address: "::1", family: 6 },
+      ]);
+    vi.spyOn(dns, "lookup").mockImplementation(lookup as typeof dns.lookup);
     await expect(new GatewayClient("http://localhost:1", undefined).discover()).rejects.toThrow("ECONNREFUSED");
   });
 
