@@ -17,6 +17,42 @@ import { digest } from "./replyStore.ts";
 const REMINDERS = /<system_reminder>.*?<\/system_reminder>/gs;
 
 /**
+ * The messages with which VS Code replaces what it has summarized (live, VS Code 1.151.1).
+ * The Copilot harness first repeats what the user wrote, and then has the whole reply of the
+ * model. The Local harness has only what is between the reply's own tags, see `replyKey`.
+ */
+const LOCAL_SUMMARY = /^\s*<conversation-summary>(.*)<\/conversation-summary>/s;
+const COPILOT_SUMMARY =
+  /^(?:Some of the|The) conversation history has been summarized.*?Here is a summary of the prior context:\s*<summary>(.*)<\/summary>/s;
+
+/**
+ * What Copilot Chat adds to a summary: where to find the whole chat. The reply didn't have
+ * it, unless the model has repeated it from the summary before.
+ */
+const SUMMARY_HINT = /If you need specific details from before compaction.*/s;
+
+/**
+ * How many messages before a reply are saved with it, and compared. More would only help
+ * if equal messages with equal answers followed each other even more often.
+ */
+const PAST_LENGTH = 30;
+
+/**
+ * Stands in a past for the beginning of the chat.
+ */
+const START = "start";
+
+/**
+ * Stands in a past for messages that a summary has replaced, if it isn't known which ones.
+ */
+const HIDDEN = "hidden";
+
+/**
+ * What a reply of the model starts with in a past. The user's messages are only a hash.
+ */
+const REPLY = "reply ";
+
+/**
  * What is left of a reply in a history without reasoning. A reply is recognized by this.
  */
 interface VisibleReply {
@@ -24,16 +60,9 @@ interface VisibleReply {
   readonly calls: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 
   /**
-   * The id of the last tool call before the reply. It tells short answers such as "Done."
-   * apart, which have no id of their own.
+   * The messages before the reply, see `ReplayState`.
    */
-  readonly previousCall: string | undefined;
-
-  /**
-   * What the reply answers, see `ReplayState`.
-   */
-  readonly question: string;
-  readonly afterCall: boolean;
+  readonly past: readonly string[];
 }
 
 /**
@@ -59,9 +88,8 @@ export async function saveState(
   conversation: string,
   store: ReplyStore,
 ): Promise<void> {
-  const visible = visibleReplies(earlier, reply.message.content).at(-1)!;
-  const { question, afterCall } = visible;
-  await store.save(conversation, replyKey(visible), { ...reply.state, question: question, afterCall: afterCall });
+  const visible = (await visibleReplies(earlier, conversation, store, reply.message.content)).at(-1)!;
+  await store.save(conversation, replyKey(visible), { ...reply.state, past: visible.past });
 }
 
 /**
@@ -87,7 +115,7 @@ export async function restoreStates(
   store: ReplyStore,
   log: RequestLog,
 ): Promise<RestoredStates> {
-  const visible = visibleReplies(messages);
+  const visible = await visibleReplies(messages, conversation, store);
   const replies = messages
     .filter((message) => message.role === LanguageModelChatMessageRole.Assistant)
     .map((message, index): EarlierReply => ({ message: message, visible: visible[index]! }));
@@ -128,21 +156,35 @@ function needsState(message: LanguageModelChatRequestMessage): boolean {
  * A message with a marker carries the id of its reply, and so does one with reasoning.
  * The right state is then certain, and no other reply can have it: OpenAI's reasoning and
  * messages have ids of their own, which must not be sent twice.
- * For the others, `matchByQuestion` decides.
+ *
+ * For the others, the past decides, see `agreement`. A reply and a state belong together
+ * if each fits the other better than anything else does. If two fit equally well, none is
+ * used, because wrong reasoning would be worse than none.
+ * A state without a past is never used for them, because nothing tells whether it fits.
+ *
+ * There are often more states than replies. When the user edits a message, or Copilot
+ * compacts the chat, replies disappear from the history, but not from the disk. And the
+ * requests of a subagent have the id of the chat that started it.
+ * There can also be fewer, because another provider wrote a reply or the disk was full.
  */
 function matchStates(
   replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
+  states: readonly ReplayState[],
 ): Map<LanguageModelChatRequestMessage, ReplayState> {
   const carried = new Set(replies.flatMap((reply) => [...replyIds(reply.message)]));
   const unnamed = replies.filter((reply) => replyIds(reply.message).size === 0);
-  const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
-  const byQuestion = matchByQuestion(unnamed, remaining);
+  const remaining = states.filter((state) => state.past !== undefined && !carried.has(state.reply));
   const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
 
   for (const reply of replies.filter((candidate) => needsState(candidate.message))) {
     const [id] = replyIds(reply.message);
-    const state = id === undefined ? byQuestion.get(reply) : states.find((candidate) => candidate?.reply === id);
+    let state = states.find((candidate) => candidate.reply === id);
+
+    if (id === undefined) {
+      const best = onlyBest(remaining, (candidate) => agreement(reply.visible, candidate));
+      const claimant = best && onlyBest(unnamed, (candidate) => agreement(candidate.visible, best));
+      state = claimant === reply ? best : undefined;
+    }
 
     if (state !== undefined) {
       matches.set(reply.message, state);
@@ -153,78 +195,58 @@ function matchStates(
 }
 
 /**
- * Matches replies with the states that answered the same question.
- *
- * There are often more states than replies. When the user edits a message, or Copilot
- * compacts the chat, replies disappear from the history, but not from the disk. And the
- * requests of a subagent have the id of the chat that started it.
- *
- * Two kinds of states can belong to a reply although the question isn't the same:
- *
- * - Copilot can compact a chat in the middle of a turn. The last tool calls then stay
- *   without the question (live). For them and the answer after them, the ids of the calls,
- *   which are part of the file's name, have to do.
- * - Version 0.7.0 didn't save the question. Its states are older than all that have one.
- *
- * Of these, only as many as there are replies are used, see `matchByOrder`. The same
- * question comes last here, because it is the best proof and replaces the others.
+ * The item with the highest score, unless that is 0 or another item has the same.
  */
-function matchByQuestion(
-  replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Map<EarlierReply, ReplayState | undefined> {
-  const saved = new Set(states.map((state) => state?.question));
-  const firstFound = replies.findIndex((reply) => saved.has(reply.visible.question));
-  const older = firstFound === -1 ? replies : replies.slice(0, firstFound);
-  const byQuestion = Map.groupBy(replies, (reply) => reply.visible.question);
-  return new Map([
-    ...matchByOrder(
-      older,
-      states.filter((state) => state?.question === undefined),
-    ),
-    ...matchByOrder(
-      replies.filter((reply) => reply.visible.afterCall),
-      states.filter((state) => state?.afterCall),
-    ),
-    ...[...byQuestion].flatMap(([question, group]) =>
-      matchByOrder(
-        group,
-        states.filter((state) => state?.question === question),
-      ),
-    ),
-  ]);
+function onlyBest<T>(items: readonly T[], score: (item: T) => number): T | undefined {
+  const scores = items.map(score);
+  const highest = Math.max(0, ...scores);
+  const index = scores.indexOf(highest);
+  return highest > 0 && index === scores.lastIndexOf(highest) ? items[index] : undefined;
 }
 
 /**
- * Matches replies and states in their order, because states are saved in the order of the chat.
+ * How well the past of a reply fits that of a saved state with the same key: the number of
+ * messages directly before it that are the same in both.
  *
- * If there are more or fewer states than replies, none is matched. This happens when a
- * reply was not saved, because another provider wrote it or the disk was full, or when a
- * request was repeated. Wrong reasoning would be worse than none.
+ * Where one of the two pasts ends, the rest can't contradict the other. That counts a little
+ * more than a difference, and is enough if nothing else fits.
+ * So is the id of a tool call, because it is nearly always unique. Copilot can compact a
+ * chat in the middle of a turn, and then nothing before its last calls is left (live).
  */
-function matchByOrder(
-  replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Array<[EarlierReply, ReplayState | undefined]> {
-  return replies.length === states.length ? replies.map((reply, index) => [reply, states[index]]) : [];
+function agreement(reply: VisibleReply, state: ReplayState): number {
+  const itemsBefore = (count: number): string[] =>
+    [reply.past, state.past ?? []].map((past) => past.at(-1 - count) ?? HIDDEN);
+
+  let count = 0;
+  let [visible, saved] = itemsBefore(count);
+
+  while (visible === saved && visible !== HIDDEN) {
+    [visible, saved] = itemsBefore(++count);
+  }
+
+  if (visible === HIDDEN || saved === HIDDEN) {
+    return count + 0.5;
+  }
+
+  return count === 0 && reply.calls.length > 0 ? 0.25 : count;
 }
 
 /**
  * What the history shows of each reply once its reasoning is gone, and last of the new
- * reply to it if there is one. `messages` must be the whole chat so far, because some
- * replies are only recognized by what is before them.
+ * reply to it if there is one. `messages` must be the whole chat so far, because replies
+ * that look the same are only told apart by what is before them.
  *
  * `saveState` and `restoreStates` depend on this, once with the reply that OMP sent and
  * once with what VS Code made of it. If the two differ, the reasoning is not found.
  */
-function visibleReplies(
+async function visibleReplies(
   messages: readonly LanguageModelChatRequestMessage[],
+  conversation: string,
+  store: ReplyStore,
   newReply?: readonly WireBlock[],
-): VisibleReply[] {
+): Promise<VisibleReply[]> {
   const replies: VisibleReply[] = [];
-  let previousCall: string | undefined;
-  let question = "";
-  let afterCall = false;
+  let past = [START];
 
   const add = (blocks: readonly WireBlock[]): void => {
     const calls = blocks
@@ -233,29 +255,31 @@ function visibleReplies(
         id: comparableCallId(String(block["id"])),
         name: String(block["name"]),
       }));
-    afterCall ||= calls.length > 0;
-    replies.push({
+    const reply = {
       text: blocks
         .filter((block) => block.type === "text")
         .map((block) => String(block["text"]))
         .join(""),
       calls: calls,
-      previousCall: previousCall,
-      question: question,
-      afterCall: afterCall,
-    });
-    previousCall = calls.at(-1)?.id ?? previousCall;
+      past: past.slice(-PAST_LENGTH),
+    };
+    replies.push(reply);
+    past.push(REPLY + shortDigest(replyKey(reply)));
   };
 
   for (const message of messages) {
     if (message.role === LanguageModelChatMessageRole.Assistant) {
       add(message.content.flatMap(visibleBlock));
     } else if (message.role === LanguageModelChatMessageRole.User) {
-      const text = withoutWhitespace(textOf(message.content).replace(REMINDERS, ""));
+      const text = textOf(message.content).replace(REMINDERS, "");
+      const local = LOCAL_SUMMARY.exec(text)?.[1];
+      const summary = local ?? COPILOT_SUMMARY.exec(text)?.[1];
 
-      if (text !== "") {
-        question = digest(text);
-        afterCall = false;
+      if (summary !== undefined) {
+        const [copy] = (await store.find(conversation, replyKey({ text: summary, calls: [] }))).slice(-1);
+        past = summarizedPast(copy?.past ?? [], local !== undefined);
+      } else if (text.trim() !== "") {
+        past.push(shortDigest(withoutWhitespace(text)));
       }
     }
   }
@@ -268,15 +292,50 @@ function visibleReplies(
 }
 
 /**
+ * The messages that a summary has replaced.
+ *
+ * The model wrote the summary in a request of this chat, so it was saved like any reply, and
+ * `past` has the messages before it. The last one is only the request for the summary.
+ *
+ * The Copilot harness has replaced all others.
+ * The Local harness still shows the end of them (`backgroundSummarizer.ts`): the user's
+ * message if there was no reply to it yet, or the last reply if the turn already had two.
+ */
+function summarizedPast(past: readonly string[], local: boolean): string[] {
+  const isReply = (item: string | undefined): boolean => item?.startsWith(REPLY) === true;
+  let covered = past.slice(0, -1);
+
+  if (local) {
+    const last = covered.findLastIndex(isReply);
+    const isShown = last === covered.length - 1 && isReply(covered[last - 1]);
+    covered = covered.slice(0, isShown ? last : last + 1);
+  }
+
+  return covered.length > 0 ? covered : [HIDDEN];
+}
+
+/**
  * The name of the file for a reply and all that look the same. The ids of tool calls are
  * compared as `comparableCallId` explains.
+ *
+ * Of a summary, only what is between its tags counts, because Copilot Chat keeps no more.
+ * Other replies can have such tags too, but not at their beginning: HTML has them in
+ * `<details>`.
  */
-function replyKey(reply: VisibleReply): string {
-  const { text, calls, previousCall } = reply;
+function replyKey(reply: Pick<VisibleReply, "text" | "calls">): string {
+  const { text, calls } = reply;
+  const summary = /^\s*(?:<analysis>.*?<\/analysis>\s*)?<summary>(.*?)(?:<\/summary>|$)/s.exec(text)?.[1];
   return digest([
-    withoutWhitespace(text),
-    calls.length > 0 ? calls.map((call) => [call.id, call.name]) : (previousCall ?? null),
+    withoutWhitespace((summary ?? text).replace(SUMMARY_HINT, "")),
+    calls.length > 0 ? calls.map((call) => [call.id, call.name]) : null,
   ]);
+}
+
+/**
+ * Enough of a hash to tell the messages of one chat apart.
+ */
+function shortDigest(value: string): string {
+  return digest(value).slice(0, 8);
 }
 
 /**

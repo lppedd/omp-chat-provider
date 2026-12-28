@@ -7,7 +7,7 @@
  * The Local harness leaves out some markers around a summary, see `restoreStates`.
  *
  * The state is therefore filed under the conversation's id and what the history always
- * shows: the reply's text and tool calls, or the tool call before it.
+ * shows: the reply's text and tool calls.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
@@ -62,13 +62,12 @@ export class ReplyStore {
 
   /**
    * Finds the states of all replies that look the same, in the order in which they were written.
-   * One that can't be read is `undefined`, and counts as one without a question. `key`
-   * comes from `replyKey` in `savedStates.ts`.
+   * Those that can't be read are left out. `key` comes from `replyKey` in `savedStates.ts`.
    */
-  async find(conversation: string, key: string): Promise<Array<ReplayState | undefined>> {
+  async find(conversation: string, key: string): Promise<ReplayState[]> {
     try {
       const lines = await readFile(join(this.directory(conversation), key), "utf8");
-      return lines.trimEnd().split("\n").map(decodeState);
+      return lines.split("\n").flatMap((line) => decodeState(line) ?? []);
     } catch (error) {
       this.warnUnlessMissing("Could not read the saved reasoning of a reply", error);
       return [];

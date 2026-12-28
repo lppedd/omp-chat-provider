@@ -171,7 +171,7 @@ GPT-5 and GPT-6: it takes for granted that they get the PDF, and then loses it o
 
 ## Smaller limits
 
-- **Some thinking can't be restored** in reopened Copilot chats, and in Local chats after a summary. The chat works, but without that thinking. See
+- **Some thinking can't be restored** in reopened Copilot chats, and rarely in Local chats after a summary. The chat works, but without that thinking. See
   "Reasoning between turns" in [architecture.md](architecture.md).
 - **Failed tools aren't marked as failed.** OMP has a field `isError` for tool results. VS Code has one too, outside its published API, but neither
   harness sets it for the requests that reach the extension (source): Local leaves it out in `extChatEndpoint.ts`, and Copilot in

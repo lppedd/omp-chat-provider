@@ -312,16 +312,13 @@ describe("the chat provider", () => {
       });
     });
 
-    it("tell apart equal answers by their order, unless a request was repeated", async () => {
-      const first = await reply([THINKING, ...DONE]);
-      const second = await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
-      const history = [user("Go"), first, user("Go"), second, user("Again")];
-      expect(await replayed(history)).toMatchObject([
-        { content: [THINKING, ...DONE] },
-        { content: [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE] },
-      ]);
-      await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE]);
-      expect(await replayed(history)).toMatchObject([{ content: DONE }, { content: DONE }]);
+    it("tell apart equal answers by the messages before them, unless a request was repeated", async () => {
+      const first = [user("Go"), await reply([THINKING, ...DONE]), user("Go")];
+      const second = [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE];
+      const history = [...first, await reply(second, first), user("Again")];
+      expect(await replayed(history)).toMatchObject([{ content: [THINKING, ...DONE] }, { content: second }]);
+      await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE], first);
+      expect(await replayed(history)).toMatchObject([{ content: [THINKING, ...DONE] }, { content: DONE }]);
     });
 
     describe("to messages with a time", () => {
@@ -413,6 +410,22 @@ describe("the chat provider", () => {
         expect(await signatures([...next, ask("Next")])).toEqual(["call", "one", "two"]);
       });
 
+      it("are found if Copilot compacted everything before them", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const history = [...first, ask("Look"), await reply([{ ...CALL, id: "a" }], first), toolResult("a", "x")];
+        const overview = "<overview>We did things.</overview>";
+        await reply([{ type: "text", text: overview }], [...history, user("Please create a detailed summary")]);
+        // The answer comes while Copilot still waits for the summary.
+        const all = await answered("two", history);
+        const summary = user(
+          `Some of the conversation history has been summarized to free up context.\n\nHere were the user messages:\n<user_message>\nGo\n</user_message>\n\nHere is a summary of the prior context:\n<summary>\n${overview}\n</summary>\n`,
+        );
+        const compacted = [summary, REMINDER, all.at(-1)!, ask("Again")];
+        expect(await signatures(compacted)).toEqual(["two"]);
+        const next = await answered("three", compacted);
+        expect(await signatures([...next, ask("Next")])).toEqual(["two", "three"]);
+      });
+
       it("get none if subagents that started at the same time gave the same answer", async () => {
         const question = ask("Go");
         const one = await answered("one", [question]);
@@ -497,11 +510,13 @@ describe("the chat provider", () => {
         expect(foreign.content).not.toEqual(signed("one"));
       });
 
-      it("are found if version 0.7.0 saved them, next to newer ones", async () => {
-        // It filed all of these together, because its key lacks the user's message.
-        for (const signature of ["one", "two", "three"]) {
-          await client.store.save("chat", digest(["Done.", null]), {
-            reply: signature,
+      it("are not used if the copy doesn't tell what was before them", async () => {
+        for (const [visible, block] of [
+          [["Done.", null], { type: "text", length: 5 }],
+          [["", [["a", "read"]]], { type: "toolCall", id: "a" }],
+        ] as const) {
+          await client.store.save("chat", digest(visible), {
+            reply: String(visible[0]),
             turn: {
               api: MODEL.api,
               provider: MODEL.provider,
@@ -510,21 +525,159 @@ describe("the chat provider", () => {
             entries: [
               {
                 index: 0,
-                block: { ...THINKING, thinkingSignature: signature },
+                block: { ...THINKING, thinkingSignature: "old" },
               },
-              { index: 1, block: { type: "text", length: 5 } },
+              { index: 1, block: block },
             ],
           });
         }
 
-        const old = assistant(...user("Done.").content);
-        const history = [user("Go"), old, user("Again"), { ...old }, user("Go"), { ...old }, ask("Go")];
-        const next = [...(await answered("new", history)), ask("Next")];
-        expect(await signatures(next)).toEqual(["one", "two", "three", "new"]);
-        expect(await signatures(next.slice(2))).toEqual([undefined, undefined, "new"]);
-        // The old ones can't belong to an answer after a newer one.
-        const others = [ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next")];
-        expect(await signatures([...next.slice(-3, -1), ...others])).toEqual(["new", undefined, undefined, undefined]);
+        const call = assistant(new LanguageModelToolCallPart("a", "read", {}));
+        const answer = assistant(...user("Done.").content);
+        const history = [ask("Look"), call, toolResult("a", "x"), answer, ask("Next")];
+        expect(await signatures(history)).toEqual([undefined, undefined]);
+      });
+    });
+
+    describe("in Local chats after a summary", () => {
+      const options = {
+        ...inChat("chat"),
+        requestInitiator: "GitHub.copilot-chat",
+      };
+      const foreign = () => assistant(...user("Done.").content);
+
+      const summarized = (summary: string) =>
+        user(
+          `<conversation-summary>\n${summary}\nIf you need specific details from before compaction (…)\n</conversation-summary>`,
+        );
+
+      /**
+       * A reply as it returns once a summary has cost it its marker. The signature tells
+       * which one it is.
+       */
+      const answer = async (signature: string, history: Message[], ...content: Array<Record<string, unknown>>) => {
+        gateway.replies = [{ events: replyEvents([{ ...THINKING, thinkingSignature: signature }, ...content]) }];
+        const { content: parts, ...message } = localHistory(await client.chat(model, history, options), false);
+        return {
+          ...message,
+          content: parts.filter((part) => !(part instanceof LanguageModelDataPart)),
+        };
+      };
+
+      /**
+       * Has the model summarize a chat, and returns the message that replaces it.
+       */
+      const summarize = async (history: Message[]) => {
+        const text = "<analysis>\nLong\n</analysis>\n<summary>\nWe did things.\n</summary>";
+        await answer("summary", [...history, user("The conversation must be compacted now.")], {
+          type: "text",
+          text: text,
+        });
+        return summarized("We did things.");
+      };
+
+      const signatures = async (history: Message[]) => {
+        gateway.replies = [textReply("Next")];
+        await client.chat(model, history, options);
+        const messages: Array<{
+          role: string;
+          content: Array<{ thinkingSignature?: string }>;
+        }> = sent().at(-1).context.messages;
+        return messages
+          .filter((message) => message.role === "assistant")
+          .map((message) => message.content.find((block) => block.thinkingSignature !== undefined)?.thinkingSignature);
+      };
+
+      /**
+       * "Go on" and "Done.", then a turn with a tool call and the same answer.
+       */
+      const start = async () => {
+        const history: Message[] = [user("Go on")];
+        history.push(await answer("one", history, ...DONE), user("Look"));
+        history.push(await answer("call", history, CALL), toolResult(CALL.id, "x"));
+        return history;
+      };
+
+      it("are found if the summary has replaced the tool call before them", async () => {
+        const history = await start();
+        const summary = await summarize(history);
+        const second = await answer("two", history, ...DONE);
+        // The summary is ready only now.
+        const next = [summary, second, user("Go on")];
+        expect(await signatures(next)).toEqual(["two"]);
+        next.push(await answer("three", next, ...DONE), user("Go on"));
+        expect(await signatures(next)).toEqual(["two", "three"]);
+        // VS Code can lose the summary when it restarts. Everything is then there again.
+        expect(await signatures([...history, ...next.slice(1)])).toEqual(["one", "call", "two", "three"]);
+      });
+
+      it("are found if the summary began with the user's message before them", async () => {
+        const history = await start();
+        history.push(await answer("two", history, ...DONE), user("Go on"));
+        const summary = await summarize(history);
+        const third = await answer("three", history, ...DONE);
+        expect(await signatures([summary, user("Go on"), third, user("Next")])).toEqual(["three"]);
+      });
+
+      it("are found if the turn goes on, although the provider uses the ids of tool calls again", async () => {
+        const history: Message[] = [user("Go")];
+        const answers = [];
+        let summary = user();
+
+        for (const signature of ["one", "two", "three"]) {
+          if (signature === "three") {
+            summary = await summarize(history);
+          }
+
+          answers.push(await answer(signature, history, CALL));
+          history.push(answers.at(-1)!, toolResult(CALL.id, "x"));
+        }
+
+        // The request for the summary had the first two, but the chat still shows the second.
+        expect(await signatures([summary, ...history.slice(3)])).toEqual(["two", "three"]);
+      });
+
+      it("are found after a second summary that repeats a hint from the first", async () => {
+        const hint = "If you need specific details from before compaction (…)";
+        const history = await start();
+        const text = `<summary>We did more. ${hint} Next: tests.</summary>`;
+        await answer("summary", [...history, user("The conversation must be compacted now.")], {
+          type: "text",
+          text: text,
+        });
+        const second = await answer("two", history, ...DONE);
+        const next = [summarized(`We did more. ${hint} Next: tests.`), second, user("Next")];
+        expect(await signatures(next)).toEqual(["two"]);
+      });
+
+      it("are not taken for a summary because of HTML tags", async () => {
+        const details = (text: string) => ({
+          type: "text",
+          text: `${text}\n<details><summary>Details</summary>\n${text}</details>`,
+        });
+        const history = [user("Explain")];
+        await answer("dropped", history, details("One."));
+        const kept = await answer("kept", history, details("Two."));
+        expect(await signatures([...history, kept, user("Next")])).toEqual(["kept"]);
+      });
+
+      it("are not used for an answer of another provider", async () => {
+        const history = await start();
+        const summary = await summarize(history);
+        expect(await signatures([summary, foreign(), user("Why?"), foreign(), user("Next")])).toEqual([
+          undefined,
+          undefined,
+        ]);
+      });
+
+      it("are found without the summary's own copy only if no other answer is the same", async () => {
+        const history = await start();
+        const second = await answer("two", history, ...DONE);
+        const long = [...history, second, user("Why?")];
+        const because = await answer("three", long, { type: "text", text: "Because." });
+        const summary = summarized("Written by a model of another provider.");
+        expect(await signatures([summary, because, user("Next")])).toEqual(["three"]);
+        expect(await signatures([summary, second, user("Why?"), because, user("Next")])).toEqual([undefined, "three"]);
       });
     });
 
@@ -545,12 +698,12 @@ describe("the chat provider", () => {
       ]);
     });
 
-    it("get none if one that looks the same was never saved", async () => {
-      const foreign = assistant(...user("Done.").content);
-      const own = await reply([THINKING, ...DONE]);
-      expect(await replayed([user("Go"), foreign, user("Go"), own, user("Again")])).toMatchObject([
+    it("are not given to one that looks the same, but was never saved", async () => {
+      const history = [user("Go"), assistant(...user("Done.").content), user("Go")];
+      const own = await reply([THINKING, ...DONE], history);
+      expect(await replayed([...history, own, user("Again")])).toMatchObject([
         { content: DONE },
-        { content: DONE },
+        { content: [THINKING, ...DONE] },
       ]);
     });
 
