@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LanguageModelDataPart } from "vscode";
+import { markerState, thinkingState } from "../../src/chat/replay.ts";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
 import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, reasoningProblems, replyProblems, startStack } from "./stack.ts";
@@ -124,6 +125,10 @@ describe("the extension with a real gateway", () => {
     const { client, model } = await connect("stencil/deepseek/deepseek-v4.1-flash");
     const parts = await client.chat(model, [user("Weather?")], { tools: TOOLS });
     expect(calls(parts).map((call) => call.input)).toEqual(PARALLEL_INPUTS);
+    // These calls have no signatures, so any other field is one that OMP left there.
+    const blocks = parts.flatMap((part) => markerState(part)?.entries.map((entry) => entry.block) ?? []);
+    expect(blocks).toEqual(calls(parts).map((call) => ({ type: "toolCall", id: call.callId })));
+    expect(parts.flatMap((part) => thinkingState(part) ?? [])).toEqual([]);
     client.dispose();
   });
 
