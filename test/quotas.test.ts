@@ -148,6 +148,85 @@ describe("quotas and the status bar", () => {
       expect(rows().at(-2)).toEqual(["No limits reported"]);
     });
 
+    describe("tells accounts that look the same apart", () => {
+      const EMAIL = "me@example.com";
+      const [FIRST, SECOND] = ["0a1b2c3d-1111-4222-8333-444455556666", "1a1b2c3d-1111-4222-8333-444455556666"];
+
+      /**
+       * The headings of accounts of one provider, and of `others` if there are any. The
+       * tooltip and the list must share them.
+       */
+      const headings = async (provider: string, accounts: Array<object | undefined>, ...others: object[]) => {
+        const reports = accounts.map((metadata) => ({ ...REPORT, provider: provider, metadata: metadata }));
+        gateway.reports = [...others, ...reports];
+        await connect();
+        // Below the last account, the tooltip has one more row of this kind, with the time.
+        const inTooltip = rows()
+          .filter((cells) => cells.length === 1)
+          .slice(0, -1);
+        const inList = (await list()).filter((item) => item.kind === -1).map((item) => item.label);
+        expect(inTooltip.flat()).toEqual(inList);
+        return inList;
+      };
+
+      it("by the organization's name, and by a number if that is the same too", async () => {
+        // Claude has the same `accountId` in all organizations of a user.
+        const me = { email: EMAIL, accountId: "me" };
+        expect(
+          await headings("anthropic", [
+            { ...me, orgName: "Acme", orgId: FIRST },
+            { ...me, orgName: `${EMAIL}'s Organization` },
+            { ...me, orgName: "Acme", orgId: SECOND },
+            { email: "you@example.com", orgName: "Acme", orgId: FIRST },
+            { accountId: "me", orgName: "Beta", orgId: SECOND },
+          ]),
+        ).toEqual([
+          "anthropic · me@example.com · Acme · account 1",
+          "anthropic · me@example.com's Organization",
+          "anthropic · me@example.com · Acme · account 3",
+          "anthropic · you@example.com",
+          "anthropic · Beta",
+        ]);
+      });
+
+      it("by the id of a ChatGPT workspace, and never by the plan at login", async () => {
+        const team = { email: EMAIL, planType: "team" };
+        expect(
+          await headings("openai-codex", [
+            { ...team, orgName: "plus", orgId: FIRST },
+            { ...team, orgName: "team", orgId: SECOND },
+            { ...team, orgId: "org-3" },
+            { ...team, planType: "pro", orgId: "org-4" },
+            { accountId: "org-5", planType: "pro", orgName: "plus" },
+          ]),
+        ).toEqual([
+          "openai-codex · me@example.com · 0a1b2c3d… · team",
+          "openai-codex · me@example.com · 1a1b2c3d… · team",
+          "openai-codex · me@example.com · org-3 · team",
+          "openai-codex · me@example.com · pro",
+          "openai-codex · org-5 · pro",
+        ]);
+      });
+
+      it("without dropping an email that is only the end of another one", async () => {
+        const orgName = `not${EMAIL}'s Organization`;
+        expect(await headings("anthropic", [{ email: EMAIL, orgName: orgName }, { email: EMAIL }])).toEqual([
+          `anthropic · ${EMAIL} · ${orgName}`,
+          `anthropic · ${EMAIL}`,
+        ]);
+      });
+
+      it("by their position if nothing else differs, as with API keys", async () => {
+        const other = { ...REPORT, provider: "a" };
+        expect(await headings("kimi-code", [{ email: EMAIL }, { credentialId: 7 }, undefined], other)).toEqual([
+          "a · me_too@example.com · Max 20x",
+          "kimi-code · me@example.com",
+          "kimi-code · account 2",
+          "kimi-code · account 3",
+        ]);
+      });
+    });
+
     it("lists the same on request, with fresh numbers", async () => {
       await connect();
       gateway.reports = [

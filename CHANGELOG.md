@@ -33,6 +33,8 @@
 - Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".
 - Very small amounts in the quotas no longer look like nothing. For example, 0.04 credits are shown as "<0.1 credits left" instead of
   "0 credits left".
+- **Quotas of accounts that looked the same now have different headings**, in the tooltip and in the list. Two organizations of one Claude
+  login show their names, two workspaces of one ChatGPT login the beginning of their ids, and two API keys of one provider are numbered.
 
 ## 0.7.0
 

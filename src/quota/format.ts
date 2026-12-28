@@ -16,10 +16,50 @@ export const NO_QUOTAS = {
 };
 
 /**
- * The heading of an account, such as "anthropic · me@example.com · Max 20x".
+ * The headings of all accounts, in the same order, such as:
+ *
+ * ```
+ * anthropic · me@example.com · Max 20x
+ * ```
+ *
+ * Several accounts can have the same provider, name and plan: two organizations of one
+ * Claude login, two workspaces of one ChatGPT login, or two API keys. Only these also get
+ * their organization, because a long heading hides the reset time in the list.
+ * Those that still look the same are numbered.
  */
-export function accountTitle(account: AccountQuota): string {
-  return [account.provider, account.account, account.plan].filter((part) => part !== undefined).join(" · ");
+export function accountTitles(accounts: readonly AccountQuota[]): string[] {
+  const plain = accounts.map((account) => title(account, account.account));
+  const named = replaceRepeated(plain, (_, index) => title(accounts[index]!, ...names(accounts[index]!)));
+
+  // `omp usage` counts the accounts of a provider the same way if they have no name.
+  return replaceRepeated(named, (text, index) => {
+    const peers = accounts.filter((account) => account.provider === accounts[index]!.provider);
+    return `${text} · account ${peers.indexOf(accounts[index]!) + 1}`;
+  });
+}
+
+function title(account: AccountQuota, ...names: Array<string | undefined>): string {
+  return [account.provider, ...names, account.plan].filter((part) => part !== undefined).join(" · ");
+}
+
+/**
+ * The account's name and its organization.
+ * An organization can be called "me@example.com's Organization".
+ * The name in front of it would then say nothing new, and leave no room for the reset time
+ * in the list.
+ */
+function names(account: AccountQuota): Array<string | undefined> {
+  const { account: name, organization } = account;
+  return name !== undefined && organization?.startsWith(name) ? [organization] : [name, organization];
+}
+
+/**
+ * Replaces the titles that occur more than once.
+ */
+function replaceRepeated(titles: string[], replace: (title: string, index: number) => string): string[] {
+  return titles.map((title, index) =>
+    titles.indexOf(title) === titles.lastIndexOf(title) ? title : replace(title, index),
+  );
 }
 
 /**
