@@ -179,7 +179,7 @@ image, the model only gets a note that something was left out.
   the models (source). That field isn't in the published typings yet, and the quotas would need the address and the token too, so the extension keeps
   `managementCommand` for now.
 - **Copilot chats always use the larger context of a model** if it has two, as most GPT models with a ChatGPT login do. We offer the choice as
-  `contextSize`, but that harness drops it (live), so a chat with GPT-6.2 Sol is only summarized at about 600,000 tokens (live). VS Code has to
+  `contextSize`, but that harness drops it (live), so a chat with GPT-6.2 Sol is only summarized at about 700,000 tokens (live). VS Code has to
   pass the choice on: [issue 333017](https://github.com/microsoft/vscode/issues/333017), with a fix in
   [pull request 341913](https://github.com/microsoft/vscode/pull/341913), which was not in its `main` on December 27, 2026. That fix reads our
   `contextSize` as it is, with its default, so nothing has to change here (source). Don't work around it with a `maxContextWindowTokens` made for

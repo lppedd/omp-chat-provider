@@ -67,8 +67,8 @@ export interface GatewayModel {
   readonly imageInput: boolean;
 
   /**
-   * How many tokens fit into a request together with its reply. Missing if OMP doesn't
-   * know it.
+   * How many tokens fit into a request together with its reply. For some models, it is the
+   * request alone, see `isInputWindow`. Missing if OMP doesn't know it.
    */
   readonly contextWindow?: number;
 
@@ -132,6 +132,12 @@ export interface ModelCost {
    * The price of storing input in that cache. 0 can also mean that OMP doesn't know it.
    */
   readonly cacheWrite: number;
+
+  /**
+   * How many tokens of input a request can have before all of it is charged at a higher
+   * price. Missing if the price doesn't depend on that.
+   */
+  readonly longContextThreshold?: number;
 }
 
 /**

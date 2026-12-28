@@ -13,6 +13,11 @@
 - `ompChatProvider.removeCopilotMentions` now covers more of what VS Code tells the model in Local chats. It is no longer told to follow
   Microsoft's content policies, or that it is GitHub Copilot when you use Voice Mode. As examples of files with your instructions, it now
   reads "AGENTS.md, CLAUDE.md, or other harness-specific files".
+- **Chats with some models can now get longer before VS Code summarizes them.** These are Claude Haiku 5.5, most newer GPT models with an
+  API key of OpenAI, nearly all with a ChatGPT login, and a few others. A chat with Claude Haiku 5.5, for example, was summarized at about
+  40,000 tokens, and now at about 80,000. The limits still end where a higher price starts. For these models, VS Code
+  now shows a larger context than before, such as 200K for Claude Haiku 5.5, because it adds the space for the reply. If you chose the
+  larger context of a model in a Local chat, choose it again to get all of it.
 - If tools are added during a chat with GPT-5.4 or newer, the chat so far can stay in the prompt cache, so that it isn't charged at the full
   price again. This is only for models used with an API key of OpenAI, or with OpenCode Go, not for a ChatGPT login or another address of
   OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.

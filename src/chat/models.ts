@@ -28,6 +28,13 @@ const DEFAULT_OUTPUT_TOKENS = 16_000;
 const MAX_OUTPUT_SHARE = 0.5;
 
 /**
+ * From this size on, in tokens, the window of a model used with a ChatGPT login includes
+ * the reply. According to OpenAI, its largest models take at most 922,000 tokens of input,
+ * and 1,050,000 together with the reply. So a window of a million can't be the input alone.
+ */
+const CODEX_TOTAL_WINDOW = 1_000_000;
+
+/**
  * A model as VS Code sees it, plus what is needed to send requests to it.
  */
 export interface OmpModel extends HostModelInformation {
@@ -67,6 +74,14 @@ export interface OmpModel extends HostModelInformation {
 }
 
 /**
+ * How many tokens a request and its reply can have.
+ */
+interface TokenLimits {
+  readonly input: number;
+  readonly output: number;
+}
+
+/**
  * Converts OMP's catalog into models for VS Code, sorted by name. If a provider has
  * several models with the same name, their ids are added to tell them apart.
  */
@@ -87,8 +102,11 @@ function nameKey(model: GatewayModel): string {
 /**
  * Describes one model to VS Code.
  *
- * VS Code wants separate limits for input and output, while OMP gives one context window
- * that both share. The space for the reply is therefore subtracted from the window.
+ * VS Code wants separate limits for input and output, while OMP gives one context window,
+ * see `tokenLimits`. `maxContextWindowTokens` must be the sum of both, because the Copilot
+ * harness keeps the input within what the output leaves of it. If that is nothing, it
+ * doesn't even send a request.
+ *
  * A choice of context size or thinking effort is only added if the model leaves something
  * to choose.
  *
@@ -101,7 +119,8 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
   const gatewayId = `${model.provider}/${model.id}`;
   const window = model.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
   const largestWindow = Math.max(window, model.maxContextWindow ?? 0);
-  const output = Math.max(1, Math.min(model.maxTokens ?? DEFAULT_OUTPUT_TOKENS, Math.floor(window * MAX_OUTPUT_SHARE)));
+  const limits = tokenLimits(model, window);
+  const largestLimits = tokenLimits(model, largestWindow);
   const efforts = availableEfforts(model);
   const defaultEffort = pickDefaultEffort(model, efforts);
   const pricing = formatPricing(model);
@@ -111,9 +130,9 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
   if (largestWindow > window) {
     properties["contextSize"] = {
       type: "number",
-      enum: [window - output, largestWindow - output],
+      enum: [limits.input, largestLimits.input],
       enumItemLabels: [shortNumber(window), shortNumber(largestWindow)],
-      default: window - output,
+      default: limits.input,
       description: "Context Size",
       group: "tokens",
     };
@@ -139,10 +158,10 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     family: model.id.slice(model.id.lastIndexOf("/") + 1),
     version: model.id,
     detail: model.provider,
-    tooltip: tooltip(model, window, output, pricing),
-    maxInputTokens: largestWindow - output,
-    maxOutputTokens: output,
-    maxContextWindowTokens: largestWindow,
+    tooltip: tooltip(model, window, limits.output, pricing),
+    maxInputTokens: largestLimits.input,
+    maxOutputTokens: largestLimits.output,
+    maxContextWindowTokens: largestLimits.input + largestLimits.output,
     capabilities: {
       imageInput: model.imageInput,
       toolCalling: model.supportsTools,
@@ -153,6 +172,43 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     pricing: pricing,
     configurationSchema: Object.keys(properties).length === 0 ? undefined : { properties: properties },
   });
+}
+
+/**
+ * Splits a context window of a model into the limits for input and output.
+ *
+ * If the window is for the input alone, the reply has its own space. That is only limited
+ * to the size of the input, because some catalog entries allow very long replies, and the
+ * sum would then exceed what the model can take by far.
+ */
+function tokenLimits(model: GatewayModel, window: number): TokenLimits {
+  const output = model.maxTokens ?? DEFAULT_OUTPUT_TOKENS;
+
+  if (isInputWindow(model, window)) {
+    return { input: window, output: Math.min(output, window) };
+  }
+
+  const reserved = Math.max(1, Math.min(output, Math.floor(window * MAX_OUTPUT_SHARE)));
+  return { input: window - reserved, output: reserved };
+}
+
+/**
+ * Whether a context window counts only the input. The gateway doesn't say so, but there
+ * are two cases, as seen in the source code of OMP 19.8.14:
+ *
+ * - Some models cost more if a request has more input than a threshold. Unless the user
+ *   turns on `extendedContext`, OMP gives that threshold as their window, although the
+ *   models can take more. Cursor's models are left out, because for most of them, the real
+ *   window has the same size.
+ * - With a ChatGPT login, the window is the largest input, whether OpenAI reports it or OMP
+ *   corrects it. Only the windows of `CODEX_TOTAL_WINDOW` and more include the reply.
+ */
+function isInputWindow(model: GatewayModel, window: number): boolean {
+  if (model.api === "openai-codex-responses") {
+    return window < CODEX_TOTAL_WINDOW;
+  }
+
+  return model.api !== "cursor-agent" && window === model.cost?.longContextThreshold;
 }
 
 /**
@@ -184,7 +240,8 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
  */
 function tooltip(model: GatewayModel, window: number, output: number, pricing: string | undefined): string {
   const facts = [
-    `${shortNumber(window)} context`,
+    // VS Code itself shows the sum of input and output as the context.
+    `${shortNumber(window)} ${isInputWindow(model, window) ? "input" : "context"}`,
     ...(model.maxContextWindow !== undefined && model.maxContextWindow > window
       ? [`up to ${shortNumber(model.maxContextWindow)}`]
       : []),
