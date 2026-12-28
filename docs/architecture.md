@@ -152,6 +152,17 @@ What the saved copy can't do:
 - Utility models with a fixed effort are hidden copies of a model, `<id>:utility-<effort>`, because VS Code's setting holds only a model id.
   VS Code's settings editor doesn't list them, so it shows **Default** instead, and choosing that changes nothing (live). That's why our own
   list can unset a model.
+- **The model picker of Copilot chats shows these copies too**, because the Agent Host ignores `isUserSelectable` (live). When the user sets
+  another utility model or effort, the copy is gone, and a chat that uses it is stuck: its messages no longer reach us, a dialog asks to sign in
+  to GitHub Copilot (tried only signed out), and after a restart the chat can't be opened (live). So the copies are named "Utility Model: …",
+  which nobody takes for a model to chat with. They can't be hidden: `targetChatSessionType` would take them out of the picker, but the Agent Host looks up
+  `chat.utilitySmallModel` in the same list, so chat titles would no longer get the user's model (live).
+- **Picking another model repairs such a chat, but only with the next message**: VS Code doesn't save the choice before. After a restart, the
+  copy must exist again first, or the chat can't be opened (live).
+- **These copies are the only exact way to have an effort for small jobs.** Without them, we would have to recognize such jobs by what their
+  requests lack, a `_conversationId` and tools. But some requests of Local chats lack both too, such as those of `/newNotebook` and
+  `/setupTests` (live). Universal Chat Provider has such copies as well (source). The copies could be hidden if VS Code passed
+  `isUserSelectable` on to the Agent Host. [Issue 340138](https://github.com/microsoft/vscode/issues/340138) is about other fields that it drops.
 - **Requests for a summary keep their model, tools and effort**, because a change would make the prompt cache useless. Only Local's requests
   with a system prompt of their own are kept out of the cache. Read [summaryRequests.md](summaryRequests.md) before changing it.
 - **Mentions of Copilot are removed by their exact wording** (`src/chat/copilotMentions.ts`), only if the user turns on

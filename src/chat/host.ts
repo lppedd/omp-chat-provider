@@ -164,7 +164,7 @@ export interface HostModelInformation extends LanguageModelChatInformation {
   readonly maxContextWindowTokens?: number;
 
   /**
-   * `false` hides the model from the model picker.
+   * `false` hides the model from the model picker, except in Copilot chats.
    */
   readonly isUserSelectable?: boolean;
 

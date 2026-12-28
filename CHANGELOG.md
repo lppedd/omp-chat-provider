@@ -7,6 +7,8 @@
   that is set, and can also unset it. Its id is now `ompChatProvider.setUtilityModels`. If you gave it a keyboard shortcut, set that again.
 - If a workspace has its own utility models, **Set Utility Models** now tells you so. Copilot chats ignore those and use the ones in your user
   settings, which now also works for a model with a thinking effort.
+- In the model picker of Copilot chats, a utility model with a thinking effort is now called **Utility Model: …**, so that you don't pick it by
+  mistake.
 - **Check Saved Thinking**, in the menu of the status bar item and in the Command Palette, shows how much space the saved copy of the models'
   thinking takes, and can delete it. Your chats stay, but once VS Code reopens a Copilot chat, the model no longer has the
   deleted thinking.
