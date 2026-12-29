@@ -11,7 +11,6 @@ import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
 import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
-import { RetryWait } from "./retryWait.ts";
 
 /**
  * How long the last answer counts as current: 15 seconds.
@@ -47,7 +46,6 @@ export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
   private readonly noticesChanged = new EventEmitter<void>();
   private readonly task = new BackgroundTask((signal, scheduled) => this.discover(signal, scheduled));
-  private readonly retryWait = new RetryWait(FIRST_RETRY_MS, MAX_RETRY_MS);
   private readonly log: OutcomeLog;
   private readonly subscription: Disposable;
   private lastDiscovery: Discovery | undefined;
@@ -57,6 +55,13 @@ export class GatewayConnection implements NoticeSource {
    * that a gateway that is away isn't asked every time VS Code wants the models.
    */
   private refreshedAt = 0;
+
+  /**
+   * How long to wait before the next automatic attempt, in milliseconds.
+   * It doubles with each one, up to the longest wait.
+   * After a success, or a change of the address or the token, it is short again.
+   */
+  private retryMs = FIRST_RETRY_MS;
 
   private lastError: unknown;
 
@@ -185,7 +190,7 @@ export class GatewayConnection implements NoticeSource {
     this.task.stop();
     this.log.reset("The address or the token has changed.");
     this.refreshedAt = 0;
-    this.retryWait.reset();
+    this.retryMs = FIRST_RETRY_MS;
     this.lastError = undefined;
     this.remarks = [];
     this.lastDiscovery = undefined;
@@ -208,7 +213,7 @@ export class GatewayConnection implements NoticeSource {
     }
 
     if (scheduled) {
-      this.retryWait.increase();
+      this.retryMs = Math.min(this.retryMs * 2, MAX_RETRY_MS);
     }
 
     try {
@@ -221,7 +226,7 @@ export class GatewayConnection implements NoticeSource {
       }
 
       this.lastError = undefined;
-      this.retryWait.reset();
+      this.retryMs = FIRST_RETRY_MS;
       this.lastDiscovery = discovery;
       this.remarks = remarksAbout(discovery);
       this.log.succeeded(
@@ -239,8 +244,8 @@ export class GatewayConnection implements NoticeSource {
         // Only a change of the settings can help here, and that is noticed anyway.
         this.log.failed("error", describeError(error));
       } else {
-        this.task.schedule(this.retryWait.ms);
-        this.log.failed("error", describeError(error), this.retryWait.ms);
+        this.task.schedule(this.retryMs);
+        this.log.failed("error", describeError(error), this.retryMs);
       }
     }
 
