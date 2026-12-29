@@ -227,17 +227,6 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 }
 
 /**
- * The block for a text or tool call, and nothing for other parts.
- */
-export function visibleBlock(part: unknown): WireBlock[] {
-  if (part instanceof LanguageModelTextPart && part.value.length > 0) {
-    return [{ type: "text", text: part.value }];
-  }
-
-  return part instanceof LanguageModelToolCallPart ? [toolCall(part)] : [];
-}
-
-/**
  * All text of a message in one piece.
  */
 export function textOf(parts: Parts): string {
@@ -245,6 +234,10 @@ export function textOf(parts: Parts): string {
     .filter((part) => part instanceof LanguageModelTextPart)
     .map((part) => part.value)
     .join("");
+}
+
+export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
+  return parts.filter((part) => part instanceof LanguageModelToolCallPart);
 }
 
 /**
@@ -259,11 +252,7 @@ export function textOf(parts: Parts): string {
 function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; content: WireBlock[] } {
   const blocks = state.entries.map((entry) => entry.block);
   const text = textOf(parts);
-  const calls = new Map(
-    parts
-      .filter((part) => part instanceof LanguageModelToolCallPart)
-      .map((part) => [comparableCallId(part.callId), part]),
-  );
+  const calls = new Map(callsOf(parts).map((part) => [comparableCallId(part.callId), part]));
   const lengths = blocks.filter((block) => block.type === "text").map((block) => Number(block["length"]));
   const intact = lengths.reduce((total, length) => total + length, 0) === text.length;
   const content: WireBlock[] = [];

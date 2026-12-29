@@ -13,7 +13,7 @@ import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { Harness, HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
-import { commands, EventEmitter, LanguageModelError } from "vscode";
+import { commands, EventEmitter, LanguageModelChatMessageRole, LanguageModelError } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
 import { GatewaySetup } from "../extension/gatewaySetup.ts";
@@ -153,7 +153,13 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       );
       log.request(request, conversation, requestInitiator);
       log.history(messages, restored, request);
-      const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
+      const shown: LanguageModelResponsePart[] = [];
+      const report = (part: LanguageModelResponsePart): void => {
+        shown.push(part);
+        progress.report(part);
+      };
+
+      const writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
 
@@ -174,7 +180,12 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         log.reply(writer.finished.message);
 
         if (conversation !== undefined) {
-          await saveState(writer.finished, messages, conversation, harness, this.store);
+          const reply = {
+            role: LanguageModelChatMessageRole.Assistant,
+            content: shown,
+            name: undefined,
+          };
+          await saveState(writer.finished.state, [...messages, reply], conversation, harness, this.store);
         }
       }
 

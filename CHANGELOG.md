@@ -30,10 +30,12 @@
 - **Chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens a Copilot chat, and in Local
   chats in Ask mode or when VS Code summarizes them. Before, the model could lose its thinking behind all of these answers, or get that of
   another one, if you had edited a message or sent it again, if the chat had been compacted, or if a subagent had given the same answer. In
-  Local chats, this can still happen if you send the same words again, such as "Go on", and the answer is the same too.
+  Local chats, the model can still lose the thinking behind an answer if you send its message again and get the same answer.
+- **An answer that arrives while VS Code summarizes the chat keeps its reasoning.** Before, the model could lose its thinking behind this answer: in
+  Local chats until the next summary, and in Copilot chats once VS Code had reopened them.
 - The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking
   behind older answers once VS Code reopens a Copilot chat, and in Local chats in Ask mode or when VS Code summarizes them. The chats go on,
-  and new answers keep their thinking, except in Local chats if an older answer to the same words has the same text.
+  and new answers keep their thinking.
 - **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
   for these models.** Before, VS Code didn't recognize them and used its general instructions.
 - Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".

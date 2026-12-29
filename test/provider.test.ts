@@ -316,15 +316,12 @@ describe("the chat provider", () => {
       });
     });
 
-    it("tell apart equal answers by their order, unless a request was repeated", async () => {
-      const first = await reply([THINKING, ...DONE]);
-      const second = await reply([{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
-      const history = [user("Go"), first, user("Go"), second, user("Again")];
-      expect(await replayed(history)).toMatchObject([
-        { content: [THINKING, ...DONE] },
-        { content: [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE] },
-      ]);
-      await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE]);
+    it("tell apart equal answers by the messages before them, unless a request was repeated", async () => {
+      const first = [user("Go"), await reply([THINKING, ...DONE]), user("Go")];
+      const second = [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE];
+      const history = [...first, await reply(second, first), user("Again")];
+      expect(await replayed(history)).toMatchObject([{ content: [THINKING, ...DONE] }, { content: second }]);
+      await reply([{ ...THINKING, thinkingSignature: "sig-3" }, ...DONE], first);
       expect(await replayed(history)).toMatchObject([{ content: DONE }, { content: DONE }]);
     });
 
@@ -366,10 +363,15 @@ describe("the chat provider", () => {
       const done = () => assistant(new LanguageModelTextPart("Done."));
 
       /**
-       * Lets the model answer a Local chat with "Done.", and thinking that tells which one it is.
+       * Lets the model answer a Local chat, usually with "Done.", and thinking that tells which
+       * answer it is.
        */
-      const answerLocal = async (signature: string, history: Message[]) => {
-        gateway.replies = [{ events: replyEvents(signed(signature)) }];
+      const answerLocal = async (
+        signature: string,
+        history: Message[],
+        content: Array<Record<string, unknown>> = DONE,
+      ) => {
+        gateway.replies = [{ events: replyEvents([{ ...THINKING, thinkingSignature: signature }, ...content]) }];
         return localHistory(await client.chat(model, history, LOCAL), false);
       };
 
@@ -390,6 +392,18 @@ describe("the chat provider", () => {
         expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
         const edited = await answered("three", [ask("Go on")]);
         expect(await signatures([...edited, ask("Next")])).toEqual(["three"]);
+      });
+
+      it("are found in a chat that is longer than what is saved of it", async () => {
+        let history: Message[] = [];
+
+        for (let index = 0; index < 60; index++) {
+          history = await answered(`${index}`, [...history, ask("Go")]);
+        }
+
+        expect(await signatures([...history, ask("Next")])).toEqual(
+          Array.from({ length: 60 }, (_, index) => `${index}`),
+        );
       });
 
       it("are told apart by the time of a message that ends with the tags of Local chats", async () => {
@@ -446,12 +460,66 @@ describe("the chat provider", () => {
           toolResult(CALL.id, "x"),
         ];
         const all = await answered("one", history);
-        const compacted = [user("Some of the conversation was summarized."), REMINDER, ...all.slice(1), ask("Again")];
+        const compacted = [
+          compactedTo("Written by a model of another provider."),
+          REMINDER,
+          ...all.slice(1),
+          ask("Again"),
+        ];
         expect(await signatures(compacted)).toEqual(["call", "one"]);
         // Another one after the same call doesn't change what is sent for the first.
         await answered("dropped", compacted);
         const next = await answered("two", [...compacted.slice(0, -1), ask("Again")]);
         expect(await signatures([...next, ask("Next")])).toEqual(["call", "one", "two"]);
+      });
+
+      /**
+       * What Copilot writes in place of everything that the model has summarized.
+       */
+      const compaction = (overview: string, asked: string = "Go") =>
+        `Some of the conversation history has been summarized to free up context.\n\nHere were the user messages:\n<user_message>\n${asked}\n</user_message>\n\nHere is a summary of the prior context:\n<summary>\n${overview}\n</summary>\n`;
+      const compactedTo = (overview: string) => user(compaction(overview));
+
+      it("are found if Copilot compacted everything before them", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const history = [...first, ask("Look"), await reply([{ ...CALL, id: "a" }], first), toolResult("a", "x")];
+        const overview = "<overview>We did things.</overview>";
+        await reply([{ type: "text", text: overview }], [...history, user("Please create a detailed summary")]);
+        // The answer comes while Copilot still waits for the summary.
+        const all = await answered("two", history);
+        const compacted = [compactedTo(overview), REMINDER, all.at(-1)!, ask("Again")];
+        expect(await signatures(compacted)).toEqual(["two"]);
+        const next = await answered("three", compacted);
+        expect(await signatures([...next, ask("Next")])).toEqual(["two", "three"]);
+      });
+
+      it("are found if the user has written what Copilot writes around a summary", async () => {
+        const quoted = compaction("old");
+        const first = await answered("one", [ask("Go")]);
+        // During a turn, Copilot sends the user's message without its time.
+        const second = await answered("two", [...first, user(quoted)]);
+        expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
+        const overview = "<overview>We did things.</overview>";
+        const history = [...second, ask("Look")];
+        await reply([{ type: "text", text: overview }], [...history, user("Please summarize")]);
+        const all = await answered("three", history);
+        const summary = user(compaction(overview, quoted));
+        expect(await signatures([summary, all.at(-1)!, ask("Next")])).toEqual(["three"]);
+      });
+
+      it("get none after a summary if a later one has the same text", async () => {
+        const overview = "<overview>We did things.</overview>";
+        const request = user("Please create a detailed summary");
+        const first = [ask("Look")];
+        await reply([{ type: "text", text: overview }], [...first, request]);
+        const one = (await answered("one", first)).at(-1)!;
+        const compacted = [compactedTo(overview), one];
+        expect(await signatures([...compacted, ask("Next")])).toEqual(["one"]);
+        const second = [...compacted, ask("Look again")];
+        await reply([{ type: "text", text: overview }], [...second, request]);
+        await answered("two", second);
+        // The user edits the message after the first summary, so the second one is gone.
+        expect(await signatures([...compacted, ask("Look elsewhere")])).toEqual([undefined]);
       });
 
       it("get none if subagents that started at the same time gave the same answer", async () => {
@@ -544,6 +612,24 @@ describe("the chat provider", () => {
         expect(await replayedLocal([...second, next])).toEqual([signed(kept), signed(edited[1]!)]);
       });
 
+      it("are told apart in the Local harness by the ids of the tool calls before them", async () => {
+        const turn = async (signature: string, id: string) => {
+          const history = [
+            user("Go"),
+            assistant(new LanguageModelToolCallPart(id, CALL.name, {})),
+            toolResult(id, "x"),
+          ];
+          await answerLocal(signature, history);
+          return [...history, done(), user("Next")];
+        };
+
+        const first = await turn("one", "a");
+        // The user sends the message again.
+        const second = await turn("two", "b");
+        expect((await replayedLocal(first)).at(-1)).toEqual(signed("one"));
+        expect((await replayedLocal(second)).at(-1)).toEqual(signed("two"));
+      });
+
       it("are never used for a second reply in the Local harness", async () => {
         // Another provider gave the first answer. Ours to the same message is the same, and
         // was given twice, because the message was sent again.
@@ -553,6 +639,86 @@ describe("the chat provider", () => {
         const [foreign, own] = await replayedLocal([...history, kept, user("Next")]);
         expect(own).toEqual(signed("one"));
         expect(foreign).not.toEqual(signed("one"));
+      });
+
+      it("are missing in the Local harness if one that was replaced fits as well", async () => {
+        // "Go on" was sent twice. The second one is then sent again, and gets another answer.
+        const answers = async (begin: Message[]) => {
+          await answerLocal("one", [...begin, user("Go on")]);
+          const history = [...begin, user("Go on"), done(), user("Go on")];
+          await answerLocal("replaced", history);
+          const fixed = await answerLocal("two", history, [{ type: "text", text: "Fixed." }]);
+          return replayedLocal([...history, fixed, user("Next")]);
+        };
+
+        const [, afterAnother] = await answers([user("Hi"), assistant(new LanguageModelTextPart("Hello."))]);
+        expect(afterAnother).toEqual(signed("one"));
+        const [atTheStart] = await answers([]);
+        expect(atTheStart).toEqual(DONE);
+      });
+
+      describe("in Ask mode, which leaves out tool calls", () => {
+        const next = user("<prompt>\nNext\n</prompt>\n");
+
+        /**
+         * Lets the model answer with "Done." after so many replies with a tool call.
+         */
+        const answerAfterCalls = async (signature: string, history: Message[], rounds: number) => {
+          const calls = Array.from({ length: rounds }, (_, index) => [
+            assistant(new LanguageModelToolCallPart(`${signature}-${index}`, "read", {})),
+            toolResult(`${signature}-${index}`, "x"),
+          ]);
+          await answerLocal(signature, [...history, ...calls.flat()]);
+        };
+
+        it("are found after many tool calls", async () => {
+          await answerAfterCalls("one", [user("Go")], 1);
+          await answerAfterCalls("two", [user("Go"), done(), user("Look")], 40);
+          const history = [user("Go"), done(), user("Look"), done(), next];
+          expect(await replayedLocal(history)).toEqual([signed("one"), signed("two")]);
+        });
+
+        it("are told apart if Agent mode began the chat, and a file was attached", async () => {
+          await answerLocal("one", [user("What Agent mode says about the computer"), user("Go")]);
+          const history = [user("Go"), done(), user("Look"), assistant(...user("Looked.").content)];
+          await answerLocal("two", [...history, user("The file\n<prompt>\nGo\n</prompt>\n")]);
+          // The file moves to a message of its own once there is a newer one.
+          history.push(user("The file"), user("Go"), done(), next);
+          expect(await replayedLocal(history)).toMatchObject([signed("one"), {}, signed("two")]);
+        });
+
+        it("are found if the user's message looks like a summary, unless it is the first", async () => {
+          const text = "<conversation-summary>\nx\n</conversation-summary>";
+          const history = [user(text), done(), user(text), done(), next];
+          await answerLocal("one", [user(`<prompt>\n${text}\n</prompt>\n`)]);
+          await answerLocal("two", [...history.slice(0, 2), user(`<prompt>\n${text}\n</prompt>\n`)]);
+          expect(await replayedLocal(history)).toEqual([DONE, signed("two")]);
+        });
+
+        it("get none if only one of two equal answers followed a tool call", async () => {
+          await answerLocal("replaced", [user("Fix it")]);
+          await answerAfterCalls("one", [user("Fix it")], 1);
+          expect(await replayedLocal([user("Fix it"), done(), next])).toEqual([DONE]);
+        });
+
+        it("get none if equal ones before them are left out of a long chat", async () => {
+          const history: Message[] = [];
+
+          for (const signature of ["one", "two", "three"]) {
+            history.push(user("Go on"));
+            await answerLocal(signature, history);
+            history.push(done());
+          }
+
+          expect(await replayedLocal([...history, next])).toEqual(["one", "two", "three"].map(signed));
+          expect(await replayedLocal([...history.slice(2), next])).toEqual([DONE, DONE]);
+        });
+      });
+
+      it("are not used for an equal answer that another provider gave later", async () => {
+        await answerLocal("one", [user("Go")]);
+        const [, foreign] = await replayedLocal([user("Go"), done(), user("Go"), done(), user("Next")]);
+        expect(foreign).toEqual(DONE);
       });
 
       it("are never used for a second reply if Ask mode has left out a tool call before the first", async () => {
@@ -577,7 +743,10 @@ describe("the chat provider", () => {
       it("are told apart if a summary has replaced the message before the first", async () => {
         const call = [assistant(new LanguageModelToolCallPart("a", "read", {})), toolResult("a", "x")];
         const first = [...call, done()];
-        const summarized = [user("Summary"), ...first, user("Go"), done(), user("Next")];
+        const summary = user(
+          "<conversation-summary>\nWritten by a model of another provider.\n</conversation-summary>",
+        );
+        const summarized = [summary, ...first, user("Go"), done(), user("Next")];
         await answerLocal("one", [user("Go"), ...call]);
         // Until ours is saved, the second answer is like one of another provider.
         expect((await replayedLocal(summarized)).slice(1)).toEqual([signed("one"), DONE]);
@@ -593,6 +762,13 @@ describe("the chat provider", () => {
         await answered("three", [...chat, ask("Once more"), ...call]);
         const all = await signatures([...chat, ask("Next")]);
         expect(all.filter((signature) => signature !== undefined)).toEqual(["two"]);
+      });
+
+      it("are not used for another message if the ids of tool calls are used again", async () => {
+        const call = assistant(new LanguageModelToolCallPart("a", "read", {}));
+        await reply([THINKING, { ...CALL, id: "a", name: "read" }], [ask("Go")]);
+        // The user sends the message again, and another provider's model answers it.
+        expect(await signatures([ask("Go"), call, toolResult("a", "x")])).toEqual([undefined]);
       });
 
       it("are not used if version 0.7.0 saved them, and don't keep newer ones from being found", async () => {
@@ -642,6 +818,173 @@ describe("the chat provider", () => {
         );
         expect(await signatures([question, done(), ask("Next")])).toEqual(["one"]);
       });
+
+      describe("in Local chats that VS Code has summarized", () => {
+        const summarized = (summary: string) =>
+          user(
+            `<conversation-summary>\n${summary}\nIf you need specific details from before compaction (…)\n</conversation-summary>`,
+          );
+
+        /**
+         * A reply as it returns once a summary has cost it its marker.
+         */
+        const answer = async (
+          signature: string,
+          history: Message[],
+          content: Array<Record<string, unknown>> = DONE,
+        ) => {
+          const message = await answerLocal(signature, history, content);
+          return assistant(...message.content.filter((part) => !(part instanceof LanguageModelDataPart)));
+        };
+
+        /**
+         * Has the model summarize a chat, and returns the message that replaces it.
+         */
+        const summarize = async (history: Message[], summary: string = "We did things.") => {
+          const text = `<analysis>\nLong\n</analysis>\n<summary>\n${summary}\n</summary>`;
+          const request = user("The conversation must be compacted now.");
+          await answer("summary", [...history, request], [{ type: "text", text: text }]);
+          return summarized(summary);
+        };
+
+        const signaturesLocal = async (history: Message[]) => {
+          const replies = (await replayedLocal(history)) as Array<Array<{ thinkingSignature?: string }>>;
+          return replies.map((blocks) => blocks.find((block) => block.thinkingSignature)?.thinkingSignature);
+        };
+
+        /**
+         * "Go on" and "Done.", then a turn with a tool call that has no answer yet.
+         */
+        const start = async () => {
+          const history: Message[] = [user("Go on")];
+          history.push(await answer("one", history), user("Look"));
+          history.push(await answer("call", history, [CALL]), toolResult(CALL.id, "x"));
+          return history;
+        };
+
+        it("are found if the summary has replaced the tool call before them", async () => {
+          const history = await start();
+          const summary = await summarize(history);
+          const second = await answer("two", history);
+          // The summary is ready only now.
+          const next = [summary, second, user("Go on")];
+          expect(await signaturesLocal(next)).toEqual(["two"]);
+          next.push(await answer("three", next), user("Go on"));
+          expect(await signaturesLocal(next)).toEqual(["two", "three"]);
+          // VS Code can lose the summary when it restarts. Everything is then there again.
+          expect(await signaturesLocal([...history, ...next.slice(1)])).toEqual(["one", "call", "two", "three"]);
+        });
+
+        it("are found if the summary began with the user's message before them", async () => {
+          const history = await start();
+          history.push(await answer("two", history), user("Go on"));
+          const summary = await summarize(history);
+          const third = await answer("three", history);
+          expect(await signaturesLocal([summary, user("Go on"), third, user("Next")])).toEqual(["three"]);
+        });
+
+        it("are found if the turn goes on, although the provider uses the ids of tool calls again", async () => {
+          const history: Message[] = [user("Go")];
+          let summary = user();
+
+          for (const signature of ["one", "two", "three"]) {
+            if (signature === "three") {
+              summary = await summarize(history);
+            }
+
+            history.push(await answer(signature, history, [CALL]), toolResult(CALL.id, "x"));
+          }
+
+          // The request for the summary had the first two, but the chat still shows the second.
+          expect(await signaturesLocal([summary, ...history.slice(3)])).toEqual(["two", "three"]);
+        });
+
+        it("are found in a turn with many tool calls, although the provider uses their ids again", async () => {
+          const history: Message[] = [user("Go")];
+          const expected = Array.from({ length: 60 }, (_, index) => `sig-${index}`);
+
+          for (const signature of expected) {
+            history.push(await answer(signature, history, [CALL]), toolResult(CALL.id, "x"));
+          }
+
+          expect(await signaturesLocal(history)).toEqual(expected);
+        });
+
+        it("are told apart from the summary's last reply if the ids of tool calls are used again", async () => {
+          const history: Message[] = [user("Go")];
+          history.push(await answer("one", history, [CALL]), toolResult(CALL.id, "x"));
+          const summary = await summarize(history);
+          const second = await answer("two", history, [CALL]);
+          // The turn had one reply, which the summary has replaced. The next one looks the same.
+          expect(await signaturesLocal([summary, second, toolResult(CALL.id, "x")])).toEqual(["two"]);
+        });
+
+        it("are found if Ask mode, which leaves out tool calls, wrote them", async () => {
+          const history = await start();
+          history.push(await answer("two", history));
+          const inAskMode = [...history.slice(0, 3), history.at(-1)!, user("<prompt>\nGo on\n</prompt>\n")];
+          history.push(user("Go on"), await answer("three", inAskMode), user("Next"));
+          expect(await signaturesLocal(history)).toEqual(["one", "call", "two", "three"]);
+        });
+
+        it("are found after a second summary that repeats a hint from the first", async () => {
+          const history = await start();
+          const hint = "If you need specific details from before compaction (…)";
+          const summary = await summarize(history, `We did more. ${hint} Next: tests.`);
+          const second = await answer("two", history);
+          expect(await signaturesLocal([summary, second, user("Next")])).toEqual(["two"]);
+        });
+
+        it("are found if the summary isn't written as VS Code asked for it", async () => {
+          for (const [text, kept] of [
+            ["Here it is:\n<summary>\nWith an introduction\n</summary>\nThat's all.", "With an introduction"],
+            ["<summary>\nCut off", "Cut off"],
+            [
+              "<analysis>\nIn <summary> tags.\n</analysis>\n<summary>\nx\n</summary>",
+              "tags.\n</analysis>\n<summary>\nx",
+            ],
+          ] as const) {
+            const history = await start();
+            const request = user("The conversation must be compacted now.");
+            await answer("summary", [...history, request], [{ type: "text", text: text }]);
+            const second = await answer(kept, history);
+            expect(await signaturesLocal([summarized(kept), second, user("Next")])).toEqual([kept]);
+            await client.store.clear();
+          }
+        });
+
+        it("are not taken for a summary because of HTML tags", async () => {
+          const details = (text: string) => [
+            {
+              type: "text",
+              text: `${text}\n<details><summary>Details</summary>\n${text}</details>`,
+            },
+          ];
+          const history = [user("Explain")];
+          await answer("dropped", history, details("One."));
+          const kept = await answer("kept", history, details("Two."));
+          expect(await signaturesLocal([...history, kept, user("Next")])).toEqual(["kept"]);
+        });
+
+        it("are not used for an answer of another provider", async () => {
+          const history = await start();
+          const summary = await summarize(history);
+          const found = await signaturesLocal([summary, done(), user("Why?"), done(), user("Next")]);
+          expect(found).toEqual([undefined, undefined]);
+        });
+
+        it("are not found right after a summary without a copy, where only their text could tell", async () => {
+          const history = await start();
+          const long = [...history, await answer("two", history), user("Why?")];
+          const because = await answer("three", long, [{ type: "text", text: "Because." }]);
+          const read = await answer("four", long, [{ ...CALL, id: "other" }]);
+          const summary = summarized("Written by a model of another provider.");
+          expect(await signaturesLocal([summary, because, user("Next")])).toEqual([undefined]);
+          const later = [summary, done(), user("Why?"), because, user("Next")];
+          expect(await signaturesLocal(later)).toEqual([undefined, "three"]);
+          expect(await signaturesLocal([summary, read, toolResult("other", "x")])).toEqual(["four"]);
+        });
+      });
     });
 
     it("get none if equal messages without a time leave open which one it is", async () => {
@@ -661,12 +1004,12 @@ describe("the chat provider", () => {
       ]);
     });
 
-    it("get none if one that looks the same was never saved", async () => {
-      const foreign = assistant(...user("Done.").content);
-      const own = await reply([THINKING, ...DONE]);
-      expect(await replayed([user("Go"), foreign, user("Go"), own, user("Again")])).toMatchObject([
+    it("are not given to one that looks the same, but was never saved", async () => {
+      const history = [user("Go"), assistant(...user("Done.").content), user("Go")];
+      const own = await reply([THINKING, ...DONE], history);
+      expect(await replayed([...history, own, user("Again")])).toMatchObject([
         { content: DONE },
-        { content: DONE },
+        { content: [THINKING, ...DONE] },
       ]);
     });
 

@@ -7,7 +7,7 @@
  * The Local harness leaves out markers in Ask mode and around a summary, see `restoreStates`.
  *
  * The state is therefore filed under the conversation's id and what the history always
- * shows: the reply's text and tool calls, or the tool call before it.
+ * shows: the reply's text and tool calls.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
@@ -46,13 +46,13 @@ export class ReplyStore {
   /**
    * Saves the state of a reply, next to those of replies that look the same.
    * Every finished request does this once, so it also marks the conversation as used for `prune`.
-   * `key` is that of `VisibleReply` in `savedStates.ts`.
+   * `file` is that of `ShownReply` in `history.ts`.
    */
-  async save(conversation: string, key: string, state: ReplayState): Promise<void> {
+  async save(conversation: string, file: string, state: ReplayState): Promise<void> {
     try {
       const directory = this.directory(conversation);
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      await appendFile(join(directory, key), `${encodeState(state)}\n`, { mode: 0o600 });
+      await appendFile(join(directory, file), `${encodeState(state)}\n`, { mode: 0o600 });
       const now = new Date();
       await utimes(directory, now, now);
     } catch (error) {
@@ -63,11 +63,11 @@ export class ReplyStore {
   /**
    * Finds the states of all replies that look the same, in the order in which they were written.
    * One that can't be read is left out.
-   * `key` is that of `VisibleReply` in `savedStates.ts`.
+   * `file` is that of `ShownReply` in `history.ts`.
    */
-  async find(conversation: string, key: string): Promise<ReplayState[]> {
+  async find(conversation: string, file: string): Promise<ReplayState[]> {
     try {
-      const lines = await readFile(join(this.directory(conversation), key), "utf8");
+      const lines = await readFile(join(this.directory(conversation), file), "utf8");
       return lines
         .trimEnd()
         .split("\n")
