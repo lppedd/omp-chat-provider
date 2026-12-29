@@ -246,8 +246,9 @@ export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
  * The state knows the order of the blocks and holds the reasoning, while the message
  * holds the text and the tool calls. The text arrives in one piece and is cut again at
  * the saved lengths. If its total length has changed, VS Code has edited it and the cuts
- * would be wrong, so it stays in one piece. Tool calls that the state doesn't know are
- * added at the end.
+ * would be wrong, so it stays in one piece, at the place of the last text. At that of the
+ * first one, the message could end with thinking, which Claude doesn't accept.
+ * Tool calls that the state doesn't know are added at the end.
  */
 function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; content: WireBlock[] } {
   const blocks = state.entries.map((entry) => entry.block);
@@ -255,13 +256,15 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
   const calls = new Map(callsOf(parts).map((part) => [comparableCallId(part.callId), part]));
   const lengths = blocks.filter((block) => block.type === "text").map((block) => Number(block["length"]));
   const intact = lengths.reduce((total, length) => total + length, 0) === text.length;
+  const lastText = blocks.findLast((block) => block.type === "text");
   const content: WireBlock[] = [];
   let offset = 0;
 
   for (const block of blocks) {
     if (block.type === "text") {
       const { length, ...rest } = block;
-      const value = text.slice(offset, intact ? offset + Number(length) : undefined);
+      const end = intact ? offset + Number(length) : block === lastText ? text.length : offset;
+      const value = text.slice(offset, end);
       offset += value.length;
 
       if (value.length > 0) {

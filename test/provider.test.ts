@@ -200,7 +200,7 @@ describe("the chat provider", () => {
       ]);
     });
 
-    it("keeps thinking in front when the host changed the text", async () => {
+    it("keeps all thinking in front when the host changed the text", async () => {
       gateway.replies = [
         { events: replyEvents([THINKING, { type: "text", text: "One. " }, REDACTED, { type: "text", text: "Two." }]) },
         textReply("ok"),
@@ -210,7 +210,7 @@ describe("the chat provider", () => {
         "value" in part && part.value === "One. Two." ? user("Edited").content[0]! : part,
       );
       await client.chat(model, [user("Hello"), first, user("Again")]);
-      expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Edited" }, REDACTED]);
+      expect(sent()[1].context.messages[1].content).toEqual([THINKING, REDACTED, { type: "text", text: "Edited" }]);
     });
 
     it("does not pass off replies of other providers as its own", async () => {
