@@ -308,6 +308,30 @@ describe("quotas and the status bar", () => {
       });
     });
 
+    it.each([
+      ["github-copilot", "plan", "business"],
+      ["devin", "planType", "Devin Pro"],
+      ["muse-code", "tier", "Power Usage"],
+    ])("shows the plan of %s only in the heading, and still the kind of model", async (provider, key, plan) => {
+      gateway.reports = [
+        {
+          provider: provider,
+          metadata: { email: "me@example.com", [key]: plan },
+          limits: [
+            limit("Requests", { usedFraction: 0.5 }, { scope: { tier: plan }, window: { label: "Monthly" } }),
+            limit("Requests", { usedFraction: 0.5 }, { scope: { tier: "Fable" }, window: { label: "Monthly" } }),
+          ],
+        },
+      ];
+      await connect();
+      expect(rows().map((cells) => cells[0])).toEqual([
+        `${provider} · me@example.com · ${plan}`,
+        "Requests (Monthly)",
+        "Requests (Fable, Monthly)",
+        expect.stringMatching(/^Updated /),
+      ]);
+    });
+
     it("lists the same on request, with fresh numbers", async () => {
       await connect();
       gateway.reports = [

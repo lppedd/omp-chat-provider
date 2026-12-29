@@ -65,12 +65,17 @@ export function parseUsage(body: unknown): QuotaReport {
     // An id is usually a UUID, too long for a heading, so only its beginning is kept.
     const organization = orgName ?? first("orgId")?.replace(/^(.{8}).+$/, "$1…");
 
+    // The key of the plan depends on the provider.
+    const plan = first("subscriptionPlan", "planType", "plan", "tier");
+
     accounts.push({
       provider: provider,
       account: first("email") ?? orgName ?? first("accountId", "projectId"),
       organization: organization,
-      plan: first("subscriptionPlan", "planType"),
-      limits: limits,
+      plan: plan,
+      // Copilot, Devin and Muse Code repeat the plan in every limit,
+      // where others have the kind of model.
+      limits: limits.map((limit) => (limit.tier === plan ? { ...limit, tier: undefined } : limit)),
       savedResets: parseSavedResets(report["resetCredits"]),
       notes: nonEmptyStrings(report["notes"]),
     });

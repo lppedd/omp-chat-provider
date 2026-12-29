@@ -50,6 +50,8 @@
   "0 credits left".
 - **Quotas of accounts that looked the same now have different headings**, in the tooltip and in the list. Two organizations of one Claude
   login show their names, two workspaces of one ChatGPT login the beginning of their ids, and two API keys of one provider are numbered.
+- The quotas of GitHub Copilot, Devin and Muse Code show your plan once in the heading, and no longer in every row. The heading of Umans
+  shows the plan too.
 - **The quotas in the tooltip are easier to read.** The bars are slimmer and more exact, and turn yellow when 90% of a limit is used, and
   red when nothing is left. There is some space between the accounts.
 - With many models that OMP reaches through an OpenAI-compatible API, such as DeepSeek, Copilot chats no longer show an empty "Finished
