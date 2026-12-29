@@ -339,6 +339,18 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   the user's folders. Only the gateway's address and the error messages of providers are logged as they are.
 - **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
+- **Thinking that can't be restored is a warning** (`missingThinking` in `src/chat/requestLog.ts`), with the reason as far as it is known, and the
+  places of the replies, as in the list of fingerprints. Each step of a turn with tools counts as a reply. "No saved thinking" is normal for replies
+  of another provider, and for the "Compacted conversation." that VS Code itself writes in Local chats after `/compact` and sends after a restart
+  (live). But it can also mean that the reply ended with an error, that its copy is gone, that version 0.7.0 saved it, or that VS Code has changed
+  the text: nothing tells these apart. No reason tells whether the reply had any thinking.
+- **This warning comes once for each reply**, and then as a debug message, because each later request of the chat has the same replies. Ask mode sends
+  fewer of the earlier messages (live), so a reply is remembered only by itself and the user's message before it. Equal replies to equal
+  messages therefore count as one, and a reply can cause a second warning if a summary that isn't recognized replaces the message before it.
+- **What isn't in this warning**: replies that aren't looked up, which are those with another provider's marker, and all in a request without a
+  `_conversationId`. Only the debug message with the fingerprints counts them as missing, and says why. A damaged marker of ours looks like one of
+  another provider. Replies of which VS Code has returned only a part, such as the thinking without the signatures of text, are counted as
+  returned.
 
 ## Lists and input boxes
 

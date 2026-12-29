@@ -3,9 +3,10 @@ import type { ShownReply } from "./history.ts";
 import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
-import type { RequestLog } from "./requestLog.ts";
+import type { MissingReason, RequestLog } from "./requestLog.ts";
 import { comparableTrail, isReplyWithCalls, isUser, isUserWithTime, readHistory } from "./history.ts";
 import { isMarker } from "./replay.ts";
+import { digest } from "./replyStore.ts";
 
 /**
  * States that were found on disk, by the message they belong to.
@@ -73,9 +74,17 @@ export async function restoreStates(
     [...alike].map(async ([file, group]) => {
       const states = (await store.find(conversation, file)).map(comparable);
       const matches = matchStates(group, states, carried);
+      const used = new Set(matches.values());
+      const unused = states.filter((state) => !used.has(state) && !carried.has(state.reply));
 
-      if (states.length > 0) {
-        log.addUnmatched(group.filter((reply) => reply.ids.size === 0 && !matches.has(reply.message)).length);
+      for (const reply of group) {
+        // If the reply has ids, VS Code has returned its thinking, or at least a part of it.
+        if (reply.ids.size === 0 && !matches.has(reply.message)) {
+          // Not the whole trail, because VS Code can leave out the beginning of the chat or the
+          // tool calls, which doesn't make it another reply.
+          const key = digest([conversation, reply.trail.findLast(isUser), reply.trail.at(-1)]);
+          log.addMissing(reply.message, missingReason(reply, unused, carried), key);
+        }
       }
 
       return [...matches];
@@ -185,6 +194,19 @@ function fit(reply: ShownReply, state: ReplayState, carried: ReadonlySet<string>
   }
 
   return count >= turn && (count > 1 || isReplyWithCalls(trail.at(-1))) ? count : 0;
+}
+
+/**
+ * Why `matchStates` has found no state for a reply.
+ * `unused` are the states of all replies that look the same, without those that belong to
+ * other replies of the chat.
+ */
+function missingReason(reply: ShownReply, unused: readonly ReplayState[], carried: ReadonlySet<string>): MissingReason {
+  if (unused.length === 0) {
+    return "not saved";
+  }
+
+  return unused.some((state) => fit(reply, state, carried) > 0) ? "ambiguous" : "no match";
 }
 
 /**

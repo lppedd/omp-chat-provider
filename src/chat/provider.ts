@@ -53,6 +53,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   private requests = 0;
 
   /**
+   * The replies that the log has warned about, because their thinking is missing.
+   */
+  private readonly warnedReplies = new Set<string>();
+
+  /**
    * The utility models that were last logged as missing.
    */
   private missingUtilityModels = "";
@@ -122,7 +127,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     progress: Progress<LanguageModelResponsePart>,
     token: CancellationToken,
   ): Promise<void> {
-    const log = new RequestLog(this.log, ++this.requests);
+    const log = new RequestLog(this.log, ++this.requests, this.warnedReplies);
     const { requestInitiator } = options as HostRequestOptions;
     const harness = harnessOf(requestInitiator);
     const abort = new AbortController();
@@ -177,7 +182,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         this.settings.removesCopilotMentions(),
       );
       log.request(request, conversation, requestInitiator);
-      log.history(messages, restored, request);
+      log.history(messages, restored, request, conversation);
       writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
