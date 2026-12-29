@@ -215,12 +215,21 @@ export function textReply(text: string): Reply {
  * far in each of them.
  */
 export function replyEvents(content: Array<Record<string, any>>, extra: Record<string, unknown> = {}): unknown[] {
-  const message = (upTo: number): unknown => ({
+  const message = (upTo: number): object => ({
     ...IDENTITY,
     ...extra,
     stopReason: "stop",
     content: content.slice(0, upTo),
   });
+
+  // OMP puts a block into the message before it says that the block has started (source).
+  const started = (block: Record<string, any>): object => {
+    const { thinkingSignature: _signature, ...rest } = block;
+    return {
+      ...rest,
+      ...(block["type"] === "toolCall" ? { arguments: {} } : { [block["type"]]: "" }),
+    };
+  };
 
   const events: unknown[] = [{ type: "start", partial: message(0) }];
 
@@ -235,7 +244,10 @@ export function replyEvents(content: Array<Record<string, any>>, extra: Record<s
     events.push({
       type: `${kind}_start`,
       contentIndex: contentIndex,
-      partial: message(contentIndex),
+      partial: {
+        ...message(contentIndex),
+        content: [...content.slice(0, contentIndex), started(block)],
+      },
     });
     const value = String(block["text"] ?? block["thinking"] ?? JSON.stringify(block["arguments"]));
     const middle = Math.ceil(value.length / 2);

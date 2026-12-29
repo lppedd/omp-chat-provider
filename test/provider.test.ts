@@ -1192,6 +1192,139 @@ describe("the chat provider", () => {
       expect(message.content).toEqual([THINKING, ...DONE, { ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
     });
 
+    it("keep the order of their blocks if text follows a tool call", async () => {
+      const content = [
+        THINKING,
+        { type: "text", text: "One. " },
+        CALL,
+        { ...THINKING, thinkingSignature: "sig-2" },
+        { type: "text", text: "Two." },
+      ];
+      const history = [user("Go"), await reply(content), toolResult(reopenedId(CALL.id), "x")];
+      expect((await replayed(history))[0].content).toEqual(content);
+    });
+
+    it("get back the signature of a text that was cut off at the output limit", async () => {
+      const cut = {
+        type: "text",
+        text: "It is cut o",
+        textSignature: "gemini",
+      };
+      gateway.replies = [{ events: replyEvents([THINKING, cut], { stopReason: "length" }) }];
+      const history = [user("Go"), reopened(await client.chat(model, [user("Go")], inChat("chat"))), user("Next")];
+      expect((await replayed(history))[0].content.slice(0, 2)).toEqual([THINKING, cut]);
+    });
+
+    it("lack what OMP has dropped to ask the model again", async () => {
+      const dropped = [THINKING, { ...THINKING, thinkingSignature: "sig-2" }, CALL];
+
+      for (const content of [[CALL], [{ type: "text", text: "Done." }], [THINKING, CALL]]) {
+        // The first attempt ends in the input of the tool call.
+        gateway.replies = [{ events: [...replyEvents(dropped).slice(0, -3), ...replyEvents(content)] }];
+        const answer = reopened(await client.chat(model, [user("Go")], inChat("chat")));
+        const next = calls(answer.content).length > 0 ? toolResult(reopenedId(CALL.id), "x") : user("Next");
+        expect((await replayed([user("Go"), answer, next]))[0].content).toEqual(content);
+        await client.store.clear();
+      }
+    });
+
+    it("are not saved if an error ended them", async () => {
+      const error = {
+        type: "error",
+        reason: "error",
+        error: { errorMessage: "Overloaded" },
+      };
+      gateway.replies = [{ events: [...replyEvents([THINKING, ...DONE]).slice(0, -1), error] }];
+      await expect(client.chat(model, [user("Go")], inChat("chat"))).rejects.toThrow("Overloaded");
+      const history = [user("Go"), assistant(new LanguageModelTextPart("Done.")), user("Next")];
+      expect((await replayed(history))[0].content).toEqual(DONE);
+    });
+
+    describe("that the user stopped", () => {
+      const question = [user("Go")];
+      const signed = (text: string) => [THINKING, { type: "text", text: text }];
+
+      /**
+       * Lets the model answer, and stops it after half of the last block.
+       */
+      const stop = async (content: Array<Record<string, unknown>>) => {
+        gateway.replies = [
+          {
+            events: replyEvents(content).slice(0, 4 * content.length - 1),
+            hang: true,
+          },
+        ];
+        let cancel = () => {};
+
+        const token = {
+          isCancellationRequested: false,
+          onCancellationRequested: (listener: () => void) => {
+            cancel = () => {
+              token.isCancellationRequested = true;
+              listener();
+            };
+
+            return { dispose() {} };
+          },
+        };
+
+        const answer = client.chat(model, question, inChat("chat"), token);
+        setTimeout(() => cancel(), 100);
+        await answer;
+      };
+
+      /**
+       * What the gateway gets of the answer if this is the text that VS Code has kept.
+       */
+      const replayedAs = async (text: string) =>
+        (await replayed([...question, assistant(...user(text).content), user("Next")]))[0].content;
+
+      it("get their complete reasoning back", async () => {
+        await stop(signed("12345678"));
+        expect(await replayedAs("1234")).toEqual(signed("1234"));
+        expect(await replayedAs("123")).toEqual([{ type: "text", text: "123" }]);
+      });
+
+      it("get back the id and phase of their last text", async () => {
+        const textSignature = '{"v":1,"id":"msg_1","phase":"commentary"}';
+        await stop([
+          THINKING,
+          {
+            type: "text",
+            text: "12345678",
+            textSignature: textSignature,
+          },
+        ]);
+        expect(await replayedAs("1234")).toEqual([
+          THINKING,
+          { type: "text", text: "1234", textSignature: textSignature },
+        ]);
+      });
+
+      // OMP leaves out blank text for Claude, and a message must not consist of thinking alone.
+      it("get no reasoning back if their text is blank", async () => {
+        await stop(signed("\n\n\n\n"));
+        expect(await replayedAs("\n\n")).toEqual([{ type: "text", text: "\n\n" }]);
+      });
+
+      it("get back nothing that was after their last text", async () => {
+        const more = { ...THINKING, thinkingSignature: "sig-2" };
+        await stop([...signed("One. "), more, { type: "text", text: "Two." }]);
+        expect(await replayedAs("One. Tw")).toEqual([...signed("One. "), more, { type: "text", text: "Tw" }]);
+        await stop([...signed("Three."), more]);
+        expect(await replayedAs("Three.")).toEqual(signed("Three."));
+        await stop([...signed("Four."), CALL]);
+        expect(await replayedAs("Four.")).toEqual(signed("Four."));
+        await stop([...signed("Five."), more, CALL]);
+        expect(await replayedAs("Five.")).toEqual(signed("Five."));
+      });
+
+      it("get their reasoning back without the tool calls, which were not passed on yet", async () => {
+        await stop([...signed("One. "), CALL, { type: "text", text: "Two." }]);
+        expect(await replayedAs("One. Tw")).toEqual([...signed("One. "), { type: "text", text: "Tw" }]);
+      });
+    });
+
     it("work without reasoning when the disk cannot be used", async () => {
       const file = join(storage, "file");
       await writeFile(file, "");

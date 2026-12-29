@@ -10,7 +10,7 @@ import { GatewayUnreachableError } from "../src/gateway/errors.ts";
 import { describeError } from "../src/log.ts";
 import { createClient } from "./support/client.ts";
 import { replyEvents, startGateway, TOKEN } from "./support/gateway.ts";
-import { assistant, calls, copilotHistory, localHistory, toolResult, user } from "./support/harness.ts";
+import { assistant, calls, copilotHistory, localHistory, text, toolResult, user } from "./support/harness.ts";
 // The stable types have no thinking part yet.
 import { LanguageModelThinkingPart, settings } from "./support/vscode.ts";
 
@@ -122,6 +122,48 @@ describe("the log", () => {
       gateway.replies = [{ events: replyEvents([TEXT]).slice(0, 1), drop: true }];
       await expect(client.chat(model, [user("Go")])).rejects.toThrow("before the reply was complete");
       expect(line(2, "First answer")).toBe("");
+    });
+
+    describe("about a reply that was stopped", () => {
+      const stop = async (options: object): Promise<Part[]> => {
+        gateway.replies = [
+          {
+            events: replyEvents([THINKING, TEXT]).slice(0, -2),
+            hang: true,
+          },
+        ];
+        let cancel = (): void => {};
+        const token = {
+          isCancellationRequested: false,
+          onCancellationRequested: (listener: () => void) => ((cancel = listener), { dispose() {} }),
+        };
+        const parts: Part[] = [];
+        const chat = client.provider.provideLanguageModelChatResponse(
+          model,
+          [user("Go")],
+          { toolMode: 1, ...options } as never,
+          { report: (part) => void parts.push(part as Part) },
+          token as never,
+        );
+        await expect.poll(() => text(parts)).toBe(TEXT.text);
+        token.isCancellationRequested = true;
+        cancel();
+        await chat;
+        return parts;
+      };
+
+      it("show whether its thinking returns", async () => {
+        const parts = await stop(CHAT);
+        await ask([TEXT], [user("Go"), reopened(parts), user("Next")]);
+        const shown = /fingerprint (\w+)$/.exec(line(1, "Cancelled"))![1]!;
+        expect(shown).not.toBe("none");
+        expect(line(2, "Earlier")).toContain(`from disk 1, missing 0), fingerprints: ${shown}`);
+      });
+
+      it("show no fingerprint if nothing was saved", async () => {
+        await stop({});
+        expect(line(1, "Cancelled")).toMatch(/ s$/);
+      });
     });
 
     it("say when a request was cancelled", async () => {

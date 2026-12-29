@@ -123,6 +123,11 @@ explains much of what follows.
   chat, but without their markers (both live, the reason in `extChatEndpoint.ts`). The copy brings their reasoning back, and the prompt cache
   stays useful. A marker already has the whole state, so replies with one are not looked up. Nor are those with another provider's marker. A copy
   whose reply is still in the chat with its marker is never used for another one, even if it is filed under another name now.
+- **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
+  marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing
+  at all (live). Nothing is usual if the reply was stopped in the middle of a word, because Copilot Chat holds that word back to look for file
+  names (source). Then there is nothing to restore. OMP itself also sends the thinking of a stopped reply again, but with OpenAI's models not that
+  of a reply that ended with an error (source). So nothing is saved for the latter.
 - **In Ask mode, Local chats always need the saved copy**, because Copilot Chat then builds the history from texts alone, without markers (live).
   It also leaves out the `<prompt>` tags that it had put around the user's message. So only what follows the last such tag on a line of its own is
   compared (`typedText`), even if the user or an attached file has written it (live).
@@ -132,8 +137,8 @@ explains much of what follows.
 - **The harness decides what is left out of the user's message** (`harnessOf`), because the user can write the tags of the other one. A request
   from neither is treated like one of a Copilot chat. So if VS Code changed how Copilot Chat identifies itself, Ask mode would lose all reasoning.
 - **Any reply in Local can lack its marker, not only the oldest ones.** VS Code can lose a summary when it restarts, if the turn that first used
-  it was sent again or ended with an error. The replies from before the summary then have their markers again, but those from after it don't
-  (live). So the place of a reply without a marker doesn't tell whether it is ours.
+  it was sent again, ended with an error or was stopped before its first word. The replies from before the summary then have their markers
+  again, but those from after it don't (live). So the place of a reply without a marker doesn't tell whether it is ours.
 
 ### What the saved copy can't do
 
@@ -143,9 +148,12 @@ such reply on. How likely a case is, is our guess.
 
 **Likely enough to notice:**
 
-- **Replies that were cut off** (both harnesses), by the user or by an error. They have no marker and no copy, so Local chats never return their
-  reasoning (live, stopped by the user), and Copilot chats at the latest once they are reopened (source). If the user stops the final answer of a
-  Copilot chat, not even its text is in later requests (live).
+- **Replies that ended with an error** (both harnesses), because nothing is saved for them. Copilot chats lack their reasoning once they are
+  reopened. In Local chats, VS Code sends the text of such a reply only after a restart (both live).
+- **Stopped answers in Local chats, after a restart.** VS Code then takes some of them from what it showed. This lacks the last word or more, and
+  names of files have become links. So the text is another one than the saved one. It can also belong to an answer that wasn't in the requests
+  before the restart at all (all live).
+- **Stopped answers in Copilot chats**, because not even their text is in later requests (live).
 - **In Ask mode, answers whose text VS Code has changed in a restart** (Local). For example, it turns the name of a file into a link, leaves
   out a `// filepath:` line in code, and joins all texts of a turn of Agent mode into one (all live).
 - **The whole chat, but only in requests that Copilot Chat sends without a `_conversationId`** (Local). These are the request for a summary after
@@ -167,6 +175,8 @@ such reply on. How likely a case is, is our guess.
   If the chat, as far as the request shows it, starts with the same message and answer, that first answer can be lost too, and so can equal ones
   that follow it directly, such as several "Go on" and "Done." (live). The unused copy fits them as well as their own does, because the request
   shows nothing before them. This also happens if the message was edited, or got another answer the second time (tried with the mock gateway).
+  An answer that was stopped after its last word can have the same effect in Ask mode, because VS Code can leave it out of the chat although we
+  have saved it (live).
 - **In Ask mode, equal answers to equal messages, if only one of them followed a tool call** (Local). For example, the model answers "Fix it" with
   "Done.", without a tool. The user sends the message again, and now the model uses a tool and says "Done." (live). The other answer can also be in
   a fork of the chat (live).
