@@ -197,9 +197,8 @@ machine. `127.0.0.1` is then the remote machine as well: run the gateway there, 
 - Sometimes, the model can't see what it was thinking before an earlier answer. It still sees your messages and its answers, and the chat goes
   on. This can happen:
   - if you stopped the answer, or an error ended it. In the Copilot harness, the model may not see a stopped answer at all
-  - in Ask mode, for the answers that it gave in Agent mode since it first used a tool there, until you switch back, and for some
-    other answers, for example after a restart, or if you sent a message again and got the same answer
-  - in a long Local chat that VS Code has summarized, for a few answers. If you use `/compact`, the model writes the summary without seeing any
+  - in Ask mode, for some answers, for example after a restart, or if you sent a message again and got the same answer
+  - rarely, in a long Local chat that VS Code has summarized. If you use `/compact`, the model writes the summary without seeing any
     earlier thinking
   - rarely, after you reopen a chat in the Copilot harness
 

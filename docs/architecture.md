@@ -39,8 +39,8 @@ explains much of what follows.
 - `src/chat/compaction.ts`: recognizes the one kind of summary request that needs special treatment.
 - `src/chat/copilotMentions.ts`: removes from the system prompt what tells the model that it is Copilot, if the user wants that.
 - `src/chat/replay.ts`: carries reasoning state through VS Code's history. Read its header first.
-- `src/chat/savedStates.ts`: saves that state on disk too, for what VS Code loses, and finds it again. `replyStore.ts`
-  keeps the files.
+- `src/chat/savedStates.ts`: saves that state on disk too, for what VS Code loses, and finds it again. `history.ts` reads by what a
+  reply can be recognized, and knows VS Code's wordings. `replyStore.ts` keeps the files.
 - `src/chat/requestLog.ts`: what the log says about a request.
 - `src/chat/host.ts`: VS Code features that exist at runtime but not in the published typings.
 - `src/chat/tokens.ts`: estimates how many tokens a message has.
@@ -75,19 +75,31 @@ explains much of what follows.
   equal ids.
 - **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
   `clientToolsChanged` and similar in `agenthost.log`), the Copilot runtime strips the reasoning of earlier turns before any extension sees the
-  request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids, or the last tool call before
-  it. Replies that look the same, such as two that say "Done.", share a file.
-- **Replies that look the same are told apart by the user's message before them** (`src/chat/savedStates.ts`), of which each saved copy has a
-  hash. Copilot starts what the user writes with the time, as `<current_datetime>`, to the millisecond, and keeps it when it reopens the chat (live).
-  So even the same text has another hash when it is sent again. Copilot's own `<system_reminder>` texts don't count, because one of them moves
-  to the end when it reopens a chat (live). The copy also says whether there was a tool call after the message. Otherwise, an answer whose
-  message was replaced by a summary could share its copy with a later one to the same words.
-- **There are often more copies than replies**, so their order alone says little. Replies disappear from a chat when the user edits a message
+  request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids. Replies that look the
+  same, such as two that say "Done.", share a file.
+- **Replies that look the same are told apart by what came before them** (`matchStates` in `src/chat/savedStates.ts`). Each saved copy has short
+  hashes of up to 100 messages before its reply. Tool results don't count. Everything back to the user's message must be the same. Of the copies
+  for which this is true, the one that agrees with the chat for the most messages is the right one, if it fits no other reply as well or
+  better. If two are equally good, none is restored: wrong reasoning is worse than none.
+- **In Copilot chats, the user's message before the reply is nearly always enough.** Copilot starts what the user writes with the time, as
+  `<current_datetime>`, to the millisecond, and keeps it when it reopens the chat (live). So even the same text has another hash when it is sent
+  again. Only messages that the user sends during a turn come without the time (live). Copilot's own `<system_reminder>` texts don't count, because
+  one of them moves to the end when it reopens a chat (live).
+- **There are often more copies than replies**, so their order says little. Replies disappear from a chat when the user edits a message
   or sends it again, and with `/compact`. And the requests of subagents have the `_conversationId` of the chat (all live). The ids of tool calls
   aren't enough either, because some providers use the same ones again, which OMP corrects itself when it sends them (source).
-- **Copies are matched by order in two cases**: if several answer the same message, and if the user's message is gone, but the tool call after it
-  isn't. Copilot leaves chats like that when it compacts them by itself in the middle of a turn (live). If there are more or fewer copies than
-  replies, none is restored: wrong reasoning is worse than none.
+- **A summary hides what came before, but its own copy still knows.** Both harnesses replace the start of a long chat with a summary. The model
+  wrote it in a request of the same chat, so it has a saved copy too, whose hashes tell what the summary has replaced (`summarizedPast`). They
+  are used as if the messages were still there, also for the hashes of new replies. This matters for an answer that arrives while the
+  summary is made: afterwards, only its own text is left to recognize it by (both harnesses, live).
+- **Copilot Chat only keeps a part of the summary**, what follows the first `<summary>` in the model's reply. So a reply with this tag has a second
+  copy, filed under that part. It has no reasoning, only the hashes.
+- **A summary is recognized by VS Code's wording around it.** If its copy isn't found, or if two summaries of the chat have the same text, what
+  came before counts as unknown. An answer right after the summary is then not restored, because its text alone would be no proof. Tool calls are
+  still found by their ids, and so is what follows them (tried with the mock gateway). If VS Code changes the wording, neither is found, because the
+  summary then looks like another message of the user.
+- **The user can write the same words and tags as VS Code** (live). They are only left out of the comparison, the same way when a reply is saved and
+  when it is looked up. The model always gets them. A summary has no reply before it, so later messages that look like one aren't taken for it.
 - **The newest copy isn't always the right one**, even if a message has only one answer. Copilot can start several subagents in the same
   millisecond, so with the same prompt they have the same hash. If they also give the same answer, nothing tells their copies apart (live).
 - **Nothing that the extension sends could identify a reply without tool calls in a reopened chat.** The Agent Host makes up the ids of messages itself, and only
@@ -111,6 +123,9 @@ explains much of what follows.
 - **In Ask mode, Local chats always need the saved copy**, because Copilot Chat then builds the history from texts alone, without markers (live).
   It also leaves out the `<prompt>` tags that it had put around the user's message. So only what follows the last such tag on a line of its own is
   compared (`typedText`), even if the user or an attached file has written it (live).
+- **Ask mode shows less than Agent mode** (live), so what it leaves out doesn't count (`comparablePast`). If a request has no tool calls, those before
+  the saved copies don't count either. Of several messages of the user in a row, only the last one does, because Ask mode later moves attached files to a
+  message of their own, and lacks the one with which Agent mode starts a chat.
 - **The harness decides what is left out of the user's message** (`harnessOf`), because the user can write the tags of the other one. A request
   from neither is treated like one of a Copilot chat. So if VS Code changed how Copilot Chat identifies itself, Ask mode would lose all reasoning.
 - **Any reply in Local can lack its marker, not only the oldest ones.** VS Code can lose a summary when it restarts, if the turn that first used
@@ -128,78 +143,61 @@ such reply on. How likely a case is, is our guess.
 - **Replies that were cut off** (both harnesses), by the user or by an error. They have no marker and no copy, so Local chats never return their
   reasoning (live, stopped by the user), and Copilot chats at the latest once they are reopened (source). If the user stops the final answer of a
   Copilot chat, not even its text is in later requests (live).
-- **In Ask mode, Agent mode's replies from its first tool call on** (Local), because Ask mode leaves out the tool calls. Their reasoning is back
-  once the chat returns to Agent mode. Once a summary has replaced all tool calls, Ask mode finds later replies again (all live).
 - **In Ask mode, answers whose text VS Code has changed in a restart** (Local). For example, it turns the name of a file into a link, and leaves
   out a `// filepath:` line in code (live).
-- **Answers without tool calls, if a summary has replaced the last tool call before them** (both harnesses), because the name of their file
-  contains the id of that call.
-  - In Local, this happens if the summary starts after the first round of tool calls of a turn: to the final answer of that turn, if no other
-    round follows, and to the answers of the next turns until the model uses a tool again, if they arrive before the summary is ready (live). If
-    the turn had at least two rounds by then, the last one stays in the chat, and nothing is lost (live).
-  - It also happens in Local if the summary starts with the user's message, and the turn has no tool calls (live). VS Code does that only if the
-    context is about 90% full (source).
-  - In both cases, the reasoning is missing until the next summary.
-  - In Copilot chats, it happens if the final answer of a turn with a single round of tool calls arrives while Copilot compacts the chat. Its
-    reasoning is missing once the chat is reopened (live).
 - **The whole chat, but only in requests that Copilot Chat sends without a `_conversationId`** (Local). These are the request for a summary after
   `/compact`, or if the chat suddenly didn't fit (live). They can't use the prompt cache anyway, see [summaryRequests.md](summaryRequests.md).
 - **Replies whose copies are gone** (both harnesses), because the chat wasn't used for 30 days or the user has cleared the saved thinking.
   Reopened Copilot chats then lack the reasoning, and open ones the signatures of text of OpenAI's and Gemini's models. Local chats lack it in Ask
   mode, in the request for the next summary, and in the replies that have lost their marker.
-- **Replies that version 0.7.0 saved** (both harnesses), because it didn't save a hash of the user's message. If several look the same, only
-  their order could tell which copy belongs to which reply, and that could be wrong. So they are treated as if their copies were gone. Only in
-  open Copilot chats, the signatures of text still come from such a copy, if the reply has thinking, which carries its id. Even then, they are
-  missing for replies of OpenAI's models that have a tool call or follow one, because 0.7.0 named their files after the unchanged ids, see
-  `comparableCallId` (all tried with the mock gateway).
+- **Replies that version 0.7.0 saved** (both harnesses), because it didn't save what came before them, and nothing else proves that a copy
+  belongs to a reply. So they are treated as if their copies were gone. Only in open Copilot chats, the signatures of text still come from such a
+  copy, if the reply has thinking, which carries its id. Even then, they are missing for replies that follow a tool call, and for those of
+  OpenAI's models that have one, because 0.7.0 gave their files other names (source).
 
 **Rare:**
 
-- **Replies with the same text that answer the same words, with no tool call between them** or only calls whose ids the provider uses again, if
-  there are more or fewer copies than replies (both harnesses). This happens if one of the messages was edited or sent again, if one of the
-  replies was never saved, was saved by version 0.7.0 or comes from another provider, or if subagents gave the same answer (live). In Ask mode, it
-  also happens if there was a tool call between them, because the request no longer shows it (live). None of these replies is restored then. In
-  Copilot chats, this mostly concerns subagents that started at the same time, because the time makes all other messages different.
-- **In Ask mode, equal answers to equal messages in a long chat** (Local), for the same reason: Copilot Chat sends up to 32K tokens of earlier
-  messages and leaves out the oldest (live), so there are more copies than replies.
-- **Ask mode's answers, in the request for a summary once the chat is back in Agent mode** (Local, live). In most other requests, they have
-  their markers. Two kinds are not found:
-  - those after a tool call of Agent mode, because they were filed without the call
-  - those to a prompt file, such as `/review`, because Agent mode only repeats the command, and not the content of the file
+- **An answer whose message was sent again, if both answers have the same text** (Local, live), because everything before them is the same too. A
+  subagent that gets the same message and gives the same answer has the same effect (live). If the provider uses the ids of tool calls again, this
+  also concerns replies that only call tools (live). In Copilot chats, the time makes the messages different, so only subagents that started
+  in the same millisecond with the same prompt can't be told apart (live).
+  If the chat, as far as the request shows it, starts with the same message and answer, that first answer can be lost too, and so can equal ones
+  that follow it directly, such as several "Go on" and "Done." (live). The unused copy fits them as well as their own does, because the request
+  shows nothing before them. This also happens if the message was edited, or got another answer the second time (tried with the mock gateway).
+- **In Ask mode, equal answers to equal messages, if only one of them followed a tool call** (Local). For example, the model answers "Fix it" with
+  "Done.", without a tool. The user sends the message again, and now the model uses a tool and says "Done." (live). The other answer can also be in
+  a fork of the chat (live).
+- **In Ask mode, equal answers to equal messages in a long chat** (Local). Copilot Chat sends up to 32K tokens of earlier messages and leaves out the
+  oldest (live), so the first ones that are left could be any of them.
+- **In Local, equal answers to more than 50 equal messages in a row** (tried with the mock gateway).
+- **After more than 100 replies with tool calls in a turn, those that look the same**, if the provider uses the ids of tool calls again and the
+  replies have no text (both harnesses, tried with the mock gateway).
+- **An answer right after a summary, if the copy of the summary can't be used** (both harnesses): a model of another provider wrote it, two
+  summaries have the same text (both tried with the mock gateway). The answer has its reasoning again after the next summary.
+- **In Ask mode, the first answer of a chat, if the first message starts with a `<conversation-summary>` that the user has written** (Local, tried
+  with the mock gateway), because it looks like a summary of VS Code.
+- **An answer that ends a turn started with Try Again or Continue, if a summary was made meanwhile** (Local, live). Such a turn has no message of
+  the user, so we get wrong which replies the summary has replaced. The answer has its reasoning again after the next summary.
+- **Ask mode's answers to a prompt file, such as `/review`, in the request for a summary once the chat is back in Agent mode** (Local, live), because
+  Agent mode only repeats the command, and not the content of the file. In most other requests, they have their markers.
 - **In Ask mode, the first answer if the same prompt file is used twice** (Local), because Copilot Chat leaves the file out of the earlier message
-  (live). If both answers have the same text, neither is found (live).
-- **Answers without tool calls that were written after a summary, if VS Code then loses that summary** (Local). If the summary had replaced all
-  tool calls before them, they were filed without one, and are not found once those calls are back (tried with the mock gateway).
+  (live).
+- **In Ask mode, a reply of Agent mode with a text and a tool call, if the user steered the turn right after it** (Local, live), because Ask mode
+  only shows its text.
 - **Turns that were forked into another chat**, once that chat is reopened, because it has another `_conversationId` (Copilot, live).
 - **Equal answers to equal messages in a chat and its fork** (Local), because both have the same `_conversationId` and so share their copies
   (live).
-- **The replies of a turn that a summary has cut into, if the provider uses the ids of tool calls again** (live in Local, source in Copilot
-  chats).
 - **The signatures of text in a message that Copilot merged from several replies** (Copilot).
 - **A reply of Claude without thinking, if a summary has just replaced the one before it** (Local). Until the end of the turn, Copilot Chat gives
   it the thinking of that earlier reply (live), because some Claude models need a message to start with thinking (source). We send it as it
   comes. From the next message on, the reply is right again (live).
 
-**Very rare: the reasoning of another reply.** Both replies always have the same text. They also answer the same words, unless the provider uses
-the ids of tool calls again. So the reasoning fits the reply, but may be about something else.
-
-- **The last tool call before a reply is no longer in the request** (Local), because a summary has replaced it or Ask mode leaves it out. The
-  reply is then looked up like one that came before the chat's first tool call. If the chat had such a reply that is no longer in the request, its
-  copy is used. Two examples:
-  - The user writes "Go on", and the answer is "Done." After a turn with a single tool call, "Go on" and "Done." follow again before the summary
-    is ready. The second "Done." then gets the reasoning of the first (live).
-  - The model answers "Fix it" with "Done.", without a tool. The user sends the message again, and now the model uses a tool and says "Done." In
-    Ask mode, this answer gets the reasoning of the one that it replaced (live). The same can happen if the first one is still there, but left out
-    of a long chat (tried with the mock gateway).
-- **Another provider wrote the reply** (Local). It can get the reasoning of one of ours that is no longer in the chat, for example because its
-  message was sent again (live). If the replies have tool calls, their ids must be the same too. Local's messages only contain the date, not the
-  time, so nothing tells the two apart, unless the reply arrives with a marker of the other provider. Copilot Chat's models write markers too, but
-  those are also missing in Ask mode and around a summary.
-- **The other reply is in a fork of the chat** (Local). If only one of the two answers followed a tool call, the one after the call can get the
-  reasoning of the other in Ask mode (live).
-- **The number of copies is right by chance** (both harnesses). A reply then has no copy that can be used, because it is from another provider or
-  version 0.7.0, or the copy was cleared. And there is a copy of an equal reply that is no longer in the chat. If there are several equal
-  replies, each can get the reasoning of the next (live). In Copilot chats, the provider must also use the ids of tool calls again.
+**Very rare: the reasoning of another reply**, if the right copy is missing (both harnesses), because another provider wrote the reply, or the copy
+was cleared or couldn't be saved. The reply can then get the reasoning of an equal one that is no longer in the chat, for example because its
+message was sent again (live, with another provider's model that writes no marker). Both replies always have the same text and answer the same
+words, so the reasoning fits, but may be about something else. If the replies have tool calls, both providers must also use the same
+ids for them. In Copilot chats, the time of the message makes this nearly impossible. Copilot Chat's own models write markers, but those are
+missing in Ask mode and around a summary.
 
 The copy is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 

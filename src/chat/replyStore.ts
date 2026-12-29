@@ -7,7 +7,7 @@
  * The Local harness leaves out markers in Ask mode and around a summary, see `restoreStates`.
  *
  * The state is therefore filed under the conversation's id and what the history always
- * shows: the reply's text and tool calls, or the tool call before it.
+ * shows: the reply's text and tool calls.
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
