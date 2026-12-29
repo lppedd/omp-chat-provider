@@ -106,7 +106,7 @@ export function thinkingRows(bytes: number | undefined): ThinkingRow[] {
     {
       label: "$(trash) Clear Saved Thinking",
       description: "Cannot be undone",
-      detail: "Once VS Code reopens a Copilot chat, the model no longer has this thinking.",
+      detail: "The model then lacks it in reopened Copilot chats, Ask mode and summaries.",
       clears: true,
     },
   ];

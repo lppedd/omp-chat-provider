@@ -247,7 +247,11 @@ describe("the chat provider", () => {
   });
 
   describe("saved replies of the Copilot harness", () => {
-    const inChat = (id: string) => ({ tools: [TOOL], modelOptions: { _conversationId: id } });
+    const inChat = (id: string) => ({
+      tools: [TOOL],
+      modelOptions: { _conversationId: id },
+      requestInitiator: "core",
+    });
     const DONE = [{ type: "text", text: "Done." }];
 
     // Copilot also replaces the `|` in the ids of tool calls, and in those of their results.
@@ -350,6 +354,35 @@ describe("the chat provider", () => {
         return messages.map((message) => message.content[0]!.thinkingSignature);
       };
 
+      const LOCAL = {
+        ...inChat("chat"),
+        requestInitiator: "GitHub.copilot-chat",
+      };
+
+      /**
+       * An answer "Done." as the Local harness sends it without its marker, or that of
+       * another provider.
+       */
+      const done = () => assistant(new LanguageModelTextPart("Done."));
+
+      /**
+       * Lets the model answer a Local chat with "Done.", and thinking that tells which one it is.
+       */
+      const answerLocal = async (signature: string, history: Message[]) => {
+        gateway.replies = [{ events: replyEvents(signed(signature)) }];
+        return localHistory(await client.chat(model, history, LOCAL), false);
+      };
+
+      /**
+       * What the gateway gets of each earlier answer when a Local chat goes on.
+       */
+      const replayedLocal = async (history: Message[]) => {
+        gateway.replies = [textReply("Next")];
+        await client.chat(model, history, LOCAL);
+        const messages: Array<{ role: string; content: unknown }> = sent().at(-1).context.messages;
+        return messages.filter((message) => message.role === "assistant").map((message) => message.content);
+      };
+
       it("are found after a message was edited or sent again", async () => {
         const first = await answered("one", [ask("Go")]);
         await answered("dropped", [...first, ask("Again")]);
@@ -357,6 +390,14 @@ describe("the chat provider", () => {
         expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
         const edited = await answered("three", [ask("Go on")]);
         expect(await signatures([...edited, ask("Next")])).toEqual(["three"]);
+      });
+
+      it("are told apart by the time of a message that ends with the tags of Local chats", async () => {
+        const tagged = (text: string) => ask(`${text}\n<prompt>\nx\n</prompt>`);
+        const first = await answered("one", [tagged("Go")]);
+        await answered("dropped", [...first, tagged("Again")]);
+        const second = await answered("two", [...first, tagged("Again")]);
+        expect(await signatures([...second, ask("Next")])).toEqual(["one", "two"]);
       });
 
       it("are found after the chat was compacted", async () => {
@@ -443,14 +484,127 @@ describe("the chat provider", () => {
         expect(await signatures([...all, user("Next")])).toEqual([undefined, undefined, undefined, "one"]);
       });
 
-      it("are never used in the Local harness, where only replies of other providers lack a marker", async () => {
-        await answered("dropped", [user("Go")]);
-        gateway.replies = [textReply("Next")];
-        await client.chat(model, [user("Go"), assistant(...user("Done.").content), user("Next")], {
-          ...inChat("chat"),
-          requestInitiator: "GitHub.copilot-chat",
-        });
-        expect(sent().at(-1).context.messages[1].content).toEqual(DONE);
+      it("are found in the Local harness too, which leaves out some markers after a summary", async () => {
+        const history: Message[] = [user("Go")];
+
+        for (const signature of ["one", "two"]) {
+          history.push(await answerLocal(signature, history), user(`After ${signature}`));
+        }
+
+        const [go, first, afterOne, second, afterTwo] = history as [Message, Message, Message, Message, Message];
+
+        // The background summary has no markers, and the chat that goes on may lack some.
+        // They are the newer ones if VS Code has lost the summary in a restart.
+        for (const messages of [
+          [go, done(), afterOne, done(), afterTwo],
+          [go, done(), afterOne, second, afterTwo],
+          [go, first, afterOne, done(), afterTwo],
+        ]) {
+          expect(await replayedLocal(messages)).toEqual([signed("one"), signed("two")]);
+        }
+      });
+
+      it("are found in Ask mode, which leaves out all markers and the tags of earlier messages", async () => {
+        const files = "<attachments>\n<prompt>\nx\n</prompt>\n</attachments>\n";
+        const texts = ["What is <prompt>?", "Explain <prompt>x</prompt>", "Shorten:\n<prompt>\nx\n</prompt>"];
+        const history: Message[] = [];
+
+        for (const text of texts) {
+          await answerLocal(text, [...history, user(`${files}<prompt>\n${text}\n</prompt>\n`)]);
+          history.push(user(text), done());
+        }
+
+        const next = user("<prompt>\nNext\n</prompt>\n");
+        expect(await replayedLocal([...history, next])).toEqual(texts.map(signed));
+
+        // Agent mode puts other tags around the same messages, after a summary without markers.
+        for (const tag of ["userRequest", "user_query"]) {
+          const inAgentMode = history.map((message, index) =>
+            index % 2 === 0
+              ? user(`<context>\nx\n</context>\n<${tag}>\n`, ...message.content, `\n</${tag}>\n`)
+              : message,
+          );
+          expect(await replayedLocal([...inAgentMode, next])).toEqual(texts.map(signed));
+        }
+      });
+
+      it("are told apart in the Local harness by tags that only Copilot chats add", async () => {
+        const kept = "<current_datetime>x</current_datetime>\n<prompt>\nx\n</prompt>";
+        const edited = ["a", "b"].map((text) => `Explain <system_reminder>${text}</system_reminder>`);
+
+        const answer = async (text: string, history: Message[]) => {
+          await answerLocal(text, [...history, user(`<prompt>\n${text}\n</prompt>\n`)]);
+          return [...history, user(text), done()];
+        };
+
+        const first = await answer(kept, []);
+        await answer(edited[0]!, first);
+        const second = await answer(edited[1]!, first);
+        const next = user("<prompt>\nNext\n</prompt>\n");
+        expect(await replayedLocal([...second, next])).toEqual([signed(kept), signed(edited[1]!)]);
+      });
+
+      it("are never used for a second reply in the Local harness", async () => {
+        // Another provider gave the first answer. Ours to the same message is the same, and
+        // was given twice, because the message was sent again.
+        const history = [user("Go"), done(), user("Go")];
+        const kept = await answerLocal("one", history);
+        await answerLocal("two", history);
+        const [foreign, own] = await replayedLocal([...history, kept, user("Next")]);
+        expect(own).toEqual(signed("one"));
+        expect(foreign).not.toEqual(signed("one"));
+      });
+
+      it("are never used for a second reply if Ask mode has left out a tool call before the first", async () => {
+        // Another provider gave the first answer. Ours to the same message is the same.
+        const first = [user("Go"), done(), user("Look")];
+        const call = [assistant(new LanguageModelToolCallPart("a", "read", {})), toolResult("a", "x")];
+        const inAskMode = [...first, assistant(...user("Seen.").content), user("<prompt>\nGo\n</prompt>\n")];
+        const kept = await answerLocal("one", inAskMode);
+        const [foreign, , own] = await replayedLocal([...first, ...call, user("Go"), kept, user("Next")]);
+        expect(foreign).not.toEqual(signed("one"));
+        expect(own).toEqual(signed("one"));
+      });
+
+      it("are never used for a reply with another provider's marker", async () => {
+        // Ours was replaced, because the message was sent again to the other provider.
+        await answerLocal("one", [user("Go")]);
+        const marker = LanguageModelDataPart.text("x\\y", "stateful_marker");
+        const foreign = assistant(...done().content, marker);
+        expect(await replayedLocal([user("Go"), foreign, user("Next")])).toEqual([DONE]);
+      });
+
+      it("are told apart if a summary has replaced the message before the first", async () => {
+        const call = [assistant(new LanguageModelToolCallPart("a", "read", {})), toolResult("a", "x")];
+        const first = [...call, done()];
+        const summarized = [user("Summary"), ...first, user("Go"), done(), user("Next")];
+        await answerLocal("one", [user("Go"), ...call]);
+        // Until ours is saved, the second answer is like one of another provider.
+        expect((await replayedLocal(summarized)).slice(1)).toEqual([signed("one"), DONE]);
+        await answerLocal("two", [user("Go"), ...first, user("Go")]);
+        expect((await replayedLocal(summarized)).slice(1)).toEqual([signed("one"), signed("two")]);
+      });
+
+      it("are never used twice if the ids of tool calls are used again", async () => {
+        const call = [assistant(new LanguageModelToolCallPart("a", "read", {})), toolResult("a", "x")];
+        // The first answer was not saved, and the third is no longer in the chat.
+        const history = [ask("Go"), ...call, done(), ask("Again"), ...call];
+        const chat = await answered("two", history);
+        await answered("three", [...chat, ask("Once more"), ...call]);
+        const all = await signatures([...chat, ask("Next")]);
+        expect(all.filter((signature) => signature !== undefined)).toEqual(["two"]);
+      });
+
+      it("are found if VS Code has trimmed the answer", async () => {
+        const question = ask("Go");
+        await reply(
+          [
+            { ...THINKING, thinkingSignature: "one" },
+            { type: "text", text: "\nDone.\n" },
+          ],
+          [question],
+        );
+        expect(await signatures([question, done(), ask("Next")])).toEqual(["one"]);
       });
 
       it("are found if version 0.7.0 saved them, next to newer ones", async () => {
@@ -1225,6 +1379,10 @@ describe("the chat provider", () => {
         stack: "",
       });
       await expect(client.chat(model, [user("x")])).rejects.toMatchObject({ code: "RateLimited" });
+      gateway.replies = [{ status: 429, body: '{"error":{"message":"Slow down"}}' }];
+      await expect(client.chat(model, [user("x")], { requestInitiator: "core" })).rejects.toMatchObject({
+        code: "RateLimited",
+      });
     });
 
     describe("with a wait time", () => {

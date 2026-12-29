@@ -10,7 +10,7 @@ import type {
   ProvideLanguageModelChatResponseOptions,
 } from "vscode";
 import type { GatewayEndpoint } from "../gateway/endpoint.ts";
-import type { HostRequestOptions } from "./host.ts";
+import type { Harness, HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, EventEmitter, LanguageModelError } from "vscode";
@@ -109,7 +109,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
   /**
    * Answers one request: converts the history, sends it to the gateway, passes the reply
-   * on as it arrives and saves its reasoning if the conversation can be reopened.
+   * on as it arrives and saves its reasoning if VS Code has sent an id for the conversation.
    *
    * A chat turn with tools consists of several such requests. The model asks for a tool,
    * VS Code runs it and then sends the history again, now with the result.
@@ -123,6 +123,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   ): Promise<void> {
     const log = new RequestLog(this.log, ++this.requests);
     const { requestInitiator } = options as HostRequestOptions;
+    const harness = harnessOf(requestInitiator);
     const abort = new AbortController();
     const cancellation = token.onCancellationRequested(() => abort.abort());
 
@@ -140,11 +141,8 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
-      // In the Local harness, a reply of ours has a marker. One without is from another provider.
       const restored =
-        conversation === undefined || harnessOf(requestInitiator) === "Local"
-          ? undefined
-          : await restoreStates(messages, conversation, this.store, log);
+        conversation === undefined ? undefined : await restoreStates(messages, conversation, harness, this.store, log);
       const request = buildRequest(
         model,
         messages,
@@ -176,7 +174,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         log.reply(writer.finished.message);
 
         if (conversation !== undefined) {
-          await saveState(writer.finished, messages, conversation, this.store);
+          await saveState(writer.finished, messages, conversation, harness, this.store);
         }
       }
 
@@ -195,7 +193,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         void this.gatewaySetup.offerFix(error);
       }
 
-      throw hostError(error, requestInitiator);
+      throw hostError(error, harness);
     } finally {
       cancellation.dispose();
     }
@@ -236,10 +234,10 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
  * trace of an error, so it gets one without. Only plain errors can cross over to it like
  * that.
  */
-function hostError(error: unknown, initiator: string | undefined): Error {
+function hostError(error: unknown, harness: Harness | undefined): Error {
   const message = errorMessage(error);
 
-  if (harnessOf(initiator) === "Local") {
+  if (harness === "Local") {
     const plain = new Error(message);
     plain.stack = "";
     return plain;

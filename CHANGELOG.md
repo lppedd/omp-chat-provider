@@ -10,8 +10,8 @@
 - In the model picker of Copilot chats, a utility model with a thinking effort is now called **Utility Model: …**, so that you don't pick it by
   mistake.
 - **Check Saved Thinking**, in the menu of the status bar item and in the Command Palette, shows how much space the saved copy of the models'
-  thinking takes, and can delete it. Your chats stay, but once VS Code reopens a Copilot chat, the model no longer has the
-  deleted thinking.
+  thinking takes, and can delete it. Your chats stay, but the model then lacks the deleted thinking in reopened Copilot chats, and in
+  Local chats in Ask mode or when VS Code summarizes them.
 - `ompChatProvider.removeCopilotMentions` now covers more of what VS Code tells the model in Local chats. It is no longer told to follow
   Microsoft's content policies, or that it is GitHub Copilot when you use Voice Mode. As examples of files with your instructions, it now
   reads "AGENTS.md, CLAUDE.md, or other harness-specific files".
@@ -27,9 +27,10 @@
   gateway.
 - **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
   change during a chat. Replies from before this update stay without it.
-- **Copilot chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens them. Before, the
-  model could lose its thinking behind all of these answers, or get that of another one, if you had edited a message or sent it again, if the
-  chat had been compacted, or if a subagent had given the same answer.
+- **Chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens a Copilot chat, and in Local
+  chats in Ask mode or when VS Code summarizes them. Before, the model could lose its thinking behind all of these answers, or get that of
+  another one, if you had edited a message or sent it again, if the chat had been compacted, or if a subagent had given the same answer. In
+  Local chats, this can still happen if you send the same words again, such as "Go on", and the answer is the same too.
 - **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
   for these models.** Before, VS Code didn't recognize them and used its general instructions.
 - Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".
