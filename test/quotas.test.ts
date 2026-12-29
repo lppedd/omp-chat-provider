@@ -2,6 +2,7 @@ import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noticeTable, sortNotices } from "../src/extension/noticeTable.ts";
 import { GatewayUrlError } from "../src/gateway/errors.ts";
+import { parseUsage } from "../src/gateway/usage.ts";
 import { moment, timeZone } from "../src/time.ts";
 import { Panel } from "../src/wizard/panel.ts";
 import { ManagementWizard } from "../src/wizard/managementWizard.ts";
@@ -29,7 +30,7 @@ const limit = (label: string, amount: object, extra: object = {}) => ({
 
 const REPORT = {
   provider: "anthropic",
-  fetchedAt: 1,
+  fetchedAt: NOW,
   metadata: { email: "me_too@example.com", subscriptionPlan: "Max 20x" },
   limits: [
     limit("Claude 5 Hour", { usedFraction: 0.62 }, { window: { id: "5h", label: "5 Hour", resetsAt: NOW + HOUR } }),
@@ -338,6 +339,47 @@ describe("quotas and the status bar", () => {
         { label: "$(info) Estimated" },
       ]);
       expect(tooltip()).toContain("70%\u00A0used");
+    });
+
+    it("says since when an account is outdated, unless its provider wants to be asked rarely", async () => {
+      const fetchedAgo = (minutes: number, metadata: object = {}) => ({
+        ...REPORT,
+        fetchedAt: NOW - minutes * 60_000,
+        metadata: metadata,
+      });
+      const since = `Not updated since ${moment(NOW - 11 * 60_000)}`;
+      gateway.reports = [fetchedAgo(11)];
+      await connect();
+      expect(rows().slice(-2)).toEqual([[since], [expect.stringMatching(/^Last checked /)]]);
+      expect((await list()).map((item) => item.label)).toContain(`$(warning) ${since}`);
+
+      for (const report of [fetchedAgo(9), fetchedAgo(24, { pollAfterMs: 20 * 60_000 })]) {
+        gateway.reports = [report];
+        await client.quotas.refresh();
+        expect(tooltip()).not.toContain("Not updated since");
+        expect(tooltip()).toContain("Updated ");
+      }
+    });
+
+    it("judges the age of the quotas by the gateway's clock", () => {
+      const outdatedSince = (generatedAt: number | undefined, fetchedAt: number | undefined, pollAfterMs?: number) =>
+        parseUsage({
+          generatedAt: generatedAt,
+          reports: [
+            {
+              ...REPORT,
+              fetchedAt: fetchedAt,
+              metadata: { pollAfterMs: pollAfterMs },
+            },
+          ],
+        }).accounts[0]!.outdatedSince;
+      // This computer is an hour ahead, then an hour behind.
+      expect(outdatedSince(NOW - HOUR, NOW - HOUR)).toBeUndefined();
+      expect(outdatedSince(NOW + HOUR, NOW)).toBe(NOW);
+      expect(outdatedSince(undefined, NOW - HOUR)).toBe(NOW - HOUR);
+      expect(outdatedSince(NOW, undefined)).toBeUndefined();
+      // OMP keeps its numbers for 5 minutes even if the provider allows more.
+      expect(outdatedSince(NOW, NOW - 9 * 60_000, 15_000)).toBeUndefined();
     });
 
     it("says that a limit is unlimited, and only once", async () => {

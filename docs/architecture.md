@@ -318,6 +318,17 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   pointless. They are read when the gateway connects, after replies, and every 5 minutes after a failure, but not before the last attempt is
   5 minutes old. When the user opens the list, chooses **Refresh Models** or **Retry Connection**, or enters the address or the token,
   they are read at once.
+- **If OMP can't read an account's quotas, it usually repeats the last numbers for up to 24 hours**, and only their `fetchedAt` tells (live, with
+  scripted providers). The account then says "Not updated since" in the tooltip and the list. OMP normally asks again after 5 minutes, or after
+  `pollAfterMs` if the provider wants more, as OMP's own pass can. Numbers count as outdated 5 minutes after that. OMP only asks when we
+  do, so after a pause a single failure is enough (live). With some providers, OMP leaves the account out at once if the login is refused (live).
+- **An outdated account isn't a failure for `Quotas`**, so the numbers aren't read again by themselves. The account can say "Not updated since"
+  although its provider answers again, until the next reply or until the user asks (live). The last line of the tooltip says when that was, as "Last
+  checked" instead of "Updated".
+- **Some outdated numbers can't be recognized, or are only seemingly outdated.** If OMP itself is used for a chat on the gateway's computer, it can
+  take a few limits from the headers of the reply and give the whole account a new `fetchedAt`, so the others look new too (live). A
+  provider of an OMP extension can have a longer interval, which OMP doesn't send (live). And if the broker runs on another
+  computer than the gateway, their clocks must agree, because one writes `fetchedAt` and the other `generatedAt` (live).
 - If the gateway refuses our token with a 403, as it does with the tokens of `--clients`, that is only information. They are then read again
   in all these cases, except every 5 minutes.
 - **Only accounts that would have the same heading get more in it** (`accountTitles`), because a long heading hides the reset time in the

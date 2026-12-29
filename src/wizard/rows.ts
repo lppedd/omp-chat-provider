@@ -5,7 +5,15 @@ import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.
 import { QuickPickItemKind } from "vscode";
 import { UTILITY_NAMES } from "../extension/utilityModels.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
-import { accountTitles, limitTitle, NO_QUOTAS, resetText, savedResetsTexts, usedText } from "../quota/format.ts";
+import {
+  accountTitles,
+  limitTitle,
+  NO_QUOTAS,
+  outdatedText,
+  resetText,
+  savedResetsTexts,
+  usedText,
+} from "../quota/format.ts";
 import { errorMessage, plainText, shortSize, withoutUndefined } from "../shared.ts";
 
 /**
@@ -153,14 +161,17 @@ function quotaErrorRow(error: unknown): QuickPickItem {
 }
 
 /**
- * The rows of one account: its limits, its saved resets, then what OMP notes about them.
+ * The rows of one account: its limits, its saved resets, since when they are outdated, then
+ * what OMP notes about them.
  */
 function accountRows(account: AccountQuota): QuickPickItem[] {
   const { limits, savedResets, notes } = account;
+  const outdated = outdatedText(account);
   return [
     ...limits.map(limitRow),
     ...(limits.length === 0 ? [{ label: "No limits reported" }] : []),
     ...(savedResets === undefined ? [] : [savedResetsRow(savedResets)]),
+    ...(outdated === undefined ? [] : [{ label: `$(warning) ${outdated}` }]),
     ...notes.map((note) => ({ label: `$(info) ${note}` })),
   ];
 }

@@ -52,6 +52,8 @@
   login show their names, two workspaces of one ChatGPT login the beginning of their ids, and two API keys of one provider are numbered.
 - **The quotas in the tooltip are easier to read.** The bars are slimmer and more exact, and turn yellow when 90% of a limit is used, and
   red when nothing is left. There is some space between the accounts.
+- **Quotas that OMP can't update now say so**, such as "Not updated since Dec 25, 20:45". OMP then repeats the last numbers of
+  the account for up to 24 hours. Before, they looked like new ones.
 - With many models that OMP reaches through an OpenAI-compatible API, such as DeepSeek, Copilot chats no longer show an empty "Finished
   thinking" before a tool call, and the saved copy of the thinking no longer contains the input of tool calls, such as the text of an edited
   file.

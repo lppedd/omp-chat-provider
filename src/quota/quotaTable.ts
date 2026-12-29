@@ -2,7 +2,7 @@ import type { AccountQuota, QuotaLimit, SavedResets } from "../gateway/protocol.
 import type { Quotas } from "./quotas.ts";
 import { type Html, messageHtml, safeHtml } from "../html.ts";
 import { moment, timeZone } from "../time.ts";
-import { accountTitles, limitTitle, NO_QUOTAS, resetText, savedResetsTexts, usedText } from "./format.ts";
+import { accountTitles, limitTitle, NO_QUOTAS, outdatedText, resetText, savedResetsTexts, usedText } from "./format.ts";
 
 /**
  * The size of a bar in pixels.
@@ -62,7 +62,9 @@ export function quotaTable(quotas: Quotas): Html | undefined {
 
   if (updatedAt !== undefined) {
     const zone = accounts.length === 0 ? timeZone() : `all times ${timeZone()}`;
-    groups.push([wideRow(secondary(`Updated ${moment(updatedAt)} (${zone})`))]);
+    // OMP answers even if it has only old numbers for an account.
+    const verb = accounts.some((account) => account.outdatedSince !== undefined) ? "Last checked" : "Updated";
+    groups.push([wideRow(secondary(`${verb} ${moment(updatedAt)} (${zone})`))]);
   }
 
   const rows = groups.flatMap((group, index) => (index === 0 ? group : [ROW_GAP, ...group]));
@@ -70,15 +72,18 @@ export function quotaTable(quotas: Quotas): Html | undefined {
 }
 
 /**
- * The rows of one account: its heading, its limits, then its saved resets.
+ * The rows of one account: its heading, its limits, its saved resets, then since when they
+ * are outdated.
  */
 function accountRows(title: string, account: AccountQuota): Html[] {
   const { limits, savedResets } = account;
+  const outdated = outdatedText(account);
   return [
     wideRow(safeHtml`<strong>${title}</strong>`),
     ...limits.map(limitRow),
     ...(limits.length === 0 ? [wideRow("No limits reported")] : []),
     ...(savedResets === undefined ? [] : [savedResetsRow(savedResets)]),
+    ...(outdated === undefined ? [] : [wideRow(secondary(outdated))]),
   ];
 }
 
