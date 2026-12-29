@@ -51,12 +51,6 @@ export interface OmpModel extends HostModelInformation {
   readonly api: string;
 
   /**
-   * OMP's name for the provider, see `GatewayModel`. The model picker shows it next to
-   * the model's name.
-   */
-  readonly provider: string;
-
-  /**
    * The thinking efforts to choose from, including `NO_THINKING` if the model can do without.
    * Empty if there is no choice. A hidden copy has only its own.
    */
@@ -153,7 +147,6 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     id: gatewayId,
     gatewayId: gatewayId,
     api: model.api,
-    provider: model.provider,
     name: ambiguousName ? `${model.name} (${model.id})` : model.name,
     family: modelFamily(model.id),
     version: model.id,
