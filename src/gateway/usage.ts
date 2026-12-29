@@ -3,6 +3,18 @@ import { finiteNumber, isRecord, nonEmptyString, nonEmptyStrings } from "../shar
 import { GatewayProtocolError } from "./errors.ts";
 
 /**
+ * How long OMP keeps the numbers of an account before it asks the provider again: 5 minutes.
+ * A provider can ask for a longer time, which OMP passes on as `pollAfterMs`.
+ */
+const CACHED_MS = 5 * 60_000;
+
+/**
+ * How much older than that the numbers must be to count as outdated: 5 minutes.
+ * As long as the quotas are read now and then, OMP can try again after a short failure.
+ */
+const OUTDATED_MARGIN_MS = 5 * 60_000;
+
+/**
  * Checks the answer of `GET /v1/usage` and reduces it to what the extension shows.
  *
  * OMP sends `{ generatedAt, reports }`, with one report per account. A report names its
@@ -13,6 +25,9 @@ import { GatewayProtocolError } from "./errors.ts";
  * Some quotas cover several kinds of models. OMP then lists the same quota once per kind
  * and marks the copies with the same `sharedGroup`. Only the first copy is kept.
  *
+ * If OMP can't read the quotas of an account, it usually repeats the last ones for up to
+ * 24 hours. Only `fetchedAt`, the time at which it got them, gives that away.
+ *
  * Accounts and limits in an unknown format are left out and counted.
  */
 export function parseUsage(body: unknown): QuotaReport {
@@ -20,6 +35,8 @@ export function parseUsage(body: unknown): QuotaReport {
     throw new GatewayProtocolError("The OMP gateway sent the quotas in an unknown format.");
   }
 
+  // By the gateway's clock, because this computer can have another time.
+  const now = finiteNumber(body["generatedAt"]) ?? Date.now();
   const accounts: AccountQuota[] = [];
   let malformed = 0;
 
@@ -65,12 +82,17 @@ export function parseUsage(body: unknown): QuotaReport {
     // An id is usually a UUID, too long for a heading, so only its beginning is kept.
     const organization = orgName ?? first("orgId")?.replace(/^(.{8}).+$/, "$1…");
 
+    const fetchedAt = finiteNumber(report["fetchedAt"]);
+    const cachedMs = Math.max(CACHED_MS, finiteNumber(metadata["pollAfterMs"]) ?? 0);
+    const outdated = fetchedAt !== undefined && now - fetchedAt > cachedMs + OUTDATED_MARGIN_MS;
+
     accounts.push({
       provider: provider,
       account: first("email") ?? orgName ?? first("accountId", "projectId"),
       organization: organization,
       plan: first("subscriptionPlan", "planType"),
       limits: limits,
+      outdatedSince: outdated ? fetchedAt : undefined,
       savedResets: parseSavedResets(report["resetCredits"]),
       notes: nonEmptyStrings(report["notes"]),
     });

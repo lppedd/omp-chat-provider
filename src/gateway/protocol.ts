@@ -428,6 +428,12 @@ export interface AccountQuota {
   readonly limits: QuotaLimit[];
 
   /**
+   * When OMP got these numbers from the provider, in milliseconds since 1970, if they are
+   * outdated because OMP failed to get new ones. Otherwise `undefined`.
+   */
+  readonly outdatedSince: number | undefined;
+
+  /**
    * Missing if the account has none, which is also the case for most providers.
    */
   readonly savedResets: SavedResets | undefined;

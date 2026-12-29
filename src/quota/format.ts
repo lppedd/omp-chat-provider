@@ -114,6 +114,20 @@ export function resetText(limit: QuotaLimit, now: number = Date.now()): string |
 }
 
 /**
+ * Says since when OMP couldn't update an account's quotas, such as:
+ *
+ * ```
+ * Not updated since Dec 25, 20:45
+ * ```
+ *
+ * Returns `undefined` if they are up to date.
+ */
+export function outdatedText(account: AccountQuota): string | undefined {
+  const { outdatedSince } = account;
+  return outdatedSince === undefined ? undefined : `Not updated since ${moment(outdatedSince)}`;
+}
+
+/**
  * Describes an account's saved resets in three parts, such as:
  *
  * ```
