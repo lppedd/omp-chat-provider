@@ -71,7 +71,12 @@ export class Quotas implements NoticeSource {
           this.clear();
           break;
         case "connected":
-          this.requestUpdate();
+          // A read in progress is enough here.
+          // It has often waited for this connection, and only begins now.
+          if (!this.task.isRunning) {
+            this.requestUpdate();
+          }
+
           break;
         case "failed":
           this.changed.fire();
@@ -145,9 +150,18 @@ export class Quotas implements NoticeSource {
    * `dueAt` is reached. That way, the numbers also catch up after the last of several
    * quick replies. Without a connection, this does nothing, because they are read anyway
    * once it is there.
+   *
+   * If a read is in progress, another one follows it in the same way.
    */
   requestUpdate(): void {
-    if (this.connection.state !== "connected" || this.task.isScheduled || this.task.isRunning) {
+    if (this.connection.state !== "connected" || this.task.isScheduled) {
+      return;
+    }
+
+    if (this.task.isRunning) {
+      // Its numbers may be from before the reply that has just ended.
+      // Only once it is done, `dueAt` tells when to read them again.
+      void this.task.run().then(() => this.requestUpdate());
       return;
     }
 

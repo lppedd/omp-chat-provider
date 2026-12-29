@@ -770,6 +770,45 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
     });
 
+    it("are read once more if replies end while they are being read", async () => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      fakeTimers();
+      vi.advanceTimersByTime(5 * 60_000);
+      let release = () => {};
+      gateway.hold = new Promise((resolve) => (release = resolve));
+
+      // The first reply starts the read, and the others end before the gateway answers it.
+      for (let turn = 0; turn < 3; turn++) {
+        gateway.replies = [textReply("ok")];
+        await client.chat(model!, [user("Hi")]);
+        await vi.waitFor(() => expect(reads()).toBe(2));
+      }
+
+      vi.advanceTimersByTime(10_000);
+      release();
+      await vi.waitFor(() => expect(client.quotas["task"].isScheduled).toBe(true));
+
+      // The wait begins when the read ends, because OMP can keep its numbers that long.
+      vi.advanceTimersByTime(5 * 60_000 - 5_000);
+      expect(client.quotas["task"].isRunning).toBe(false);
+      vi.advanceTimersByTime(5_000);
+      await client.quotas["task"]["running"];
+      expect(reads()).toBe(3);
+
+      vi.advanceTimersByTime(HOUR);
+      expect(client.quotas["task"].isRunning).toBe(false);
+    });
+
+    it("are read only once if the user asks for them before there is a connection", async () => {
+      fakeTimers();
+      await client.quotas.refresh();
+      expect(client.quotas.state).toBe("current");
+      vi.advanceTimersByTime(HOUR);
+      await client.quotas["task"]["running"];
+      expect(reads()).toBe(1);
+    });
+
     it("don't connect again if a read was scheduled before the connection failed", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("current"));

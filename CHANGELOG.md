@@ -60,6 +60,8 @@
   red when nothing is left. There is some space between the accounts.
 - **Quotas that OMP can't update now say so**, such as "Not updated since Dec 25, 20:45". OMP then repeats the last numbers of
   the account for up to 24 hours. Before, they looked like new ones.
+- **If an answer ends while the quotas are being updated, they are now updated once more**, 5 minutes later. Before, the tooltip could leave
+  this answer out until your next one.
 - With many models that OMP reaches through an OpenAI-compatible API, such as DeepSeek, Copilot chats no longer show an empty "Finished
   thinking" before a tool call, and the saved copy of the thinking no longer contains the input of tool calls, such as the text of an edited
   file.
