@@ -380,20 +380,11 @@ function parseCost(value: unknown): ModelCost | undefined {
 }
 
 /**
- * Compares the first three numbers of two versions. The result is negative if `a` is
- * older, positive if it is newer and 0 if they are equal.
+ * Compares two versions number by number.
+ * The result is negative if `a` is older, positive if it is newer and 0 if they are equal.
  */
 function compareVersions(a: string, b: string): number {
-  const parts = (version: string): number[] => version.split(/[.\-+]/, 3).map(Number);
-  const [left, right] = [parts(a), parts(b)];
-
-  for (let index = 0; index < 3; index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-
-  return 0;
+  // The dot at the end makes a pre-release older than its release, because "-" sorts
+  // before ".": "19.1.1-rc.1." comes before "19.1.1.", but "19.1.1-rc.1" after "19.1.1".
+  return `${a}.`.localeCompare(`${b}.`, "en", { numeric: true });
 }
