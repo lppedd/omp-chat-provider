@@ -1,6 +1,8 @@
 /**
  * The runtime parts of the `vscode` module that the tested code uses.
  */
+import manifest from "../../package.json" with { type: "json" };
+
 export class LanguageModelTextPart {
   constructor(readonly value: string) {}
 }
@@ -107,13 +109,15 @@ export const workspaceSettings = new Map<string, unknown>();
 
 const settingChanged = new EventEmitter<{ affectsConfiguration: (section: string) => boolean }>();
 
+const defaults: Record<string, { default: unknown }> = manifest.contributes.configuration.properties;
+
 export const workspace = {
   getConfiguration: (section: string) => ({
-    // Like VS Code, it passes on `null`.
-    get: (key: string, fallback: unknown) => {
+    // Like VS Code, it passes on `null`, and knows the defaults in `package.json`.
+    get: (key: string) => {
       const name = `${section}.${key}`;
       const value = workspaceSettings.has(name) ? workspaceSettings.get(name) : settings.get(name);
-      return value === undefined ? fallback : value;
+      return value === undefined ? defaults[name]?.default : value;
     },
     inspect: (key: string) => ({ globalValue: settings.get(`${section}.${key}`) }),
     update: async (key: string, value: unknown, target?: number) => {

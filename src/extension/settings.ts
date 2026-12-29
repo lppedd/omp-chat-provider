@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Disposable } from "vscode";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 
@@ -5,12 +6,6 @@ import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspac
  * What the names of this extension's settings start with.
  */
 const SECTION = "ompChatProvider";
-
-/**
- * Where `omp auth-gateway serve` listens unless it is told otherwise. It is also the
- * default of the setting `ompChatProvider.gatewayUrl` in `package.json`.
- */
-const DEFAULT_URL = "http://127.0.0.1:4000";
 
 /**
  * What the user has entered for a setting.
@@ -42,25 +37,45 @@ export type Setting<Value> =
 export class ExtensionSettings {
   private readonly gatewayUrlChanged = new EventEmitter<void>();
   private readonly subscription: Disposable;
+
+  /**
+   * The outcome of `getGatewayUrl` after the last change of the settings.
+   */
+  private lastGatewayUrl = this.getGatewayUrl();
+
+  /**
+   * Fires only if the outcome of `getGatewayUrl` is another one, because everyone then
+   * connects anew.
+   */
   readonly onDidChangeGatewayUrl = this.gatewayUrlChanged.event;
 
   constructor() {
-    this.subscription = workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration(`${SECTION}.gatewayUrl`)) {
+    // The event can't tell whether the address has changed. If an entry such as
+    // `"ompChatProvider": 5` is removed, it names only `ompChatProvider`.
+    this.subscription = workspace.onDidChangeConfiguration(() => {
+      const url = this.getGatewayUrl();
+
+      if (!isDeepStrictEqual(url, this.lastGatewayUrl)) {
+        this.lastGatewayUrl = url;
         this.gatewayUrlChanged.fire();
       }
     });
   }
 
   /**
-   * The gateway's address. Without an entry in the settings, it is the default. If the
-   * entry is empty or wrong, the default is not used, because the user would not notice
-   * that it is another gateway.
+   * The gateway's address.
+   *
+   * Without an entry in the settings, VS Code returns the default from `package.json`,
+   * which is where `omp auth-gateway serve` listens unless it is told otherwise.
+   * If the entry is empty or wrong, the default is not used,
+   * because the user would not notice that it is another gateway.
    */
   getGatewayUrl(): Setting<string> {
-    const entry = workspace.getConfiguration(SECTION).get<unknown>("gatewayUrl", DEFAULT_URL);
+    // VS Code finds nothing, not even the default, if the settings have something other than
+    // an object under `ompChatProvider`, such as a number.
+    const entry = workspace.getConfiguration(SECTION).get<unknown>("gatewayUrl");
 
-    if (entry === null || (typeof entry === "string" && entry.trim() === "")) {
+    if (entry == null || (typeof entry === "string" && entry.trim() === "")) {
       return { status: "missing" };
     }
 

@@ -15,6 +15,12 @@ import { commands, EventEmitter, settings, window, workspace } from "./support/v
 const OLD = "http://127.0.0.1:4000";
 const NEW = "http://example.com:4000";
 
+/**
+ * What VS Code returns for `"ompChatProvider": 5` in the settings: nothing, or the second
+ * argument of `get`, so a default there would hide the mistake.
+ */
+const NOTHING_FOUND = { get: (_key: string, fallback?: unknown) => fallback } as never;
+
 describe("the connection to the gateway", () => {
   let stored: Map<string, string>;
   let secretChanged: EventEmitter<{ key: string }>;
@@ -57,6 +63,32 @@ describe("the connection to the gateway", () => {
       expect(changed).toHaveBeenCalledTimes(2);
       endpoint.dispose();
       await extensionSettings.setGatewayUrl(OLD);
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it("is reported only if the address is another one", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      const configuration = workspace.getConfiguration("ompChatProvider");
+      await configuration.update("removeCopilotMentions", true);
+      await configuration.update("gatewayUrl", `${OLD}/v1/`);
+      await configuration.update("gatewayUrl", undefined);
+      expect(changed).not.toHaveBeenCalled();
+      await configuration.update("gatewayUrl", 4000);
+      await configuration.update("gatewayUrl", 5000);
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it("is reported if an entry that hides the address is added or removed", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      // VS Code doesn't name `ompChatProvider.gatewayUrl` then, as with a change of another setting.
+      const other = workspace.getConfiguration("chat");
+      const found = vi.spyOn(workspace, "getConfiguration").mockReturnValue(NOTHING_FOUND);
+      await other.update("utilityModel", "a");
+      expect(changed).toHaveBeenCalledTimes(1);
+      found.mockRestore();
+      await other.update("utilityModel", "b");
       expect(changed).toHaveBeenCalledTimes(2);
     });
 
@@ -106,6 +138,11 @@ describe("the connection to the gateway", () => {
       settings.set("ompChatProvider.gatewayUrl", value);
       expect(extensionSettings.getGatewayUrl()).toEqual({ status: "missing" });
       expect(refusal()).toMatchObject({ title: "No address of the OMP gateway is set." });
+    });
+
+    it("is missing if VS Code finds nothing, not even the default", () => {
+      vi.spyOn(workspace, "getConfiguration").mockReturnValueOnce(NOTHING_FOUND);
+      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "missing" });
     });
 
     it.each([
