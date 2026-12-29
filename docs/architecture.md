@@ -105,6 +105,9 @@ explains much of what follows.
   when it is looked up. The model always gets them. A summary has no reply before it, so later messages that look like one aren't taken for it.
 - **The newest copy isn't always the right one**, even if a message has only one answer. Copilot can start several subagents in the same
   millisecond, so with the same prompt they have the same hash. If they also give the same answer, nothing tells their copies apart (live).
+- **A forked Copilot chat begins like a reopened one**, but has another `_conversationId` (live). So if nothing is saved for a Copilot chat yet, it gets
+  all copies of the chat that has the same reply to the same message (`copyFromOriginal`). The time in the user's message proves that it is the
+  same one.
 - **Nothing that the extension sends could identify a reply without tool calls in a reopened chat.** The Agent Host makes up the ids of messages itself, and only
   passes on their role and content (source). Copilot's `events.jsonl` has our ids next to every reply with thinking (live), but it is a
   private file that contains the whole chat.
@@ -202,9 +205,10 @@ such reply on. How likely a case is, is our guess.
   (live).
 - **In Ask mode, a reply of Agent mode with a text and a tool call, if the user steered the turn right after it** (Local, live), because Ask mode
   only shows its text.
-- **Turns that were forked into another chat**, once that chat is reopened, because it has another `_conversationId` (Copilot, live).
 - **Equal answers to equal messages in a chat and its fork** (Local), because both have the same `_conversationId` and so share their copies
   (live).
+- **All earlier replies of a forked Copilot chat, if nothing proves which chat it comes from** (tried with the mock gateway): a summary has just
+  replaced the last message with a time, or a model of another provider wrote the last ten replies.
 - **The signatures of text in a message that Copilot merged from several replies** (Copilot).
 - **A reply of Claude without thinking, if a summary has just replaced the one before it** (Local). Until the end of the turn, Copilot Chat gives
   it the thinking of that earlier reply (live), because some Claude models need a message to start with thinking (source). We send it as it

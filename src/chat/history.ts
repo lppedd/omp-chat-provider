@@ -22,6 +22,13 @@ import { digest } from "./replyStore.ts";
 const REMINDERS = /<system_reminder>.*?<\/system_reminder>/gs;
 
 /**
+ * How Copilot starts what the user writes.
+ * The time is exact to the millisecond, so it proves that two messages are the same one.
+ * Only messages that the user sends during a turn have none (live, VS Code 1.151.1).
+ */
+const TIME = "<current_datetime>";
+
+/**
  * The tags that Local chats put around what the user has typed, each on a line of its own:
  * `<prompt>` in Ask mode, and `<userRequest>` in Agent mode, or `<user_query>` for Grok
  * (live, VS Code 1.151.1).
@@ -59,9 +66,11 @@ const SUMMARY_HINT = /If you need specific details from before compaction.*/s;
 const TRAIL_LENGTH = 101;
 
 /**
- * What the items of a trail start with, before the hash of the message.
+ * What the items of a trail start with, before the hash of the message. `USER` fits all
+ * messages of the user.
  */
 const USER = "user ";
+const USER_WITH_TIME = "user at ";
 const REPLY = "reply ";
 const REPLY_WITH_CALLS = "calls ";
 
@@ -121,7 +130,7 @@ export async function readHistory(
       if (summary !== undefined) {
         trail = summarizedTrail(await store.find(conversation, fileName(summary)), harness);
       } else if (typed !== "") {
-        trail.push(USER + shortDigest(typed));
+        trail.push((typed.startsWith(TIME) ? USER_WITH_TIME : USER) + shortDigest(typed));
       }
     }
   }
@@ -144,6 +153,14 @@ export function comparableTrail(trail: readonly string[], showsCalls: boolean): 
 
 export function isUser(item: string | undefined): boolean {
   return item?.startsWith(USER) === true;
+}
+
+/**
+ * Whether an item is a message of the user that can't be in another chat, unless one of the
+ * two chats is a fork.
+ */
+export function isUserWithTime(item: string | undefined): boolean {
+  return item?.startsWith(USER_WITH_TIME) === true;
 }
 
 export function isReplyWithCalls(item: string | undefined): boolean {
