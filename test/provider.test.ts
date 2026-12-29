@@ -346,8 +346,8 @@ describe("the chat provider", () => {
         await reply(signed(signature), history),
       ];
 
-      const signatures = async (history: Parameters<typeof client.chat>[1]) => {
-        const messages: Array<{ content: Array<{ thinkingSignature?: string }> }> = await replayed(history);
+      const signatures = async (history: Parameters<typeof client.chat>[1], id?: string) => {
+        const messages: Array<{ content: Array<{ thinkingSignature?: string }> }> = await replayed(history, id);
         return messages.map((message) => message.content[0]!.thinkingSignature);
       };
 
@@ -505,6 +505,70 @@ describe("the chat provider", () => {
         const all = await answered("three", history);
         const summary = user(compaction(overview, quoted));
         expect(await signatures([summary, all.at(-1)!, ask("Next")])).toEqual(["three"]);
+      });
+
+      it("are found in a fork of the chat, but not in other chats", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const both = await answered("two", [...first, ask("Again")]);
+        expect(await signatures([...both, ask("Next")], "fork")).toEqual(["one", "two"]);
+        expect(await signatures([...first, ask("Next")], "fork from the first answer")).toEqual(["one"]);
+        expect(await signatures([ask("Go"), first.at(-1)!, ask("Next")], "other chat")).toEqual([undefined]);
+        await reply(signed("three"), [user("Go")]);
+        // Without a time, nothing proves that it is the same message.
+        expect(await signatures([user("Go"), first.at(-1)!, ask("Next")], "other")).toEqual([undefined]);
+      });
+
+      it("are found in a fork of a fork, and after the fork went on", async () => {
+        const answeredIn = async (id: string, signature: string, history: Message[]) => {
+          gateway.replies = [{ events: replyEvents(signed(signature)) }];
+          return [...history, reopened(await client.chat(model, history, inChat(id)))];
+        };
+
+        // The answers are equal, so both chats have a file for them. Which chat is searched
+        // first depends on their ids, so this tries several.
+        for (let index = 0; index < 8; index++) {
+          const first = await answeredIn(`chat ${index}`, "one", [ask("Go")]);
+          const both = await answeredIn(`fork ${index}`, "two", [...first, ask("Again")]);
+          const history = [...both, ask("Next")];
+          expect(await signatures(history, `fork ${index}`)).toEqual(["one", "two"]);
+          expect(await signatures(history, `fork of fork ${index}`)).toEqual(["one", "two"]);
+        }
+
+        expect(client.logs.filter((entry) => entry.includes("Could not"))).toEqual([]);
+      });
+
+      it("are found in a fork after a turn that is longer than what is saved of it", async () => {
+        const history: Message[] = [ask("Go")];
+
+        for (let index = 0; index < 115; index++) {
+          const call = await reply(
+            [
+              { ...THINKING, thinkingSignature: `${index}` },
+              { ...CALL, id: `${index}` },
+            ],
+            history,
+          );
+          history.push(call, toolResult(`${index}`, "x"));
+        }
+
+        const chat = await answered("one", history);
+        const expected = [...Array.from({ length: 115 }, (_, index) => `${index}`), "one"];
+        expect(await signatures([...chat, ask("Next")], "fork")).toEqual(expected);
+      });
+
+      it("are found in a fork whose newest answer is from another provider", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const history = [...first, ask("Again"), assistant(new LanguageModelTextPart("Foreign.")), ask("Next")];
+        expect(await signatures(history, "fork")).toEqual(["one", undefined]);
+      });
+
+      it("are found in a fork if a summary was made before", async () => {
+        const overview = "<overview>We did things.</overview>";
+        const history = [ask("Look")];
+        await reply([{ type: "text", text: overview }], [...history, user("Please summarize")]);
+        const one = (await answered("one", history)).at(-1)!;
+        const compacted = await answered("two", [compactedTo(overview), one, ask("Again")]);
+        expect(await signatures([...compacted, ask("Next")], "fork")).toEqual(["one", "two"]);
       });
 
       it("get none after a summary if a later one has the same text", async () => {

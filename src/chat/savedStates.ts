@@ -4,7 +4,7 @@ import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
 import type { RequestLog } from "./requestLog.ts";
-import { comparableTrail, isReplyWithCalls, isUser, readHistory } from "./history.ts";
+import { comparableTrail, isReplyWithCalls, isUser, isUserWithTime, readHistory } from "./history.ts";
 import { isMarker } from "./replay.ts";
 
 /**
@@ -55,6 +55,10 @@ export async function restoreStates(
   store: ReplyStore,
   log: RequestLog,
 ): Promise<RestoredStates> {
+  if (harness === "Copilot") {
+    await copyFromOriginal(messages, conversation, store);
+  }
+
   const replies = await readHistory(messages, conversation, harness, store);
   const showsCalls = replies.some((reply) => reply.trail.some(isReplyWithCalls));
   const comparable = <T extends ShownReply | ReplayState>(item: T): T => ({
@@ -78,6 +82,43 @@ export async function restoreStates(
     }),
   );
   return new Map(restored.flat());
+}
+
+/**
+ * Gives a forked Copilot chat the saved states of the chat that it was made from.
+ *
+ * A fork has an id of its own, and begins like a chat that was reopened, without any
+ * reasoning (live, VS Code 1.151.1).
+ * So if nothing is saved for a chat yet, but it has replies, this looks for a chat with the
+ * same reply to the same message.
+ * An earlier message in common would not be enough, because another fork has that too, but
+ * may lack the newest replies.
+ *
+ * The newest reply comes first, because the chat that has it also has all before it.
+ * Only a few are tried, because in a chat that isn't a fork, each would be looked up in all
+ * chats for nothing.
+ */
+async function copyFromOriginal(
+  messages: readonly LanguageModelChatRequestMessage[],
+  conversation: string,
+  store: ReplyStore,
+): Promise<void> {
+  if (await store.has(conversation)) {
+    return;
+  }
+
+  const replies = await readHistory(messages, conversation, "Copilot", store);
+  // In a very long turn, the trails of the last replies don't reach back to the message.
+  const answers = replies.filter((reply) => reply.trail.some(isUserWithTime));
+
+  for (const reply of answers.slice(-10).toReversed()) {
+    const question = reply.trail.findLast(isUserWithTime);
+    const isSame = (state: ReplayState): boolean => state.trail?.findLast(isUserWithTime) === question;
+
+    if (await store.copy(conversation, reply.file, isSame)) {
+      return;
+    }
+  }
 }
 
 /**

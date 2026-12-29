@@ -35,6 +35,7 @@
   Local chats until the next summary, and in Copilot chats once VS Code had reopened them.
 - **Local chats keep the model's thinking behind an answer that you stopped.** Before, the model saw such an answer without it. Thinking that
   wasn't complete yet when you stopped is still left out, and after a restart of VS Code, some of these answers lack theirs again.
+- **Copilot chats that you fork keep the model's thinking.** Before, the model lost its thinking behind all answers from before the fork.
 - **A chat with Claude can go on after VS Code has changed the text of an earlier answer.** Before, every further message could fail with an error, if
   the model had been thinking again in the middle of that answer.
 - The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking

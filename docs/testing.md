@@ -88,10 +88,10 @@ history of both harnesses is imitated.
 
 ### Only against the mock gateway
 
-Hanging and breaking connections, text after a cut-off tool call, answers that look the same or were stopped, redacted thinking, Gemini signatures, images,
-cancellation, provider errors, and quotas with account names, accounts that look the same, balances or shared limits. Also OMP's record
-of a chat's tools for OpenAI's models (`responsesToolControls`), because OMP only writes it for the official addresses, which the scripted
-API doesn't have.
+Hanging and breaking connections, text after a cut-off tool call, answers that look the same or were stopped, forks after a
+summary, redacted thinking, Gemini signatures, images, cancellation, provider errors, and quotas with account names, accounts that look
+the same, balances or shared limits. Also OMP's record of a chat's tools for OpenAI's models (`responsesToolControls`), because OMP only
+writes it for the official addresses, which the scripted API doesn't have.
 
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.
@@ -114,6 +114,7 @@ No test covers these in a real VS Code. They worked when they were last tried, s
 | What happens when the gateway goes away | Stop it during a chat and start it again: the error icon appears, and goes away while the next reply is still arriving. Without a chat, **Retry Connection** in the menu and in the Command Palette brings the models back                                                                                                                                                                                                                                                                         |
 | The saved copies of replies             | A long Local chat with a low `github.copilot.chat.summarizeAgentConversationHistoryThreshold`, until VS Code summarizes it in the background: the request for the summary contains the thinking of all replies. So do later requests for the replies that are still there, also if the turn had a single round of tool calls before the summary started. In a Copilot chat whose provider reports 730,000 tokens, an answer that arrives before the summary still has its thinking after a restart |
 | Which copy belongs to which reply       | A chat in Ask mode, also one that was in Agent mode before, with Claude and with Grok: later requests contain the thinking of all replies that they show                                                                                                                                                                                                                                                                                                                                           |
+| Forked Copilot chats                    | Fork a chat with `/fork`, and the fork again, with Claude and with a GPT model, and then restart VS Code: later requests contain the thinking of all replies                                                                                                                                                                                                                                                                                                                                       |
 | Replies that are stopped                | Stop a reply of Claude and of a GPT model while its text arrives, in Agent and in Ask mode: later requests that have its text also contain its thinking                                                                                                                                                                                                                                                                                                                                            |
 | Errors of a provider                    | A scripted 429 with a wait: chats in both harnesses say when to try again                                                                                                                                                                                                                                                                                                                                                                                                                          |
 

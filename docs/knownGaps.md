@@ -128,7 +128,8 @@ returned, so it may repeat work.
   (live, in its log).
 - **Thinking, signatures of text, tool calls and their results are missing** in the requests, with a Claude and with an OpenAI model (live). VS Code
   copies the text of the thinking, but not our data (source). The chat still shows the tool calls.
-- **The copies on disk can't help.** The new chat has another `_conversationId`, so they are not found (live). A search in all chats would
+- **The copies on disk can't help.** The new chat has another `_conversationId`, so they are not found (live). They aren't copied as for a
+  fork either, because the messages of a Local chat have no time that proves which chat they come from (source). A search in all chats would
   only help up to the first tool call. From there on, the replies of a turn arrive as one message without its tool calls, which matches no saved
   reply, and the thinking belongs to those calls (source).
 - **New replies are not affected.** Their thinking returns unchanged (live).

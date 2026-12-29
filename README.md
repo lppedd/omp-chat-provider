@@ -101,10 +101,10 @@ Click **OMP Chat Provider** in the status bar to open the extension's menu. You 
 
 ### Check saved thinking
 
-VS Code doesn't always return the models' thinking, so the extension saves a copy. Chats in the Copilot harness need it after a restart.
-Local chats need it in Ask mode, for answers that you stopped, and when VS Code summarizes a long chat to make room. In the menu,
-**Check Saved Thinking** shows how much space it takes, and deletes it if you want. Your chats stay. [Privacy](#privacy) says what the
-models lose.
+VS Code doesn't always return the models' thinking, so the extension saves a copy. Chats in the Copilot harness need it after a restart,
+or if you fork them. Local chats need it in Ask mode, for answers that you stopped, and when VS Code summarizes a long chat to make
+room. In the menu, **Check Saved Thinking** shows how much space it takes, and deletes it if you want. Your chats stay.
+[Privacy](#privacy) says what the models lose.
 
 <p align="center">
   <img src="docs/images/checkSavedThinking.gif" width="800" alt="Manage Provider, run from the Command Palette, opens the menu. After choosing Check Saved Thinking there, a list shows that 38.2 MB are saved, and after choosing to clear it, a message says that the saved thinking was cleared">
@@ -203,7 +203,7 @@ machine. `127.0.0.1` is then the remote machine as well: run the gateway there, 
   - in Ask mode, for some answers, for example after a restart, or if you sent a message again and got the same answer
   - rarely, in a long Local chat that VS Code has summarized. If you use `/compact`, the model writes the summary without seeing any
     earlier thinking
-  - rarely, after you reopen a chat in the Copilot harness
+  - rarely, after you reopen or fork a chat in the Copilot harness
 
   Very rarely, the model instead sees its thinking behind another answer with the same text, such as an earlier "Done."
 

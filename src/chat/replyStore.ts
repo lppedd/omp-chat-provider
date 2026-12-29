@@ -13,7 +13,7 @@
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
-import { appendFile, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
+import { appendFile, cp, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
 import { IExtensionContext, ILog } from "../injectionTokens.ts";
@@ -67,8 +67,54 @@ export class ReplyStore {
    * `file` is that of `ShownReply` in `history.ts`.
    */
   async find(conversation: string, file: string): Promise<ReplayState[]> {
+    return this.read(join(this.directory(conversation), file));
+  }
+
+  /**
+   * Whether anything is saved for a conversation.
+   */
+  async has(conversation: string): Promise<boolean> {
+    return (await this.list()).includes(digest(conversation));
+  }
+
+  /**
+   * Copies everything that is saved for another conversation to this one.
+   * It is the first in which `file` has a state that `isSame` accepts. Returns whether there
+   * was one.
+   */
+  async copy(conversation: string, file: string, isSame: (state: ReplayState) => boolean): Promise<boolean> {
+    for (const name of await this.list()) {
+      const directory = join(this.root, name);
+
+      if ((await this.read(join(directory, file))).some(isSame)) {
+        try {
+          await cp(directory, this.directory(conversation), { recursive: true });
+        } catch (error) {
+          this.log.warn(`[chat] Could not copy the saved reasoning for a forked chat: ${describeError(error)}`);
+        }
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * The names of the conversations' folders.
+   */
+  private async list(): Promise<string[]> {
     try {
-      const lines = await readFile(join(this.directory(conversation), file), "utf8");
+      return await readdir(this.root);
+    } catch (error) {
+      this.warnUnlessMissing("Could not look for saved reasoning", error);
+      return [];
+    }
+  }
+
+  private async read(path: string): Promise<ReplayState[]> {
+    try {
+      const lines = await readFile(path, "utf8");
       return lines
         .trimEnd()
         .split("\n")
@@ -84,15 +130,7 @@ export class ReplyStore {
    * doesn't keep the others, such as one that another window is deleting at the same time.
    */
   async prune(now: number = Date.now()): Promise<void> {
-    let names: string[] = [];
-
-    try {
-      names = await readdir(this.root);
-    } catch (error) {
-      this.warnUnlessMissing("Could not look for old saved reasoning", error);
-    }
-
-    for (const name of names) {
+    for (const name of await this.list()) {
       const directory = join(this.root, name);
 
       try {
