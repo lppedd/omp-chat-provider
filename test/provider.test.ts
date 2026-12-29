@@ -1162,6 +1162,62 @@ describe("the chat provider", () => {
       expect(message.content).toEqual([THINKING, ...DONE, { ...THINKING, thinkingSignature: "sig-2" }, ...DONE]);
     });
 
+    describe("that the user stopped", () => {
+      const question = [user("Go")];
+      const signed = (text: string) => [THINKING, { type: "text", text: text }];
+
+      /**
+       * Lets the model answer, and stops it after half of the last block.
+       */
+      const stop = async (content: Array<Record<string, unknown>>) => {
+        gateway.replies = [
+          {
+            events: replyEvents(content).slice(0, 4 * content.length - 1),
+            hang: true,
+          },
+        ];
+        let cancel = () => {};
+
+        const token = {
+          isCancellationRequested: false,
+          onCancellationRequested: (listener: () => void) => {
+            cancel = () => {
+              token.isCancellationRequested = true;
+              listener();
+            };
+
+            return { dispose() {} };
+          },
+        };
+
+        const answer = client.chat(model, question, inChat("chat"), token);
+        setTimeout(() => cancel(), 100);
+        await answer;
+      };
+
+      /**
+       * What the gateway gets of the answer if this is the text that VS Code has kept.
+       */
+      const replayedAs = async (text: string) =>
+        (await replayed([...question, assistant(...user(text).content), user("Next")]))[0].content;
+
+      it("get their complete reasoning back", async () => {
+        await stop(signed("12345678"));
+        expect(await replayedAs("1234")).toEqual(signed("1234"));
+        expect(await replayedAs("123")).toEqual([{ type: "text", text: "123" }]);
+      });
+
+      it("get back nothing that was after their last text", async () => {
+        const more = { ...THINKING, thinkingSignature: "sig-2" };
+        await stop([...signed("One. "), more, { type: "text", text: "Two." }]);
+        expect(await replayedAs("One. Tw")).toEqual([...signed("One. "), more, { type: "text", text: "Tw" }]);
+        await stop([...signed("Three."), more]);
+        expect(await replayedAs("Three.")).toEqual(signed("Three."));
+        await stop([...signed("Four."), CALL]);
+        expect(await replayedAs("Four.")).toEqual(signed("Four."));
+      });
+    });
+
     it("work without reasoning when the disk cannot be used", async () => {
       const file = join(storage, "file");
       await writeFile(file, "");

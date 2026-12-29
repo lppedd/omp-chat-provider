@@ -4,7 +4,8 @@
  * The Copilot harness has no place for the signatures that OpenAI and Gemini attach to text.
  * When it reopens a session, it also removes the reasoning of earlier turns, before the
  * request reaches this extension.
- * The Local harness leaves out markers in Ask mode and around a summary, see `restoreStates`.
+ * The Local harness leaves out markers in Ask mode, around a summary and for replies that
+ * were stopped, see `restoreStates`.
  *
  * The state is therefore filed under the conversation's id and what the history always
  * shows: the reply's text and tool calls.

@@ -23,7 +23,7 @@ const CUT_CALL_NOTE =
 const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
 
 /**
- * A complete reply.
+ * A complete reply, or what was shown of one that the user has stopped.
  */
 export interface FinishedReply {
   /**
@@ -52,9 +52,9 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * How many characters of each text or thinking block were already passed on.
+   * What was already passed on of each text or thinking block.
    */
-  private readonly shown = new Map<number, number>();
+  private readonly shown = new Map<number, WireBlock>();
 
   private readonly reportedImages = new Set<number>();
 
@@ -62,6 +62,11 @@ export class ResponseWriter {
    * The blocks whose state was already attached to a thinking part, as they were at that time.
    */
   private readonly carried = new Map<number, string>();
+
+  /**
+   * The latest message from OMP, but only with the blocks that were complete by then.
+   */
+  private completed: AssistantMessage | undefined;
 
   private result: FinishedReply | undefined;
 
@@ -83,6 +88,30 @@ export class ResponseWriter {
    */
   get finished(): FinishedReply | undefined {
     return this.result;
+  }
+
+  /**
+   * What was shown of a reply that the user has stopped, or `undefined` if there is no text,
+   * because VS Code then has nothing of the reply in its history.
+   *
+   * Its thinking is as valid as before, as long as it is complete. OMP sends it back too
+   * when the user stops a reply in its own terminal (source).
+   * Tool calls were not passed on yet. Thinking after the last text is left out, because a
+   * message must not end with it.
+   */
+  stopped(): FinishedReply | undefined {
+    if (this.completed === undefined || this.result !== undefined) {
+      return undefined;
+    }
+
+    const complete = this.completed.content;
+    const last = this.shown.get(complete.length);
+    const blocks = last?.type === "text" ? [...complete, last] : complete;
+    const message = {
+      ...this.completed,
+      content: blocks.slice(0, blocks.findLastIndex(hasText) + 1).filter((block) => block.type !== "toolCall"),
+    };
+    return message.content.length > 0 ? { message: message, state: this.stateOf(message) } : undefined;
   }
 
   /**
@@ -109,20 +138,25 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on new text or thinking, and remembers how much of the block was shown.
+   * Passes on new text or thinking, and remembers what was shown of the block.
    */
   private show(kind: "text" | "thinking", index: number, value: string): void {
     if (value.length === 0) {
       return;
     }
 
-    this.shown.set(index, (this.shown.get(index) ?? 0) + value.length);
+    this.shown.set(index, { type: kind, [kind]: this.shownText(index) + value });
 
     if (kind === "text") {
       this.report(new LanguageModelTextPart(value));
     } else {
       this.reportThinking(value, index);
     }
+  }
+
+  private shownText(index: number): string {
+    const block = this.shown.get(index);
+    return block === undefined ? "" : String(block[block.type]);
   }
 
   /**
@@ -137,13 +171,15 @@ export class ResponseWriter {
    * mixed, so OMP completes all of them only at the end.
    */
   private finishBlocks(message: AssistantMessage, end: number): void {
-    for (const [index, block] of message.content.slice(0, end).entries()) {
+    this.completed = { ...message, content: message.content.slice(0, end) };
+
+    for (const [index, block] of this.completed.content.entries()) {
       if (block.type === "toolCall") {
         continue;
       }
 
       if (block.type === "text" || block.type === "thinking") {
-        this.show(block.type, index, String(block[block.type]).slice(this.shown.get(index) ?? 0));
+        this.show(block.type, index, String(block[block.type]).slice(this.shownText(index).length));
       }
 
       this.carry(message, block, index);
@@ -196,13 +232,7 @@ export class ResponseWriter {
       throw new GatewayError(emptyReplyReason(message));
     }
 
-    const state: ReplayState = withoutUndefined({
-      reply: this.reply,
-      chat: this.chat,
-      turn: replayTurn(message),
-      entries: message.content.filter((block) => block.type !== "image").map(toEntry),
-    });
-
+    const state = this.stateOf(message);
     this.report(markerPart(state));
     this.result = { message: message, state: state };
     const usage = usagePart(message["usage"]);
@@ -210,6 +240,18 @@ export class ResponseWriter {
     if (usage !== undefined) {
       this.report(usage);
     }
+  }
+
+  /**
+   * The state of the whole reply.
+   */
+  private stateOf(message: AssistantMessage): ReplayState {
+    return withoutUndefined({
+      reply: this.reply,
+      chat: this.chat,
+      turn: replayTurn(message),
+      entries: message.content.filter((block) => block.type !== "image").map(toEntry),
+    });
   }
 
   /**

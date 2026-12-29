@@ -120,6 +120,11 @@ explains much of what follows.
   chat, but without their markers (both live, the reason in `extChatEndpoint.ts`). The copy brings their reasoning back, and the prompt cache
   stays useful. A marker already has the whole state, so replies with one are not looked up. Nor are those with another provider's marker. A copy
   whose reply is still in the chat with its marker is never used for another one, even if it is filed under another name now.
+- **What was shown of a stopped reply is saved too** (`ResponseWriter.stopped`), with its complete thinking. In Local chats, VS Code drops the
+  marker of such a reply and keeps the text that it got until then (live), so the reply is found like any other. After a tool call, VS Code
+  sometimes leaves out the text too, for example if nothing was arriving at that moment (live). Then there is nothing to restore.
+  OMP itself also sends the thinking of a stopped reply again, but with OpenAI's models not that of a reply that ended with an error
+  (source). So nothing is saved for the latter.
 - **In Ask mode, Local chats always need the saved copy**, because Copilot Chat then builds the history from texts alone, without markers (live).
   It also leaves out the `<prompt>` tags that it had put around the user's message. So only what follows the last such tag on a line of its own is
   compared (`typedText`), even if the user or an attached file has written it (live).
@@ -140,9 +145,9 @@ such reply on. How likely a case is, is our guess.
 
 **Likely enough to notice:**
 
-- **Replies that were cut off** (both harnesses), by the user or by an error. They have no marker and no copy, so Local chats never return their
-  reasoning (live, stopped by the user), and Copilot chats at the latest once they are reopened (source). If the user stops the final answer of a
-  Copilot chat, not even its text is in later requests (live).
+- **Replies that ended with an error** (both harnesses), because nothing is saved for them. Copilot chats lack their reasoning once they are
+  reopened. In Local chats, VS Code sends the text of such a reply only after a restart (both live).
+- **Stopped answers in Copilot chats**, because not even their text is in later requests (live).
 - **In Ask mode, answers whose text VS Code has changed in a restart** (Local). For example, it turns the name of a file into a link, and leaves
   out a `// filepath:` line in code (live).
 - **The whole chat, but only in requests that Copilot Chat sends without a `_conversationId`** (Local). These are the request for a summary after

@@ -43,7 +43,7 @@ export async function saveState(
  * In an open chat, it still sends the reasoning, but not the signatures of text.
  * In a chat that it has reopened, it sends neither.
  *
- * The Local harness leaves out all markers in Ask mode.
+ * The Local harness leaves out all markers in Ask mode, and that of a reply that was stopped.
  * In Agent mode, it leaves them out when it summarizes a chat in the background, and later
  * those of the replies that were written before the summary was ready, but that it doesn't
  * cover (both live, VS Code 1.151.1).

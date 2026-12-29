@@ -30,7 +30,7 @@ import { ModelRegistry } from "./registry.ts";
 import { ReplyStore } from "./replyStore.ts";
 import { RequestLog } from "./requestLog.ts";
 import { buildRequest, conversationId, localChatName } from "./request.ts";
-import { ResponseWriter } from "./response.ts";
+import { type FinishedReply, ResponseWriter } from "./response.ts";
 import { restoreStates, saveState } from "./savedStates.ts";
 import { estimateTokens } from "./tokens.ts";
 
@@ -126,6 +126,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     const harness = harnessOf(requestInitiator);
     const abort = new AbortController();
     const cancellation = token.onCancellationRequested(() => abort.abort());
+    const conversation = conversationId(options);
+    let writer: ResponseWriter | undefined;
+
+    const save = async (reply: FinishedReply | undefined): Promise<void> => {
+      if (reply !== undefined && conversation !== undefined) {
+        await saveState(reply, messages, conversation, harness, this.store);
+      }
+    };
 
     try {
       if (token.isCancellationRequested) {
@@ -139,7 +147,6 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         );
       }
 
-      const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
       const restored =
         conversation === undefined ? undefined : await restoreStates(messages, conversation, harness, this.store, log);
@@ -153,7 +160,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       );
       log.request(request, conversation, requestInitiator);
       log.history(messages, restored, request);
-      const writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
+      writer = new ResponseWriter((part) => progress.report(part), chat, request.options.maxTokens !== undefined);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
 
@@ -172,15 +179,13 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       if (writer.finished !== undefined) {
         log.reply(writer.finished.message);
-
-        if (conversation !== undefined) {
-          await saveState(writer.finished, messages, conversation, harness, this.store);
-        }
+        await save(writer.finished);
       }
 
       this.quotas.requestUpdate();
     } catch (error) {
       if (token.isCancellationRequested) {
+        await save(writer?.stopped());
         log.cancelled();
         return;
       }
