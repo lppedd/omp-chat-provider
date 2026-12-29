@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { LanguageModelDataPart } from "vscode";
+import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
 import { GatewayUnreachableError } from "../src/gateway/errors.ts";
 import { describeError } from "../src/log.ts";
 import { createClient } from "./support/client.ts";
@@ -106,15 +106,6 @@ describe("the log", () => {
       expect(fingerprint(1)).not.toBe(fingerprint(2));
     });
 
-    it("show thinking that is missing or not certain", async () => {
-      const reply = reopened(await ask([THINKING, TEXT], [user("Go")]));
-      await ask([TEXT], [user("Go"), reply, user("Go")], { modelOptions: { _conversationId: "another chat" } });
-      expect(line(2, "Earlier")).toMatch(/missing 1\), fingerprints: missing$/);
-      await ask([THINKING, TEXT], [user("Go")]);
-      await ask([TEXT], [user("Go"), reply, user("Go")]);
-      expect(line(4, "Earlier")).toContain("missing 1, no certain match on disk for 1)");
-    });
-
     it("say when the first answer arrives, once and not for OMP's own start event", async () => {
       await ask([THINKING, TEXT], [user("Go")]);
       const answers = client.logs.filter((entry) => entry.includes("First answer"));
@@ -186,6 +177,120 @@ describe("the log", () => {
       const before = client.logs.length;
       await ask([THINKING, TEXT], [user("Go")]);
       expect(client.logs).toHaveLength(before);
+    });
+  });
+
+  describe("thinking that can't be restored", () => {
+    const NOT_SAVED =
+      "no saved thinking found. Possible causes: written by another provider or VS Code itself, ended with an error, text changed, or saved thinking deleted or from an older version.";
+    const NO_MATCH =
+      "found a saved copy of an equal reply, but the messages before it are different or unknown. Possible causes: the copy belongs to a subagent or to a reply that is no longer in the chat, VS Code has changed or summarized the messages, or an older version saved it.";
+    const AMBIGUOUS =
+      "found a saved copy of an equal reply, but can't tell which reply it belongs to. Possible cause: the same message got the same answer twice.";
+    const lost = (text: string = "SECRET lost text"): Message => assistant(new LanguageModelTextPart(text));
+
+    /**
+     * The warnings, each with the number of its request, but without the code of the chat.
+     */
+    const warnings = () =>
+      client.logs.flatMap((entry, index) => {
+        const [, request, message] = /^\[chat request#(\d+)\] (.*)$/s.exec(entry) ?? [];
+        return client.levels[index] === "warn" ? [`${request}: ${message?.replace(/chat \w{6}, /, "")}`] : [];
+      });
+
+    const warning = (request: number, count: string, reasons: string): string =>
+      `${request}: Thinking is missing for ${count} earlier replies (${model.gatewayId})\n    ${reasons}`;
+
+    it("is a warning at the usual level, but only once for each reply", async () => {
+      client.log.logLevel = 3;
+      await ask([TEXT], [user("Go"), lost(), user("Next")]);
+      await ask([TEXT], [user("Go"), lost(), user("Next")]);
+      expect(warnings()).toEqual([warning(1, "1 of 1", `Reply 1: ${NOT_SAVED}`)]);
+      await ask([TEXT], [user("Go"), lost(), user("Next"), lost("Another"), user("Last")]);
+      expect(warnings().slice(1)).toEqual([warning(3, "2 of 2", `Replies 1, 2: ${NOT_SAVED}`)]);
+      expect(client.logs.join("\n")).not.toContain("SECRET");
+    });
+
+    it("is a debug message in later requests, and a warning again in another chat", async () => {
+      const history = [user("Go"), lost(), user("Next")];
+      await ask([TEXT], history);
+      await ask([TEXT], history);
+      expect(line(2, "Earlier")).toMatch(/missing 1\), fingerprints: missing$/);
+      expect(line(2, "Thinking is missing")).toContain(`Reply 1: ${NOT_SAVED}`);
+      await ask([TEXT], history, { modelOptions: { _conversationId: "another chat" } });
+      expect(warnings()).toEqual([
+        warning(1, "1 of 1", `Reply 1: ${NOT_SAVED}`),
+        warning(3, "1 of 1", `Reply 1: ${NOT_SAVED}`),
+      ]);
+      const chats = client.logs.flatMap((entry) => /earlier replies \(chat (\w+)/.exec(entry)?.[1] ?? []);
+      expect(chats).toEqual([chats[0], chats[0], expect.not.stringMatching(chats[0]!)]);
+      expect(line(1, "Sent to")).toContain(`chat ${chats[0]}`);
+    });
+
+    it("is no news if VS Code has left out the beginning of the chat, or the tool calls", async () => {
+      const call = assistant(new LanguageModelToolCallPart("call_1", "tool", {}));
+      const turn = [user("Go"), call, toolResult("call_1", "Result"), lost(), user("Next")];
+      await ask([TEXT], [user("First"), lost("Another"), ...turn]);
+      await ask([TEXT], turn);
+      await ask([TEXT], [user("Go"), lost(), user("Next")]);
+      expect(warnings()).toEqual([warning(1, "3 of 3", `Replies 1, 2, 3: ${NOT_SAVED}`)]);
+    });
+
+    it("is a warning again for the next step of the same turn", async () => {
+      const step = (id: string): Message[] => [
+        assistant(new LanguageModelToolCallPart(id, "tool", {})),
+        toolResult(id, "Result"),
+      ];
+      await ask([TEXT], [user("Go"), ...step("call_1")]);
+      await ask([TEXT], [user("Go"), ...step("call_1"), ...step("call_2")]);
+      expect(warnings()).toEqual([
+        warning(1, "1 of 1", `Reply 1: ${NOT_SAVED}`),
+        warning(2, "2 of 2", `Replies 1, 2: ${NOT_SAVED}`),
+      ]);
+    });
+
+    it("is explained if equal replies were saved", async () => {
+      const go = [user("Go")];
+      const reply = reopened(await ask([THINKING, TEXT], go));
+      await ask([TEXT], [user("Other"), reply, user("Next")]);
+      expect(warnings().at(-1)).toBe(warning(2, "1 of 1", `Reply 1: ${NO_MATCH}`));
+      await ask([THINKING, TEXT], go);
+      await ask([TEXT], [...go, reply, user("Next")]);
+      expect(warnings().at(-1)).toBe(warning(4, "1 of 1", `Reply 1: ${AMBIGUOUS}`));
+      const summary = user("<conversation-summary>Unknown</conversation-summary>");
+      await ask([TEXT], [summary, reply, user("Next")], { ...CHAT, requestInitiator: "GitHub.copilot-chat" });
+      expect(warnings().at(-1)).toBe(warning(5, "1 of 1", `Reply 1: ${NO_MATCH}`));
+    });
+
+    it("isn't explained by copies that belong to other replies", async () => {
+      const go = [user("Go"), lost(TEXT.text), user("Go")];
+      const reply = await ask([THINKING, TEXT], go);
+      await ask([{ ...TEXT, text: "Another" }], [...go, reopened(reply), user("Next")]);
+      expect(line(2, "Earlier")).toContain("from disk 1, missing 1)");
+      expect(line(2, "Thinking is missing")).toContain(`Reply 1: ${NOT_SAVED}`);
+      await ask([TEXT], [...go, localHistory(reply, false), user("Next")]);
+      expect(line(3, "Earlier")).toContain("from VS Code 1, from disk 0, missing 1)");
+      expect(line(3, "Thinking is missing")).toContain(`Reply 1: ${NOT_SAVED}`);
+    });
+
+    it("is not mentioned if nothing was looked up, or nothing is missing", async () => {
+      const marker = LanguageModelDataPart.text("other\\state", "stateful_marker");
+      await ask([TEXT], [user("Go"), assistant(marker, new LanguageModelTextPart("Hi")), user("Next")]);
+      expect(line(1, "Earlier")).toContain("missing 1, 1 of them from another provider)");
+      await ask([TEXT], [user("Go"), lost(), user("Next")], {});
+      expect(line(2, "Earlier")).toContain("missing 1, can't be looked up without a chat id)");
+      const parts = await ask([THINKING, TEXT], [user("Go")]);
+
+      for (const reply of [localHistory(parts, false), copilotHistory(parts), reopened(parts)]) {
+        await ask([TEXT], [user("Go"), reply, user("Next")]);
+      }
+
+      // Even without the saved copies, these have what VS Code has returned.
+      await client.store.clear();
+      await ask([TEXT], [user("Go"), copilotHistory(parts), user("Next")]);
+      await ask([TEXT], [user("Go"), localHistory(parts, false), user("Next")], {});
+      expect(client.logs.filter((entry) => entry.includes("missing 0)"))).toHaveLength(5);
+      expect(client.logs.join("\n")).not.toContain("Thinking is missing");
     });
   });
 

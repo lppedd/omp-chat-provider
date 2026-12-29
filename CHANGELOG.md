@@ -38,6 +38,8 @@
 - **Copilot chats that you fork keep the model's thinking.** Before, the model lost its thinking behind all answers from before the fork.
 - **A chat with Claude can go on after VS Code has changed the text of an earlier answer.** Before, every further message could fail with an error, if
   the model had been thinking again in the middle of that answer.
+- **The log now says when the model can't get back its thinking behind earlier answers**, which answers these are, and why, as far as the
+  extension knows. It is a warning, so you see it without debug messages.
 - The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking
   behind older answers once VS Code reopens a Copilot chat, and in Local chats in Ask mode or when VS Code summarizes them. The chats go on,
   and new answers keep their thinking.

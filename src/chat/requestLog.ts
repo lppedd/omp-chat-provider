@@ -7,8 +7,34 @@ import { describeError, isDebugging } from "../log.ts";
 import { finiteNumber, isRecord } from "../shared.ts";
 import { FOREIGN_TURN } from "./convert.ts";
 import { harnessOf } from "./host.ts";
-import { isOpaque, markerState, thinkingState, toEntry } from "./replay.ts";
+import { isMarker, isOpaque, markerState, thinkingState, toEntry } from "./replay.ts";
 import { digest } from "./replyStore.ts";
+
+/**
+ * Why a reply goes to the model without its thinking, with the words for the log.
+ */
+const MISSING_REASONS = {
+  "not saved":
+    "no saved thinking found. Possible causes: written by another provider or VS Code itself, ended with an error, text changed, or saved thinking deleted or from an older version.",
+  "no match":
+    "found a saved copy of an equal reply, but the messages before it are different or unknown. Possible causes: the copy belongs to a subagent or to a reply that is no longer in the chat, VS Code has changed or summarized the messages, or an older version saved it.",
+  "ambiguous":
+    "found a saved copy of an equal reply, but can't tell which reply it belongs to. Possible cause: the same message got the same answer twice.",
+};
+
+export type MissingReason = keyof typeof MISSING_REASONS;
+
+/**
+ * A reply whose thinking was looked up, but not found.
+ */
+interface MissingThinking {
+  readonly reason: MissingReason;
+
+  /**
+   * The same for this reply in later requests of the chat, see `restoreStates`.
+   */
+  readonly key: string;
+}
 
 /**
  * Logs what happens to one request. A chat sends several, one after each tool call, and
@@ -21,12 +47,21 @@ import { digest } from "./replyStore.ts";
 export class RequestLog {
   private readonly startedAt = Date.now();
 
-  private answered = false;
-  private unmatched = 0;
+  /**
+   * The replies whose thinking was looked up, but not found.
+   */
+  private readonly missing = new Map<LanguageModelChatRequestMessage, MissingThinking>();
 
+  private answered = false;
+
+  /**
+   * `warned` has the keys of the replies that a warning was already about. All requests
+   * share it, because each one has the same replies again.
+   */
   constructor(
     private readonly log: LogOutputChannel,
     private readonly number: number,
+    private readonly warned: Set<string>,
   ) {}
 
   /**
@@ -53,11 +88,10 @@ export class RequestLog {
   }
 
   /**
-   * Counts replies that got no state although some were found on disk, because it isn't
-   * certain which one is theirs, see `matchStates`. `history` logs them.
+   * Remembers a reply whose thinking was looked up, but not found. `history` logs it.
    */
-  addUnmatched(count: number): void {
-    this.unmatched += count;
+  addMissing(reply: LanguageModelChatRequestMessage, reason: MissingReason, key: string): void {
+    this.missing.set(reply, { reason: reason, key: key });
   }
 
   /**
@@ -66,11 +100,16 @@ export class RequestLog {
    * First come the numbers of replies whose state VS Code has returned, was found on
    * disk, or is missing. Then follows what is sent for each reply: the same fingerprint
    * that `reply` has logged for it, `none` if the reply had no hidden data, or `missing`.
+   *
+   * Some of the missing ones were not even looked up on disk: all if the request has no chat
+   * id, and else those with another provider's marker. The message says so.
+   * If some were looked up, but not found, `missingThinking` logs why.
    */
   history(
     messages: readonly LanguageModelChatRequestMessage[],
     restored: RestoredStates | undefined,
     request: StreamRequest,
+    conversation: string | undefined,
   ): void {
     const replies = messages.filter((message) => message.role === LanguageModelChatMessageRole.Assistant);
 
@@ -83,8 +122,14 @@ export class RequestLog {
         reply.content.some((part) => markerState(part) ?? thinkingState(part)),
       );
       const found = replies.filter((reply) => !returned.includes(reply) && restored?.has(reply));
-      const missing = replies.length - returned.length - found.length;
-      const reason = this.unmatched > 0 ? `, no certain match on disk for ${this.unmatched}` : "";
+      const missing = replies.filter((reply) => !returned.includes(reply) && !found.includes(reply));
+      const foreign = missing.filter((reply) => reply.content.some(isMarker)).length;
+      const reason =
+        missing.length > 0 && conversation === undefined
+          ? ", can't be looked up without a chat id"
+          : foreign > 0
+            ? `, ${foreign} of them from another provider`
+            : "";
       const sent = request.context.messages.flatMap((message) => {
         if (message.role !== "assistant") {
           return [];
@@ -92,8 +137,54 @@ export class RequestLog {
 
         return message["provider"] === FOREIGN_TURN.provider ? ["missing"] : [hiddenData(message.content.map(toEntry))];
       });
-      return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing}${reason}), fingerprints: ${sent.join(" ")}`;
+      return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing.length}${reason}), fingerprints: ${sent.join(" ")}`;
     });
+
+    if (this.missing.size > 0) {
+      this.missingThinking(replies, request.modelId, conversation);
+    }
+  }
+
+  /**
+   * Logs which replies go to the model without their thinking, because it was looked up, but
+   * not found, and why. They are named by their place among all replies, as in the list of
+   * fingerprints, unless one was empty and is not sent.
+   *
+   * It is a warning if it concerns a reply for the first time, and else a debug message,
+   * because every later request of the chat has the same replies.
+   * The model and the chat are named again, because the other messages about them are
+   * usually hidden. Each reason has a line of its own, because the texts are long.
+   *
+   * A reply without a copy may never have had any thinking. Nobody knows that anymore.
+   */
+  private missingThinking(
+    replies: readonly LanguageModelChatRequestMessage[],
+    modelId: string,
+    conversation: string | undefined,
+  ): void {
+    const missing = replies.flatMap((reply, index) => {
+      const entry = this.missing.get(reply);
+      return entry === undefined ? [] : [{ ...entry, place: index + 1 }];
+    });
+    const isNew = missing.some((reply) => !this.warned.has(reply.key));
+
+    for (const reply of missing) {
+      this.warned.add(reply.key);
+    }
+
+    const message = (): string => {
+      const reasons = [...Map.groupBy(missing, (reply) => reply.reason)].map(([reason, group]) => {
+        const places = group.map((reply) => reply.place).join(", ");
+        return `\n    ${group.length === 1 ? "Reply" : "Replies"} ${places}: ${MISSING_REASONS[reason]}`;
+      });
+      return `Thinking is missing for ${missing.length} of ${replies.length} earlier replies (chat ${fingerprint(conversation)}, ${modelId})${reasons.join("")}`;
+    };
+
+    if (isNew) {
+      this.log.warn(this.line(message()));
+    } else {
+      this.debug(message);
+    }
   }
 
   /**
