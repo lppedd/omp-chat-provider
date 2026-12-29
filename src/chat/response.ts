@@ -1,8 +1,9 @@
 import type { LanguageModelResponsePart } from "vscode";
 import type { AssistantMessage, StreamEvent, WireBlock } from "../gateway/protocol.ts";
-import type { ReplayState } from "./replay.ts";
+import type { ReplayEntry, ReplayState, ReplayTurn } from "./replay.ts";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
 import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
@@ -23,22 +24,6 @@ const CUT_CALL_NOTE =
 const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
 
 /**
- * A complete reply.
- */
-export interface FinishedReply {
-  /**
-   * The reply as it was shown: with a note if it was cut off, and without the tool calls
-   * that are not run then.
-   */
-  readonly message: AssistantMessage;
-
-  /**
-   * What the marker carries.
-   */
-  readonly state: ReplayState;
-}
-
-/**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
  * Text and thinking are passed on as they arrive, images when they are complete and tool
@@ -52,18 +37,24 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * How many characters of each text or thinking block were already passed on.
+   * What was already passed on of each text or thinking block.
    */
-  private readonly shown = new Map<number, number>();
+  private readonly shown = new Map<number, string>();
 
   private readonly reportedImages = new Set<number>();
 
   /**
-   * The blocks whose state was already attached to a thinking part, as they were at that time.
+   * The blocks so far, as the state needs them: text as soon as it starts, others once they
+   * are complete, and no images.
    */
-  private readonly carried = new Map<number, string>();
+  private readonly entries = new Map<number, ReplayEntry>();
 
-  private result: FinishedReply | undefined;
+  /**
+   * Where the reply comes from. OMP says it before the first text.
+   */
+  private turn: ReplayTurn | undefined;
+
+  private result: AssistantMessage | undefined;
 
   /**
    * `chat` is the name of the chat, which the marker keeps for the next requests, see
@@ -79,10 +70,42 @@ export class ResponseWriter {
   ) {}
 
   /**
-   * The reply once it is complete, or `undefined` while it is still arriving.
+   * The reply once it is complete, or `undefined` while it is still arriving. It is as it
+   * was shown: with a note if it was cut off, and without the tool calls that are not run then.
    */
-  get finished(): FinishedReply | undefined {
+  get finished(): AssistantMessage | undefined {
     return this.result;
+  }
+
+  /**
+   * What the marker carries. While the reply is still arriving, it is what must be saved if
+   * the user stops it now, or `undefined` if it has no text, because VS Code then has nothing
+   * of the reply in its history.
+   *
+   * The thinking of a stopped reply is as valid as before, as long as it is complete. OMP
+   * sends it back too when the user stops a reply in its own terminal (source).
+   * Thinking after the last text is left out, because a message must not end with it.
+   * Blank text doesn't count, because OMP leaves it out for Claude (source).
+   */
+  get state(): ReplayState | undefined {
+    let entries = [...this.entries.values()].sort((a, b) => a.index - b.index);
+
+    if (this.result === undefined) {
+      const isShownText = (entry: ReplayEntry): boolean =>
+        entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
+      entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
+
+      if (entries.length === 0) {
+        return undefined;
+      }
+    }
+
+    return withoutUndefined({
+      reply: this.reply,
+      chat: this.chat,
+      turn: this.turn!,
+      entries: entries,
+    });
   }
 
   /**
@@ -109,24 +132,33 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on new text or thinking, and remembers how much of the block was shown.
+   * Passes on new text or thinking, and remembers what was shown of the block.
    */
   private show(kind: "text" | "thinking", index: number, value: string): void {
     if (value.length === 0) {
       return;
     }
 
-    this.shown.set(index, (this.shown.get(index) ?? 0) + value.length);
+    const text = this.shownText(index) + value;
+    this.shown.set(index, text);
 
     if (kind === "text") {
+      const started = this.entries.get(index)?.block;
+      this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
       this.report(new LanguageModelTextPart(value));
     } else {
       this.reportThinking(value, index);
     }
   }
 
+  private shownText(index: number): string {
+    return this.shown.get(index) ?? "";
+  }
+
   /**
    * Completes all blocks before position `end`.
+   * The one at `end`, if there is one, has only started. If it is text, OpenAI's id and phase
+   * of it are already there.
    *
    * It goes through all of them each time, because some blocks have no events of their
    * own, such as redacted thinking. They only appear in the message that the other events carry.
@@ -137,20 +169,40 @@ export class ResponseWriter {
    * mixed, so OMP completes all of them only at the end.
    */
   private finishBlocks(message: AssistantMessage, end: number): void {
+    this.turn = replayTurn(message);
+    this.forgetDropped(message);
+
     for (const [index, block] of message.content.slice(0, end).entries()) {
-      if (block.type === "toolCall") {
-        continue;
-      }
-
       if (block.type === "text" || block.type === "thinking") {
-        this.show(block.type, index, String(block[block.type]).slice(this.shown.get(index) ?? 0));
+        this.show(block.type, index, String(block[block.type]).slice(this.shownText(index).length));
       }
 
-      this.carry(message, block, index);
+      if (block.type === "image") {
+        this.reportImage(block, index);
+      } else if (block.type !== "toolCall") {
+        this.carry(block, index);
+      }
+    }
 
-      if (block.type === "image" && !this.reportedImages.has(index)) {
-        this.reportedImages.add(index);
-        this.reportImage(block);
+    const started = message.content[end];
+
+    if (started?.type === "text") {
+      this.entries.set(end, toEntry({ ...started, text: this.shownText(end) }, end));
+    }
+  }
+
+  /**
+   * Forgets the blocks that OMP has dropped from the message.
+   *
+   * With a ChatGPT login, it asks the model again within the same reply, for example if the
+   * model got stuck in the input of a tool call (source).
+   * What was thought before then doesn't belong to the reply.
+   */
+  private forgetDropped(message: AssistantMessage): void {
+    for (const [index, entry] of this.entries) {
+      if (message.content[index]?.type !== entry.block.type) {
+        this.entries.delete(index);
+        this.shown.delete(index);
       }
     }
   }
@@ -162,7 +214,7 @@ export class ResponseWriter {
     for (const [index, block] of message.content.entries()) {
       if (block.type === "toolCall") {
         // The state comes first, because the Agent Host replays parts in this order.
-        this.carry(message, block, index);
+        this.carry(block, index);
         this.report(
           new LanguageModelToolCallPart(
             String(block["id"]),
@@ -182,12 +234,12 @@ export class ResponseWriter {
   private finish(reply: AssistantMessage): void {
     const note = isCutOff(reply) ? cutOffNote(reply, this.ownLimit) : undefined;
     const message = note === undefined ? reply : withNote(reply, note);
-    // This needs the reply as it came, because `shown` and `carried` go by the positions
+    // This needs the reply as it came, because `shown` and `entries` go by the positions
     // of its blocks. Without the tool calls, the blocks after them have others.
     this.finishBlocks(reply, reply.content.length);
 
     if (note !== undefined) {
-      this.report(new LanguageModelTextPart(note));
+      this.show("text", reply.content.length, note);
     }
 
     this.reportCalls(message);
@@ -196,15 +248,8 @@ export class ResponseWriter {
       throw new GatewayError(emptyReplyReason(message));
     }
 
-    const state: ReplayState = withoutUndefined({
-      reply: this.reply,
-      chat: this.chat,
-      turn: replayTurn(message),
-      entries: message.content.filter((block) => block.type !== "image").map(toEntry),
-    });
-
-    this.report(markerPart(state));
-    this.result = { message: message, state: state };
+    this.result = message;
+    this.report(markerPart(this.state!));
     const usage = usagePart(message["usage"]);
 
     if (usage !== undefined) {
@@ -213,31 +258,26 @@ export class ResponseWriter {
   }
 
   /**
-   * Attaches the state of a block to an empty thinking part, for the Copilot harness.
-   * This happens again if the block has changed since.
+   * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
+   * an empty thinking part, for the Copilot harness. This happens again if the block has
+   * changed since.
    */
-  private carry(message: AssistantMessage, block: WireBlock, index: number): void {
-    if (!isOpaque(block)) {
-      return;
-    }
-
+  private carry(block: WireBlock, index: number): void {
     const entry = toEntry(block, index);
-    const content = JSON.stringify(entry.block);
+    const isNew = !isDeepStrictEqual(this.entries.get(index), entry);
+    this.entries.set(index, entry);
 
-    if (this.carried.get(index) === content) {
-      return;
+    if (isNew && isOpaque(block)) {
+      this.reportThinking(
+        "",
+        index,
+        thinkingMetadata({
+          reply: this.reply,
+          turn: this.turn!,
+          entries: [entry],
+        }),
+      );
     }
-
-    this.carried.set(index, content);
-    this.reportThinking(
-      "",
-      index,
-      thinkingMetadata({
-        reply: this.reply,
-        turn: replayTurn(message),
-        entries: [entry],
-      }),
-    );
   }
 
   /**
@@ -253,12 +293,13 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on an image that the model created.
+   * Passes on an image that the model created, but only once.
    */
-  private reportImage(block: WireBlock): void {
+  private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
 
-    if (data !== undefined && mimeType !== undefined) {
+    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(index)) {
+      this.reportedImages.add(index);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }

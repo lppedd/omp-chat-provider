@@ -7,7 +7,7 @@
  *
  * - The Local harness keeps one `stateful_marker` data part per reply, but reorders
  *   thinking and text. The marker holds the layout of the whole reply.
- *   It leaves markers out in Ask mode and around a summary.
+ *   It leaves markers out in Ask mode, around a summary and for replies that were stopped.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
  *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
  *   It loses those too when it reopens a session.
@@ -112,8 +112,9 @@ export interface ReplayState {
   readonly turn: ReplayTurn;
 
   /**
-   * In a marker and on disk, all blocks of the reply in their order, except images. In a
-   * thinking part, only the block that is attached to it.
+   * In a marker and on disk, all blocks of the reply in their order, except images. If the
+   * user stopped the reply, only those up to its last text.
+   * In a thinking part, only the block that is attached to it.
    */
   readonly entries: ReplayEntry[];
 

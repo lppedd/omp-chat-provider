@@ -1,10 +1,11 @@
 /**
- * Keeps the state of finished replies on disk, for what VS Code loses.
+ * Keeps the state of replies on disk, for what VS Code loses.
  *
  * The Copilot harness has no place for the signatures that OpenAI and Gemini attach to text.
  * When it reopens a session, it also removes the reasoning of earlier turns, before the
  * request reaches this extension.
- * The Local harness leaves out markers in Ask mode and around a summary, see `restoreStates`.
+ * The Local harness leaves out markers in Ask mode, around a summary and for replies that
+ * were stopped, see `restoreStates`.
  *
  * The state is therefore filed under the conversation's id and what the history always
  * shows: the reply's text and tool calls.
@@ -25,7 +26,7 @@ import { decodeState, encodeState } from "./replay.ts";
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Files the state of finished replies on disk, and finds it again when VS Code sends the history.
+ * Files the state of replies on disk, and finds it again when VS Code sends the history.
  *
  * Each conversation has a folder and each reply a file. Their names are hashes: of the
  * conversation's id, and of what the history still shows of the reply. Replies that look
@@ -45,7 +46,7 @@ export class ReplyStore {
 
   /**
    * Saves the state of a reply, next to those of replies that look the same.
-   * Every finished request does this once, so it also marks the conversation as used for `prune`.
+   * Requests do this when they end, so it also marks the conversation as used for `prune`.
    * `file` is that of `ShownReply` in `history.ts`.
    */
   async save(conversation: string, file: string, state: ReplayState): Promise<void> {

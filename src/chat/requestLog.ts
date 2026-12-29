@@ -1,5 +1,6 @@
 import type { LanguageModelChatRequestMessage, LogOutputChannel } from "vscode";
-import type { AssistantMessage, StreamEvent, StreamRequest, WireBlock } from "../gateway/protocol.ts";
+import type { AssistantMessage, StreamEvent, StreamRequest } from "../gateway/protocol.ts";
+import type { ReplayEntry, ReplayState } from "./replay.ts";
 import type { RestoredStates } from "./savedStates.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { describeError, isDebugging } from "../log.ts";
@@ -89,7 +90,7 @@ export class RequestLog {
           return [];
         }
 
-        return message["provider"] === FOREIGN_TURN.provider ? ["missing"] : [hiddenData(message.content)];
+        return message["provider"] === FOREIGN_TURN.provider ? ["missing"] : [hiddenData(message.content.map(toEntry))];
       });
       return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing}${reason}), fingerprints: ${sent.join(" ")}`;
     });
@@ -125,7 +126,7 @@ export class RequestLog {
         `Reply: ${String(message["stopReason"])} after ${this.seconds()} s`,
         `${message.provider}/${message.model}`,
         ...(account === undefined ? [] : [`account ${account}`]),
-        `fingerprint ${hiddenData(message.content)}`,
+        `fingerprint ${hiddenData(message.content.map(toEntry))}`,
         `thinking blocks ${count("thinking", "redactedThinking")}`,
         `tool calls ${count("toolCall")}`,
         `input tokens ${tokens("input") + tokens("cacheRead") + tokens("cacheWrite")} (cached ${tokens("cacheRead")})`,
@@ -134,8 +135,16 @@ export class RequestLog {
     });
   }
 
-  cancelled(): void {
-    this.debug(() => `Cancelled after ${this.seconds()} s`);
+  /**
+   * Logs that the user has stopped the reply.
+   * `state` is what is saved of it, if anything. Its fingerprint should be in later requests,
+   * like that of a complete reply.
+   */
+  cancelled(state?: ReplayState): void {
+    this.debug(() => {
+      const code = state === undefined ? "" : `, fingerprint ${hiddenData(state.entries)}`;
+      return `Cancelled after ${this.seconds()} s${code}`;
+    });
   }
 
   /**
@@ -164,14 +173,14 @@ export class RequestLog {
  * A fingerprint of everything in a reply that VS Code doesn't show and that must return
  * unchanged: thinking, and the signatures of text and tool calls. `none` if there is nothing.
  */
-function hiddenData(content: readonly WireBlock[]): string {
-  const hidden = content.flatMap((block, index) => {
-    if (block.type === "text") {
-      const { length: _, ...rest } = toEntry(block, index).block;
+function hiddenData(entries: readonly ReplayEntry[]): string {
+  const hidden = entries.flatMap((entry) => {
+    if (entry.block.type === "text") {
+      const { length: _, ...rest } = entry.block;
       return Object.keys(rest).length > 1 ? [rest] : [];
     }
 
-    return isOpaque(block) ? [toEntry(block, index).block] : [];
+    return isOpaque(entry.block) ? [entry.block] : [];
   });
   return hidden.length === 0 ? "none" : fingerprint(hidden);
 }

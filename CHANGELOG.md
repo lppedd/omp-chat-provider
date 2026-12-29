@@ -33,6 +33,8 @@
   Local chats, the model can still lose the thinking behind an answer if you send its message again and get the same answer.
 - **An answer that arrives while VS Code summarizes the chat keeps its reasoning.** Before, the model could lose its thinking behind this answer: in
   Local chats until the next summary, and in Copilot chats once VS Code had reopened them.
+- **Local chats keep the model's thinking behind an answer that you stopped.** Before, the model saw such an answer without it. Thinking that
+  wasn't complete yet when you stopped is still left out, and after a restart of VS Code, some of these answers lack theirs again.
 - **A chat with Claude can go on after VS Code has changed the text of an earlier answer.** Before, every further message could fail with an error, if
   the model had been thinking again in the middle of that answer.
 - The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking

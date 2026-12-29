@@ -12,6 +12,7 @@ import type {
 import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { Harness, HostRequestOptions } from "./host.ts";
 import type { OmpModel } from "./models.ts";
+import type { ReplayState } from "./replay.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { commands, EventEmitter, LanguageModelChatMessageRole, LanguageModelError } from "vscode";
 import { CommandId } from "../extension/commandId.ts";
@@ -126,6 +127,31 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     const harness = harnessOf(requestInitiator);
     const abort = new AbortController();
     const cancellation = token.onCancellationRequested(() => abort.abort());
+    const conversation = conversationId(options);
+    const shown: LanguageModelResponsePart[] = [];
+    let writer: ResponseWriter | undefined;
+
+    const report = (part: LanguageModelResponsePart): void => {
+      shown.push(part);
+      progress.report(part);
+    };
+
+    // Returns what was saved, if anything.
+    const save = async (): Promise<ReplayState | undefined> => {
+      const state = writer?.state;
+
+      if (state === undefined || conversation === undefined) {
+        return undefined;
+      }
+
+      const reply = {
+        role: LanguageModelChatMessageRole.Assistant,
+        content: shown,
+        name: undefined,
+      };
+      await saveState(state, [...messages, reply], conversation, harness, this.store);
+      return state;
+    };
 
     try {
       if (token.isCancellationRequested) {
@@ -139,7 +165,6 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         );
       }
 
-      const conversation = conversationId(options);
       const chat = conversation === undefined ? localChatName(messages) : undefined;
       const restored =
         conversation === undefined ? undefined : await restoreStates(messages, conversation, harness, this.store, log);
@@ -153,13 +178,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       );
       log.request(request, conversation, requestInitiator);
       log.history(messages, restored, request);
-      const shown: LanguageModelResponsePart[] = [];
-      const report = (part: LanguageModelResponsePart): void => {
-        shown.push(part);
-        progress.report(part);
-      };
-
-      const writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined);
+      writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
 
@@ -177,22 +196,14 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       }
 
       if (writer.finished !== undefined) {
-        log.reply(writer.finished.message);
-
-        if (conversation !== undefined) {
-          const reply = {
-            role: LanguageModelChatMessageRole.Assistant,
-            content: shown,
-            name: undefined,
-          };
-          await saveState(writer.finished.state, [...messages, reply], conversation, harness, this.store);
-        }
+        log.reply(writer.finished);
+        await save();
       }
 
       this.quotas.requestUpdate();
     } catch (error) {
       if (token.isCancellationRequested) {
-        log.cancelled();
+        log.cancelled(await save());
         return;
       }
 
