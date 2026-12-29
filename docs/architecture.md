@@ -79,8 +79,8 @@ explains much of what follows.
   same, such as two that say "Done.", share a file.
 - **Replies that look the same are told apart by what came before them** (`matchStates` in `src/chat/savedStates.ts`). Each saved copy has a
   trail: short hashes of its reply and up to 100 messages before it. Tool results don't count. Everything back to the user's message must be the
-  same. Of the copies for which this is true, the one that agrees with the chat for the most messages is the right one, if it fits no other reply
-  as well or better. If two are equally good, none is restored: wrong reasoning is worse than none.
+  same. Of the copies for which this is true, the one that agrees with the chat for the most messages is used, if it fits no other reply as well
+  or better. If two are equally good, none is restored: wrong reasoning is worse than none.
 - **A new reply is read like those of the history** (`readHistory`), from the parts that were shown. So saving and looking up use
   the same code.
 - **In Copilot chats, the user's message before the reply is nearly always enough.** Copilot starts what the user writes with the time, as
@@ -214,12 +214,18 @@ such reply on. How likely a case is, is our guess.
   it the thinking of that earlier reply (live), because some Claude models need a message to start with thinking (source). We send it as it
   comes. From the next message on, the reply is right again (live).
 
-**Very rare: the reasoning of another reply**, if the right copy is missing (both harnesses), because another provider wrote the reply, or the copy
-was cleared or couldn't be saved. The reply can then get the reasoning of an equal one that is no longer in the chat, for example because its
-message was sent again (live, with another provider's model that writes no marker). Both replies always have the same text and answer the same
-words, so the reasoning fits, but may be about something else. If the replies have tool calls, both providers must also use the same
-ids for them. In Copilot chats, the time of the message makes this nearly impossible. Copilot Chat's own models write markers, but those are
-missing in Ask mode and around a summary.
+**Very rare: the reasoning of another reply**, an equal one that is no longer in the chat, for example because its message was sent again. Both
+replies always have the same text and answer the same words, so the reasoning fits, but may be about something else. This can happen in two ways:
+
+- **The right copy is missing** (both harnesses), because another provider wrote the reply (live, with a model that writes no marker), or the copy
+  was cleared or couldn't be saved. If the replies have tool calls, both providers must also use the same ids for them. In Copilot chats, the
+  time of the message makes this nearly impossible. Copilot Chat's own models write markers, but those are missing in Ask mode and around a
+  summary.
+- **The right copy was saved in Ask mode, and the other one in Agent mode** (Local, live). This needs a message that is sent again in Ask mode and
+  gets the same answer as before. Ask mode leaves out earlier tool calls, and the oldest messages of a long chat, so the new copy doesn't have
+  them in its trail. Once the chat is back in Agent mode, the old copy therefore agrees with the chat for more messages. The markers of the
+  replies usually prevent this, but not where they are missing: in the request for the next summary, and, if the answer was written while a
+  summary was made, in every later request until the next summary (both live).
 
 The copy is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 
