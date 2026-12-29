@@ -16,10 +16,12 @@ Only one kind gets a change: OMP is told not to store that request in the provid
 
 **Why the first two stay as they are.** Providers charge little for the part of a request that is the same as in a recent
 one. The captured requests were identical to the chat request before them, up to the added message: same model, tools, system
-prompt, history and effort, also with an effort chosen by the user (live). In the Local harness the summary even
-leaves at the same moment as the next chat request. Leaving out the tools would be expensive: they come first in the prompt, so
-nothing after them could come from the cache. OMP doesn't repair that: without tools, its request shared no part with the one
-before (live).
+prompt, history and effort, also with an effort chosen by the user (live). In the Local harness the summary even leaves at
+the same moment as the next chat request. There, Copilot Chat leaves out our markers, so the thinking of earlier turns comes
+from the saved copy. If the copy of a reply isn't found, the request differs from the chat from that reply on (live).
+[architecture.md](architecture.md) says when that happens. Leaving out the tools would be expensive: they come first in the
+prompt, so nothing after them could come from the cache. OMP doesn't repair that: without tools, its request shared no part
+with the one before (live).
 
 The input of a summary of 800,000 tokens costs this much at Anthropic's prices for Claude Opus 5.6 and Haiku 5.5 of
 2026-12-23. This is calculated, not measured:
@@ -37,6 +39,8 @@ The input of a summary of 800,000 tokens costs this much at Anthropic's prices f
 therefore always costs the full price, and Anthropic adds 25% for storing it, or 100% for the one hour that OMP uses with a
 Claude subscription (source). Nothing reads that copy again. The gateway accepts the option, and OMP then sends no cache
 markers to Anthropic (live). A client with limited rights may not set it, and OMP ignores it then (source).
+These requests also lack all earlier thinking (live), because Copilot Chat sends them without the id by which we find the saved
+thinking. That doesn't change what they cost.
 
 **Why not a cheaper model.** It would only save money when nothing is in the cache, which is rare: the Local harness starts
 early, so that the separate request is only a fallback, and an expired cache needs a break of minutes or more just before the

@@ -53,7 +53,7 @@ export class RequestLog {
 
   /**
    * Counts replies that got no state although some were found on disk, because it isn't
-   * certain which one is theirs, see `matchByQuestion`. `history` logs them.
+   * certain which one is theirs, see `matchStates`. `history` logs them.
    */
   addUnmatched(count: number): void {
     this.unmatched += count;

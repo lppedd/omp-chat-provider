@@ -1,12 +1,13 @@
 import type { LanguageModelChatRequestMessage } from "vscode";
 import type { WireBlock } from "../gateway/protocol.ts";
+import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
 import type { RequestLog } from "./requestLog.ts";
 import type { FinishedReply } from "./response.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { textOf, visibleBlock } from "./convert.ts";
-import { comparableCallId, markerState, thinkingState } from "./replay.ts";
+import { comparableCallId, isMarker, markerState, thinkingState } from "./replay.ts";
 import { digest } from "./replyStore.ts";
 
 /**
@@ -17,17 +18,23 @@ import { digest } from "./replyStore.ts";
 const REMINDERS = /<system_reminder>.*?<\/system_reminder>/gs;
 
 /**
- * What is left of a reply in a history without reasoning. A reply is recognized by this.
+ * The tags that Local chats put around what the user has typed, each on a line of its own:
+ * `<prompt>` in Ask mode, and `<userRequest>` in Agent mode, or `<user_query>` for Grok
+ * (live, VS Code 1.151.1).
+ */
+const OPENING_TAG = /^<(?:prompt|userRequest|user_query)>$/m;
+const CLOSING_TAGS = /(?:<\/(?:prompt|userRequest|user_query)>\s*)+$/;
+
+/**
+ * What a reply is recognized by in a history without reasoning.
  */
 interface VisibleReply {
-  readonly text: string;
-  readonly calls: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-
   /**
-   * The id of the last tool call before the reply. It tells short answers such as "Done."
-   * apart, which have no id of their own.
+   * The name of the file for the reply and all that look the same: a hash of its text and
+   * tool calls. If it has none, the last one before it is used. That tells short answers
+   * such as "Done." apart, which have no id of their own.
    */
-  readonly previousCall: string | undefined;
+  readonly key: string;
 
   /**
    * What the reply answers, see `ReplayState`.
@@ -39,9 +46,13 @@ interface VisibleReply {
 /**
  * A reply in the history that VS Code sent.
  */
-interface EarlierReply {
+interface EarlierReply extends VisibleReply {
   readonly message: LanguageModelChatRequestMessage;
-  readonly visible: VisibleReply;
+
+  /**
+   * The ids of the replies whose reasoning the message carries, in thinking parts or a marker.
+   */
+  readonly ids: readonly string[];
 }
 
 /**
@@ -51,47 +62,64 @@ export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, Replay
 
 /**
  * Saves the state of a new reply, so that `restoreStates` finds it when the chat goes on.
- * `earlier` is the history that the reply answers.
+ * `earlier` is the history that the reply answers. `harness` must be the one that later
+ * asks for the state, because the user's message is compared as `typedText` explains.
  */
 export async function saveState(
   reply: FinishedReply,
   earlier: readonly LanguageModelChatRequestMessage[],
   conversation: string,
+  harness: Harness | undefined,
   store: ReplyStore,
 ): Promise<void> {
-  const visible = visibleReplies(earlier, reply.message.content).at(-1)!;
-  const { question, afterCall } = visible;
-  await store.save(conversation, replyKey(visible), { ...reply.state, question: question, afterCall: afterCall });
+  const { key, question, afterCall } = visibleReplies(earlier, harness, reply.message.content).at(-1)!;
+  await store.save(conversation, key, { ...reply.state, question: question, afterCall: afterCall });
 }
 
 /**
  * Looks up the saved states of all replies, except those that arrive with a marker, which
- * already is the whole state.
+ * already is the whole state, or is from another provider.
  *
- * Only the Copilot harness drops the markers. In an open chat, it still sends the
- * reasoning, but not the signatures of text. In a chat that it has reopened, it sends neither.
+ * The Copilot harness drops all markers.
+ * In an open chat, it still sends the reasoning, but not the signatures of text.
+ * In a chat that it has reopened, it sends neither.
+ *
+ * The Local harness leaves out all markers in Ask mode.
+ * In Agent mode, it leaves them out when it summarizes a chat in the background, and later
+ * those of the replies that were written before the summary was ready, but that it doesn't
+ * cover (both live, VS Code 1.151.1).
+ * Any reply can lack its marker, not only the oldest ones: VS Code can lose a summary when
+ * it restarts, and then sends the markers from before it, but not those from after it (live).
+ *
  * If a message carries the reasoning of several replies, no saved state describes it, so
- * there is no lookup and `inPartOrder` uses what is there.
+ * it gets none, and `inPartOrder` uses what is there.
  */
 export async function restoreStates(
   messages: readonly LanguageModelChatRequestMessage[],
   conversation: string,
+  harness: Harness | undefined,
   store: ReplyStore,
   log: RequestLog,
 ): Promise<RestoredStates> {
-  const visible = visibleReplies(messages);
+  const visible = visibleReplies(messages, harness);
   const replies = messages
     .filter((message) => message.role === LanguageModelChatMessageRole.Assistant)
-    .map((message, index): EarlierReply => ({ message: message, visible: visible[index]! }));
-  const alike = Map.groupBy(replies, (reply) => replyKey(reply.visible));
+    .map((message, index): EarlierReply => ({
+      ...visible[index]!,
+      message: message,
+      ids: message.content.flatMap((part) => (thinkingState(part) ?? markerState(part))?.reply ?? []),
+    }));
+  const carried = new Set(replies.flatMap((reply) => reply.ids));
+  // A marker that isn't ours can't be read, but proves that another provider wrote the reply.
+  const unmarked = replies.filter((reply) => !reply.message.content.some(isMarker));
+  const alike = Map.groupBy(unmarked, (reply) => reply.key);
   const restored = await Promise.all(
     [...alike].map(async ([key, group]) => {
-      const states = group.some((reply) => needsState(reply.message)) ? await store.find(conversation, key) : [];
-      const matches = matchStates(group, states);
+      const states = await store.find(conversation, key);
+      const matches = matchStates(group, states, carried);
 
       if (states.length > 0) {
-        const unnamed = group.filter((reply) => needsState(reply.message) && replyIds(reply.message).size === 0);
-        log.addUnmatched(unnamed.filter((reply) => !matches.has(reply.message)).length);
+        log.addUnmatched(group.filter((reply) => reply.ids.length === 0 && !matches.has(reply.message)).length);
       }
 
       return [...matches];
@@ -101,102 +129,76 @@ export async function restoreStates(
 }
 
 /**
- * The ids of all replies whose reasoning a message carries.
- */
-function replyIds(message: LanguageModelChatRequestMessage): ReadonlySet<string> {
-  return new Set(message.content.flatMap((part) => thinkingState(part)?.reply ?? []));
-}
-
-/**
- * Whether a message lacks a state that describes all of it, and one from disk could help.
- */
-function needsState(message: LanguageModelChatRequestMessage): boolean {
-  return replyIds(message).size <= 1 && !message.content.some((part) => markerState(part) !== undefined);
-}
-
-/**
  * Finds out which saved state belongs to which reply, for replies that look the same.
- *
- * While a chat is open, a message carries the id of its reply with its reasoning, so the
- * right state is certain. For the others, `matchByQuestion` decides.
- */
-function matchStates(
-  replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Map<LanguageModelChatRequestMessage, ReplayState> {
-  const carried = new Set(replies.flatMap((reply) => [...replyIds(reply.message)]));
-  const unnamed = replies.filter((reply) => replyIds(reply.message).size === 0);
-  const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
-  const byQuestion = matchByQuestion(unnamed, remaining);
-  const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
-
-  for (const reply of replies.filter((candidate) => needsState(candidate.message))) {
-    const [id] = replyIds(reply.message);
-    const state = id === undefined ? byQuestion.get(reply) : states.find((candidate) => candidate?.reply === id);
-
-    if (state !== undefined) {
-      matches.set(reply.message, state);
-    }
-  }
-
-  return matches;
-}
-
-/**
- * Matches replies with the states that answered the same question.
  *
  * There are often more states than replies. When the user edits a message, or Copilot
  * compacts the chat, replies disappear from the history, but not from the disk. And the
  * requests of a subagent have the id of the chat that started it.
  *
- * Two kinds of states can belong to a reply although the question isn't the same:
+ * So there are three ways to match them, the surest first. What one of them has matched
+ * stays, and no state is used twice: OpenAI's reasoning and messages have ids of their
+ * own, which must not be sent twice.
  *
- * - Copilot can compact a chat in the middle of a turn. The last tool calls then stay
- *   without the question (live). For them and the answer after them, the ids of the calls,
- *   which are part of the file's name, have to do.
- * - Version 0.7.0 didn't save the question. Its states are older than all that have one.
+ * Version 0.7.0 didn't save what a reply answers, so only the first way finds its states.
  *
- * Of these, only as many as there are replies are used, see `matchByOrder`. The same
- * question comes last here, because it is the best proof and replaces the others.
+ * `carried` has the ids of the whole chat, because a reply with a marker may look different
+ * now: Ask mode leaves out the tool call before it, which is part of the file's name.
  */
-function matchByQuestion(
+function matchStates(
   replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Map<EarlierReply, ReplayState | undefined> {
-  const saved = new Set(states.map((state) => state?.question));
-  const firstFound = replies.findIndex((reply) => saved.has(reply.visible.question));
-  const older = firstFound === -1 ? replies : replies.slice(0, firstFound);
-  const byQuestion = Map.groupBy(replies, (reply) => reply.visible.question);
-  return new Map([
-    ...matchByOrder(
-      older,
-      states.filter((state) => state?.question === undefined),
-    ),
-    ...matchByOrder(
-      replies.filter((reply) => reply.visible.afterCall),
-      states.filter((state) => state?.afterCall),
-    ),
-    ...[...byQuestion].flatMap(([question, group]) =>
-      matchByOrder(
-        group,
-        states.filter((state) => state?.question === question),
-      ),
-    ),
-  ]);
-}
+  states: readonly ReplayState[],
+  carried: ReadonlySet<string>,
+): Map<LanguageModelChatRequestMessage, ReplayState> {
+  const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
 
-/**
- * Matches replies and states in their order, because states are saved in the order of the chat.
- *
- * If there are more or fewer states than replies, none is matched. This happens when a
- * reply was not saved, because another provider wrote it or the disk was full, or when a
- * request was repeated. Wrong reasoning would be worse than none.
- */
-function matchByOrder(
-  replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
-): Array<[EarlierReply, ReplayState | undefined]> {
-  return replies.length === states.length ? replies.map((reply, index) => [reply, states[index]]) : [];
+  // States are saved in the order of the chat. If there are more or fewer than replies, none
+  // is matched, because wrong reasoning would be worse than none. This happens when a reply
+  // was not saved, because another provider wrote it or the disk was full, or when a request
+  // was repeated.
+  const matchByOrder = (some: readonly EarlierReply[], candidates: readonly ReplayState[]): void => {
+    if (some.length !== candidates.length) {
+      return;
+    }
+
+    for (const [index, reply] of some.entries()) {
+      const state = candidates[index]!;
+
+      if (!matches.has(reply.message) && ![...matches.values()].includes(state)) {
+        matches.set(reply.message, state);
+      }
+    }
+  };
+
+  // 1. A message with reasoning has the id of its reply. If it has several, no state fits.
+  for (const reply of replies.filter((candidate) => candidate.ids.length > 0)) {
+    matchByOrder(
+      [reply],
+      states.filter((state) => reply.ids.every((id) => id === state.reply)),
+    );
+  }
+
+  const unnamed = replies.filter((reply) => reply.ids.length === 0);
+  const remaining = states.filter((state) => !carried.has(state.reply));
+
+  // 2. The others are matched with the states that answered the same: the user's message
+  // itself, or the results of tool calls after it. The two are told apart, because a summary
+  // can replace the message, but not the tool calls after it (live). The state of the answer
+  // after them must not go to an equal answer that the same words got later without a tool.
+  for (const { question, afterCall } of unnamed) {
+    const answersTheSame = (other: Partial<VisibleReply>): boolean =>
+      other.question === question && other.afterCall === afterCall;
+    matchByOrder(unnamed.filter(answersTheSame), remaining.filter(answersTheSame));
+  }
+
+  // 3. Copilot can compact a chat in the middle of a turn. The last tool calls then stay
+  // without the question (live). For them and the answer after them, the ids of the calls,
+  // which are part of the file's name, have to do.
+  matchByOrder(
+    unnamed.filter((reply) => reply.afterCall),
+    remaining.filter((state) => state.afterCall),
+  );
+
+  return matches;
 }
 
 /**
@@ -209,6 +211,7 @@ function matchByOrder(
  */
 function visibleReplies(
   messages: readonly LanguageModelChatRequestMessage[],
+  harness: Harness | undefined,
   newReply?: readonly WireBlock[],
 ): VisibleReply[] {
   const replies: VisibleReply[] = [];
@@ -217,31 +220,27 @@ function visibleReplies(
   let afterCall = false;
 
   const add = (blocks: readonly WireBlock[]): void => {
+    const text = blocks
+      .filter((block) => block.type === "text")
+      .map((block) => String(block["text"]))
+      .join("");
     const calls = blocks
       .filter((block) => block.type === "toolCall")
-      .map((block) => ({
-        id: comparableCallId(String(block["id"])),
-        name: String(block["name"]),
-      }));
+      .map((block) => [comparableCallId(String(block["id"])), String(block["name"])] as const);
     afterCall ||= calls.length > 0;
     replies.push({
-      text: blocks
-        .filter((block) => block.type === "text")
-        .map((block) => String(block["text"]))
-        .join(""),
-      calls: calls,
-      previousCall: previousCall,
+      key: digest([withoutWhitespace(text), calls.length > 0 ? calls : (previousCall ?? null)]),
       question: question,
       afterCall: afterCall,
     });
-    previousCall = calls.at(-1)?.id ?? previousCall;
+    previousCall = calls.at(-1)?.[0] ?? previousCall;
   };
 
   for (const message of messages) {
     if (message.role === LanguageModelChatMessageRole.Assistant) {
       add(message.content.flatMap(visibleBlock));
     } else if (message.role === LanguageModelChatMessageRole.User) {
-      const text = withoutWhitespace(textOf(message.content).replace(REMINDERS, ""));
+      const text = withoutWhitespace(typedText(textOf(message.content), harness));
 
       if (text !== "") {
         question = digest(text);
@@ -258,15 +257,20 @@ function visibleReplies(
 }
 
 /**
- * The name of the file for a reply and all that look the same. The ids of tool calls are
- * compared as `comparableCallId` explains.
+ * A user's message without what the harness adds, because it doesn't always add the same.
+ *
+ * In Ask mode, Local chats have tags only around the newest message (live). The user and
+ * attached files can have such tags too. What follows the last one is the same with and
+ * without those of VS Code.
+ *
+ * Copilot chats have reminders instead. They also start each message with its time, as
+ * `<current_datetime>`. It must stay, because it tells equal messages apart.
+ *
+ * A request from neither harness is treated like one of a Copilot chat. If VS Code renames
+ * the initiator, only Local chats then lose reasoning.
  */
-function replyKey(reply: VisibleReply): string {
-  const { text, calls, previousCall } = reply;
-  return digest([
-    withoutWhitespace(text),
-    calls.length > 0 ? calls.map((call) => [call.id, call.name]) : (previousCall ?? null),
-  ]);
+function typedText(text: string, harness: Harness | undefined): string {
+  return harness === "Local" ? text.split(OPENING_TAG).at(-1)!.replace(CLOSING_TAGS, "") : text.replace(REMINDERS, "");
 }
 
 /**
