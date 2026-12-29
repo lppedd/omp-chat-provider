@@ -85,9 +85,9 @@ explains much of what follows.
 - **There are often more copies than replies**, so their order alone says little. Replies disappear from a chat when the user edits a message
   or sends it again, and with `/compact`. And the requests of subagents have the `_conversationId` of the chat (all live). The ids of tool calls
   aren't enough either, because some providers use the same ones again, which OMP corrects itself when it sends them (source).
-- **Copies are matched by order in three cases**: if several answer the same message, if version 0.7.0 saved them, which has no hashes, and if
-  the user's message is gone, but the tool call after it isn't. Copilot leaves chats like that when it compacts them by itself in the middle of
-  a turn (live). If there are more or fewer copies than replies, none is restored: wrong reasoning is worse than none.
+- **Copies are matched by order in two cases**: if several answer the same message, and if the user's message is gone, but the tool call after it
+  isn't. Copilot leaves chats like that when it compacts them by itself in the middle of a turn (live). If there are more or fewer copies than
+  replies, none is restored: wrong reasoning is worse than none.
 - **The newest copy isn't always the right one**, even if a message has only one answer. Copilot can start several subagents in the same
   millisecond, so with the same prompt they have the same hash. If they also give the same answer, nothing tells their copies apart (live).
 - **Nothing that the extension sends could identify a reply without tool calls in a reopened chat.** The Agent Host makes up the ids of messages itself, and only
@@ -147,14 +147,19 @@ such reply on. How likely a case is, is our guess.
 - **Replies whose copies are gone** (both harnesses), because the chat wasn't used for 30 days or the user has cleared the saved thinking.
   Reopened Copilot chats then lack the reasoning, and open ones the signatures of text of OpenAI's and Gemini's models. Local chats lack it in Ask
   mode, in the request for the next summary, and in the replies that have lost their marker.
+- **Replies that version 0.7.0 saved** (both harnesses), because it didn't save a hash of the user's message. If several look the same, only
+  their order could tell which copy belongs to which reply, and that could be wrong. So they are treated as if their copies were gone. Only in
+  open Copilot chats, the signatures of text still come from such a copy, if the reply has thinking, which carries its id. Even then, they are
+  missing for replies of OpenAI's models that have a tool call or follow one, because 0.7.0 named their files after the unchanged ids, see
+  `comparableCallId` (all tried with the mock gateway).
 
 **Rare:**
 
 - **Replies with the same text that answer the same words, with no tool call between them** or only calls whose ids the provider uses again, if
   there are more or fewer copies than replies (both harnesses). This happens if one of the messages was edited or sent again, if one of the
-  replies was never saved or comes from another provider, or if subagents gave the same answer (live). In Ask mode, it also happens if there was a
-  tool call between them, because the request no longer shows it (live). None of these replies is restored then. In Copilot chats, this mostly
-  concerns subagents that started at the same time, because the time makes all other messages different.
+  replies was never saved, was saved by version 0.7.0 or comes from another provider, or if subagents gave the same answer (live). In Ask mode, it
+  also happens if there was a tool call between them, because the request no longer shows it (live). None of these replies is restored then. In
+  Copilot chats, this mostly concerns subagents that started at the same time, because the time makes all other messages different.
 - **In Ask mode, equal answers to equal messages in a long chat** (Local), for the same reason: Copilot Chat sends up to 32K tokens of earlier
   messages and leaves out the oldest (live), so there are more copies than replies.
 - **Ask mode's answers, in the request for a summary once the chat is back in Agent mode** (Local, live). In most other requests, they have
@@ -162,8 +167,7 @@ such reply on. How likely a case is, is our guess.
   - those after a tool call of Agent mode, because they were filed without the call
   - those to a prompt file, such as `/review`, because Agent mode only repeats the command, and not the content of the file
 - **In Ask mode, the first answer if the same prompt file is used twice** (Local), because Copilot Chat leaves the file out of the earlier message
-  (live). If both answers have the same text, neither is found (live). Version 0.7.0 still found them, because it didn't compare the user's
-  message.
+  (live). If both answers have the same text, neither is found (live).
 - **Answers without tool calls that were written after a summary, if VS Code then loses that summary** (Local). If the summary had replaced all
   tool calls before them, they were filed without one, and are not found once those calls are back (tried with the mock gateway).
 - **Turns that were forked into another chat**, once that chat is reopened, because it has another `_conversationId` (Copilot, live).
@@ -171,15 +175,13 @@ such reply on. How likely a case is, is our guess.
   (live).
 - **The replies of a turn that a summary has cut into, if the provider uses the ids of tool calls again** (live in Local, source in Copilot
   chats).
-- **Replies of OpenAI's models that version 0.7.0 saved, if they have a tool call or follow one** (both harnesses). It named their files after the
-  unchanged ids, see `comparableCallId` (source).
 - **The signatures of text in a message that Copilot merged from several replies** (Copilot).
 - **A reply of Claude without thinking, if a summary has just replaced the one before it** (Local). Until the end of the turn, Copilot Chat gives
   it the thinking of that earlier reply (live), because some Claude models need a message to start with thinking (source). We send it as it
   comes. From the next message on, the reply is right again (live).
 
 **Very rare: the reasoning of another reply.** Both replies always have the same text. They also answer the same words, unless the provider uses
-the ids of tool calls again or version 0.7.0 saved them. So the reasoning fits the reply, but may be about something else.
+the ids of tool calls again. So the reasoning fits the reply, but may be about something else.
 
 - **The last tool call before a reply is no longer in the request** (Local), because a summary has replaced it or Ask mode leaves it out. The
   reply is then looked up like one that came before the chat's first tool call. If the chat had such a reply that is no longer in the request, its
@@ -195,11 +197,9 @@ the ids of tool calls again or version 0.7.0 saved them. So the reasoning fits t
   those are also missing in Ask mode and around a summary.
 - **The other reply is in a fork of the chat** (Local). If only one of the two answers followed a tool call, the one after the call can get the
   reasoning of the other in Ask mode (live).
-- **The number of copies is right by chance** (both harnesses). One of several equal replies then has no copy, such as one of another provider or
-  one whose copy was cleared, and there is a copy of another one that is no longer in the chat. Each reply can get the reasoning of the next
-  (live). In Copilot chats, the provider must also use the ids of tool calls again.
-- **Version 0.7.0 saved the copies** (both harnesses). They have no hash of the user's message, so only their order counts. If their number fits
-  by chance, an equal answer can get the reasoning of another one. Otherwise, equal answers stay without reasoning.
+- **The number of copies is right by chance** (both harnesses). A reply then has no copy that can be used, because it is from another provider or
+  version 0.7.0, or the copy was cleared. And there is a copy of an equal reply that is no longer in the chat. If there are several equal
+  replies, each can get the reasoning of the next (live). In Copilot chats, the provider must also use the ids of tool calls again.
 
 The copy is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 

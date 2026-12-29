@@ -26,11 +26,14 @@
 - An address of the gateway that ends with `?` or `#` is refused with the reason. Before, the extension said that the server is not an OMP
   gateway.
 - **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
-  change during a chat. Replies from before this update stay without it.
+  change during a chat.
 - **Chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens a Copilot chat, and in Local
   chats in Ask mode or when VS Code summarizes them. Before, the model could lose its thinking behind all of these answers, or get that of
   another one, if you had edited a message or sent it again, if the chat had been compacted, or if a subagent had given the same answer. In
   Local chats, this can still happen if you send the same words again, such as "Go on", and the answer is the same too.
+- The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking
+  behind older answers once VS Code reopens a Copilot chat, and in Local chats in Ask mode or when VS Code summarizes them. The chats go on,
+  and new answers keep their thinking, except in Local chats if an older answer to the same words has the same text.
 - **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
   for these models.** Before, VS Code didn't recognize them and used its general instructions.
 - Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".

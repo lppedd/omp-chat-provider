@@ -62,13 +62,16 @@ export class ReplyStore {
 
   /**
    * Finds the states of all replies that look the same, in the order in which they were written.
-   * One that can't be read is `undefined`, and counts as one without a question.
+   * One that can't be read is left out.
    * `key` is that of `VisibleReply` in `savedStates.ts`.
    */
-  async find(conversation: string, key: string): Promise<Array<ReplayState | undefined>> {
+  async find(conversation: string, key: string): Promise<ReplayState[]> {
     try {
       const lines = await readFile(join(this.directory(conversation), key), "utf8");
-      return lines.trimEnd().split("\n").map(decodeState);
+      return lines
+        .trimEnd()
+        .split("\n")
+        .flatMap((line) => decodeState(line) ?? []);
     } catch (error) {
       this.warnUnlessMissing("Could not read the saved reasoning of a reply", error);
       return [];

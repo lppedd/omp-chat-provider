@@ -135,16 +135,18 @@ export async function restoreStates(
  * compacts the chat, replies disappear from the history, but not from the disk. And the
  * requests of a subagent have the id of the chat that started it.
  *
- * So there are four ways to match them, the surest first. What one of them has matched
+ * So there are three ways to match them, the surest first. What one of them has matched
  * stays, and no state is used twice: OpenAI's reasoning and messages have ids of their
  * own, which must not be sent twice.
+ *
+ * Version 0.7.0 didn't save what a reply answers, so only the first way finds its states.
  *
  * `carried` has the ids of the whole chat, because a reply with a marker may look different
  * now: Ask mode leaves out the tool call before it, which is part of the file's name.
  */
 function matchStates(
   replies: readonly EarlierReply[],
-  states: ReadonlyArray<ReplayState | undefined>,
+  states: readonly ReplayState[],
   carried: ReadonlySet<string>,
 ): Map<LanguageModelChatRequestMessage, ReplayState> {
   const matches = new Map<LanguageModelChatRequestMessage, ReplayState>();
@@ -153,15 +155,15 @@ function matchStates(
   // is matched, because wrong reasoning would be worse than none. This happens when a reply
   // was not saved, because another provider wrote it or the disk was full, or when a request
   // was repeated.
-  const matchByOrder = (some: readonly EarlierReply[], candidates: ReadonlyArray<ReplayState | undefined>): void => {
+  const matchByOrder = (some: readonly EarlierReply[], candidates: readonly ReplayState[]): void => {
     if (some.length !== candidates.length) {
       return;
     }
 
     for (const [index, reply] of some.entries()) {
-      const state = candidates[index];
+      const state = candidates[index]!;
 
-      if (state !== undefined && !matches.has(reply.message) && ![...matches.values()].includes(state)) {
+      if (!matches.has(reply.message) && ![...matches.values()].includes(state)) {
         matches.set(reply.message, state);
       }
     }
@@ -171,20 +173,20 @@ function matchStates(
   for (const reply of replies.filter((candidate) => candidate.ids.length > 0)) {
     matchByOrder(
       [reply],
-      states.filter((state) => reply.ids.every((id) => id === state?.reply)),
+      states.filter((state) => reply.ids.every((id) => id === state.reply)),
     );
   }
 
   const unnamed = replies.filter((reply) => reply.ids.length === 0);
-  const remaining = states.filter((state) => state === undefined || !carried.has(state.reply));
+  const remaining = states.filter((state) => !carried.has(state.reply));
 
   // 2. The others are matched with the states that answered the same: the user's message
   // itself, or the results of tool calls after it. The two are told apart, because a summary
   // can replace the message, but not the tool calls after it (live). The state of the answer
   // after them must not go to an equal answer that the same words got later without a tool.
   for (const { question, afterCall } of unnamed) {
-    const answersTheSame = (other: Partial<VisibleReply> | undefined): boolean =>
-      other?.question === question && other.afterCall === afterCall;
+    const answersTheSame = (other: Partial<VisibleReply>): boolean =>
+      other.question === question && other.afterCall === afterCall;
     matchByOrder(unnamed.filter(answersTheSame), remaining.filter(answersTheSame));
   }
 
@@ -193,15 +195,9 @@ function matchStates(
   // which are part of the file's name, have to do.
   matchByOrder(
     unnamed.filter((reply) => reply.afterCall),
-    remaining.filter((state) => state?.afterCall),
+    remaining.filter((state) => state.afterCall),
   );
 
-  // 4. Version 0.7.0 didn't save the question. Its states are older than all that have one.
-  const firstNewer = unnamed.findIndex((reply) => remaining.some((state) => state?.question === reply.question));
-  matchByOrder(
-    firstNewer === -1 ? unnamed : unnamed.slice(0, firstNewer),
-    remaining.filter((state) => state?.question === undefined),
-  );
   return matches;
 }
 

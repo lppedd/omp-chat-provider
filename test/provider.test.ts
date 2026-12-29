@@ -1,7 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import { mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -595,6 +595,42 @@ describe("the chat provider", () => {
         expect(all.filter((signature) => signature !== undefined)).toEqual(["two"]);
       });
 
+      it("are not used if version 0.7.0 saved them, and don't keep newer ones from being found", async () => {
+        const call = [assistant(new LanguageModelToolCallPart("a", "read", {})), toolResult("a", "x")];
+
+        // It didn't save which message a reply answers.
+        for (const previousCall of [null, "a"]) {
+          await client.store.save("chat", digest(["Done.", previousCall]), {
+            reply: "old",
+            turn: {
+              api: MODEL.api,
+              provider: MODEL.provider,
+              model: MODEL.id,
+            },
+            entries: [
+              {
+                index: 0,
+                block: { ...THINKING, thinkingSignature: "old" },
+              },
+              { index: 1, block: { type: "text", length: 5 } },
+            ],
+          });
+        }
+
+        const first = await answered("one", [ask("Go"), done(), ask("Again")]);
+        const second = await answered("two", [...first, ask("Look"), ...call, done(), ask("Look again"), ...call]);
+        const found = await signatures([...second, ask("Next")]);
+        expect(found.filter((signature) => signature !== undefined)).toEqual(["one", "two"]);
+      });
+
+      it("are found next to one that can't be read", async () => {
+        const history = await answered("one", [ask("Go")]);
+        const files = await readdir(storage, { recursive: true });
+        const file = files.find((name) => name.endsWith(digest(["Done.", null])));
+        await appendFile(join(storage, file!), "omp1.torn\n");
+        expect(await signatures([...history, ask("Next")])).toEqual(["one"]);
+      });
+
       it("are found if VS Code has trimmed the answer", async () => {
         const question = ask("Go");
         await reply(
@@ -605,36 +641,6 @@ describe("the chat provider", () => {
           [question],
         );
         expect(await signatures([question, done(), ask("Next")])).toEqual(["one"]);
-      });
-
-      it("are found if version 0.7.0 saved them, next to newer ones", async () => {
-        // It filed all of these together, because its key lacks the user's message.
-        for (const signature of ["one", "two", "three"]) {
-          await client.store.save("chat", digest(["Done.", null]), {
-            reply: signature,
-            turn: {
-              api: MODEL.api,
-              provider: MODEL.provider,
-              model: MODEL.id,
-            },
-            entries: [
-              {
-                index: 0,
-                block: { ...THINKING, thinkingSignature: signature },
-              },
-              { index: 1, block: { type: "text", length: 5 } },
-            ],
-          });
-        }
-
-        const old = assistant(...user("Done.").content);
-        const history = [user("Go"), old, user("Again"), { ...old }, user("Go"), { ...old }, ask("Go")];
-        const next = [...(await answered("new", history)), ask("Next")];
-        expect(await signatures(next)).toEqual(["one", "two", "three", "new"]);
-        expect(await signatures(next.slice(2))).toEqual([undefined, undefined, "new"]);
-        // The old ones can't belong to an answer after a newer one.
-        const others = [ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next"), { ...old }, ask("Next")];
-        expect(await signatures([...next.slice(-3, -1), ...others])).toEqual(["new", undefined, undefined, undefined]);
       });
     });
 
