@@ -310,6 +310,18 @@ try {
   await local.turn("Look around.");
   await local.turn("Look around again.");
   pass("Local harness: reasoning intact over two turns");
+  // VS Code can show the end of a reply a moment after it is complete.
+  await until("the last answer in Local", () =>
+    window.page.evaluate(
+      `[...document.querySelectorAll('.interactive-response')].at(-1).innerText.includes(${JSON.stringify(ANSWER)})`,
+    ),
+  );
+  const groups = await window.page.evaluate(
+    "[...document.querySelectorAll('.interactive-response')].at(-1).querySelectorAll('.chat-persistent-reasoning').length",
+  );
+  // The turn has three replies, each with two blocks of thinking.
+  assert.equal(groups, 3, "VS Code doesn't show the thinking of each reply as one group.");
+  pass("Local harness: blocks of thinking that follow each other in one group");
   assertNoMentions(stack.requests.findLast((body) => body.model === MODEL.split("/")[1]));
 
   const localSummary = await local.compact(SUMMARY_REQUESTS.local);

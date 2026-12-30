@@ -1,5 +1,6 @@
 import type { LanguageModelResponsePart } from "vscode";
 import type { AssistantMessage, StreamEvent, WireBlock } from "../gateway/protocol.ts";
+import type { Harness } from "./host.ts";
 import type { ReplayEntry, ReplayState, ReplayTurn } from "./replay.ts";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -8,7 +9,7 @@ import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart
 import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
-import { thinkingPart } from "./host.ts";
+import { isThinkingPart, thinkingPart } from "./host.ts";
 import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
@@ -45,6 +46,11 @@ export class ResponseWriter {
   private readonly reportedImages = new Set<number>();
 
   /**
+   * Whether the last part was thinking that isn't empty, see `carry`.
+   */
+  private endsWithThinking = false;
+
+  /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
@@ -63,11 +69,14 @@ export class ResponseWriter {
    *
    * `ownLimit` tells that the caller asked for an output limit of its own. An answer that
    * ends there is what it wanted.
+   *
+   * `harness` is where the reply is shown, because the two group thinking in different ways.
    */
   constructor(
-    private readonly report: (part: LanguageModelResponsePart) => void,
+    private readonly send: (part: LanguageModelResponsePart) => void,
     private readonly chat: string | undefined,
     private readonly ownLimit: boolean,
+    private readonly harness: Harness | undefined,
   ) {}
 
   /**
@@ -133,6 +142,14 @@ export class ResponseWriter {
   }
 
   /**
+   * Passes on a part. All parts of the reply go through here.
+   */
+  private report(part: LanguageModelResponsePart): void {
+    this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    this.send(part);
+  }
+
+  /**
    * Passes on new text or thinking, and remembers what was shown of the block.
    */
   private show(kind: "text" | "thinking", index: number, value: string): void {
@@ -159,7 +176,7 @@ export class ResponseWriter {
   /**
    * Completes all blocks before position `end`.
    * The one at `end`, if there is one, has only started. If it is text, OpenAI's id and phase
-   * of it are already there.
+   * of it are already there. If it is a tool call, the thinking before it is over.
    *
    * It goes through all of them each time, because some blocks have no events of their
    * own, such as redacted thinking. They only appear in the message that the other events carry.
@@ -189,6 +206,11 @@ export class ResponseWriter {
 
     if (started?.type === "text") {
       this.entries.set(end, toEntry({ ...started, text: this.shownText(end) }, end));
+    } else if (started?.type === "toolCall" && this.harness === "Local" && this.endsWithThinking) {
+      // The tool call itself is only passed on at the end, and its input can take long.
+      // Until then, VS Code would show the thinking as still going on. An empty part ends it
+      // (live, VS Code 1.151.1).
+      this.reportThinking("", end);
     }
   }
 
@@ -260,8 +282,8 @@ export class ResponseWriter {
 
   /**
    * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
-   * an empty thinking part, for the Copilot harness. This happens again if the block has
-   * changed since.
+   * a thinking part without text, mainly for the Copilot harness. This happens again if the
+   * block has changed since.
    */
   private carry(block: WireBlock, index: number): void {
     const entry = toEntry(block, index);
@@ -269,8 +291,14 @@ export class ResponseWriter {
     this.entries.set(index, entry);
 
     if (isNew && isOpaque(block)) {
+      // In Local chats, VS Code shows the thinking after an empty part as a new group (live,
+      // VS Code 1.151.1), so each block would be a group of its own.
+      // With a blank line instead, blocks that follow each other are one group, as in Copilot
+      // chats, and the heading of the next block starts on a new line.
+      // If there is no thinking before it, the blank line would appear as an empty group.
+      const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
       this.reportThinking(
-        "",
+        value,
         index,
         thinkingMetadata({
           reply: this.reply,

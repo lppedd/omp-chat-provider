@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { listen } from "../support/gateway.ts";
 
 /**
@@ -98,8 +99,8 @@ export const ANSWER = "All steps are done.";
 export const UTILITY_ANSWER = "Scripted utility answer";
 
 /**
- * How all its thinking starts. The number of the request follows, from which
- * `reasoningProblems` works out the signature.
+ * How all its thinking starts. The number of the request follows, and with Claude also a
+ * letter for the block. From these, `reasoningProblems` works out the signature.
  */
 export const THOUGHT = "Scripted thought";
 
@@ -698,16 +699,7 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
     replies.findLastIndex(
       (reply) => !Array.isArray(reply.content) || !reply.content.some((block) => block.type === "tool_use"),
     );
-  const thinking: ScriptedBlock[] =
-    body.thinking !== undefined && body.thinking.type !== "disabled"
-      ? [
-          {
-            type: "thinking",
-            thinking: `${THOUGHT} ${number}`,
-            signature: signature(number),
-          },
-        ]
-      : [];
+  const thinking = body.thinking !== undefined && body.thinking.type !== "disabled" ? thoughts(number) : [];
 
   const latest = body.messages.slice(body.messages.findLastIndex((message) => message.role === "assistant") + 1);
 
@@ -743,10 +735,29 @@ export function lastText(body: AnthropicRequest): string {
 }
 
 /**
- * A signature that can be computed again from the number in the thought, to check that it
+ * What the scripted Claude model thinks before it answers the request with this number.
+ * These are two blocks, because VS Code could show them as separate groups.
+ */
+function thoughts(number: number): ScriptedBlock[] {
+  return ["a", "b"].map((part) => ({
+    type: "thinking",
+    thinking: `${THOUGHT} ${number}${part}`,
+    signature: signature(`${number}${part}`),
+  }));
+}
+
+/**
+ * The number of the request in which the scripted Claude model had this thought.
+ */
+function thoughtNumber(block: AnthropicBlock | undefined): number {
+  return Number.parseInt(block?.thinking?.slice(THOUGHT.length + 1) ?? "");
+}
+
+/**
+ * A signature that can be computed again from what is in the thought, to check that it
  * came back unchanged.
  */
-function signature(seed: number): string {
+function signature(seed: number | string): string {
   return createHash("sha512").update(String(seed)).digest("base64").repeat(3);
 }
 
@@ -790,10 +801,12 @@ function halves(text: string): string[] {
  * The numbers of the requests whose thinking a request returns, in the order of the chat.
  */
 export function thoughtNumbers(body: AnthropicRequest): number[] {
-  return body.messages
+  const numbers = body.messages
     .flatMap((message) => (typeof message.content === "string" ? [] : message.content))
     .filter((block) => block.type === "thinking")
-    .map((block) => Number(block.thinking?.slice(THOUGHT.length + 1)));
+    .map(thoughtNumber);
+  // Each reply has two blocks with the same number.
+  return [...new Set(numbers)];
 }
 
 /**
@@ -809,11 +822,8 @@ export function reasoningProblems(requests: readonly AnthropicRequest[]): string
       }
 
       const thinking = message.content.filter((block) => block.type === "thinking");
-      const [first] = thinking;
-      const valid =
-        thinking.length === 1 &&
-        message.content[0] === first &&
-        first?.signature === signature(Number(first?.thinking?.slice(THOUGHT.length + 1)));
+      const start = message.content.slice(0, 2);
+      const valid = thinking.length === 2 && isDeepStrictEqual(start, thoughts(thoughtNumber(start[0])));
 
       if (!valid) {
         problems.push(`request ${number + 1}, message ${position}: ${JSON.stringify(message.content).slice(0, 300)}`);

@@ -183,7 +183,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
       );
       log.request(request, conversation, requestInitiator);
       log.history(messages, restored, request, conversation);
-      writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined);
+      writer = new ResponseWriter(report, chat, request.options.maxTokens !== undefined, harness);
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
 

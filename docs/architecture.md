@@ -75,6 +75,12 @@ explains much of what follows.
   earlier history. A history that starts at a lone marker is refused rather than answered without context.
 - Thinking part ids start with `rs_`, because the Agent Host only keeps such ids, and are unique per block, because it merges neighbours with
   equal ids.
+- **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
+  group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
+  there is thinking right before it. Without any, the blank line would appear as an empty group (live). This includes the part of a block that
+  has no text at all, as OpenAI's models can send.
+- **When a tool call starts, an empty part ends the thinking in Local chats.** The call itself is only passed on when the reply is complete.
+  Until then, VS Code would show the thinking as still going on, as it does in Copilot chats (both live).
 - **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
   `clientToolsChanged` and similar in `agenthost.log`), the Copilot runtime strips the reasoning of earlier turns before any extension sees the
   request. Each finished reply is therefore filed under `_conversationId`, plus the reply's text and tool call ids. Replies that look the
