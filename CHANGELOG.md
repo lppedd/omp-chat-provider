@@ -60,7 +60,8 @@ Connection and log:
 - More mistakes in the address are explained. Before, the extension could silently use the default address, or say that the server is not an OMP
   gateway.
 - The log warns you if the model can't get back its earlier thinking, and says why, as far as the extension knows. Its debug messages also show
-  how much of the earlier thinking the provider has dropped, if the provider reports it.
+  how much of the earlier thinking the provider has dropped, if the provider reports it, and whether the provider has sent thinking without a
+  text, which VS Code can't show.
 
 ## 0.7.0
 

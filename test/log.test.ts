@@ -157,6 +157,22 @@ describe("the log", () => {
       });
     });
 
+    it("count the blocks of thinking, and those that VS Code doesn't show", async () => {
+      const blocks = async (...thinking: Array<Record<string, unknown>>): Promise<string> => {
+        await ask([...thinking, TEXT], [user("Go")]);
+        return /thinking blocks (.*), dropped thinking/.exec(client.logs.at(-1)!)![1]!;
+      };
+      const empty = { ...THINKING, thinking: "" };
+      const blank = { ...THINKING, thinking: "\n\n" };
+      const redacted = { type: "redactedThinking", data: "SECRET data" };
+      expect(await blocks()).toBe("0");
+      expect(await blocks(THINKING, THINKING)).toBe("2");
+      expect(await blocks(empty)).toBe("1 (1 without text)");
+      expect(await blocks(blank)).toBe("1");
+      expect(await blocks(THINKING, empty, blank, redacted)).toBe("4 (2 without text)");
+      expect(client.logs.join("\n")).not.toContain("SECRET");
+    });
+
     describe("about thinking that the provider has dropped", () => {
       const dropped = async (inputTransformations?: unknown): Promise<string> => {
         gateway.replies = [{ events: replyEvents([TEXT], { inputTransformations: inputTransformations }) }];
