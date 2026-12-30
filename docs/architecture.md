@@ -326,6 +326,11 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   pointless. They are read when the gateway connects, after replies, and every 5 minutes after a failure, but not before the last attempt is
   5 minutes old. When the user opens the list, chooses **Refresh Models** or **Retry Connection**, or enters the address or the token,
   they are read at once.
+- **They are read once more if the last reply was less than 5 minutes ago**, because until then, OMP can send numbers from before it. The reply can
+  have ended while they were read, or something else had them read shortly before: **Show Quotas**, another VS Code window, or OMP itself, which
+  does it when a request starts, to choose one of several accounts of a provider (all live). So the last reply usually costs one more
+  read, which is often not needed. If OMP then fails to get new numbers, they stay old until the next reply. Stopped replies count too, but failed
+  ones don't, because most of them use nothing.
 - **If OMP can't read an account's quotas, it usually repeats the last numbers for up to 24 hours**, and only their `fetchedAt` tells (live, with
   scripted providers). The account then says "Not updated since" in the tooltip and the list. OMP normally asks again after 5 minutes, or after
   `pollAfterMs` if the provider wants more, as OMP's own pass can. Numbers count as outdated 5 minutes after that. OMP only asks when we

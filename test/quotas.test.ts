@@ -1,6 +1,7 @@
 import type { MockGateway } from "./support/gateway.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noticeTable, sortNotices } from "../src/extension/noticeTable.ts";
+import { GatewayClient } from "../src/gateway/client.ts";
 import { GatewayUrlError } from "../src/gateway/errors.ts";
 import { parseUsage } from "../src/gateway/usage.ts";
 import { moment, timeZone } from "../src/time.ts";
@@ -770,6 +771,78 @@ describe("quotas and the status bar", () => {
       expect(reads()).toBe(2);
     });
 
+    it.each(["during a read", "after someone else had them read", "before the user asks for them"])(
+      "are read once more after a reply that ended %s",
+      async (when) => {
+        let used = 10;
+        let kept = { used: used, fetchedAt: NOW };
+        // Like OMP, this keeps the provider's numbers for 5 minutes.
+        const ask = () => {
+          if (Date.now() - kept.fetchedAt >= 5 * 60_000) {
+            kept = { used: used, fetchedAt: Date.now() };
+          }
+
+          return [{ ...REPORT, limits: [limit("Any", { used: kept.used })] }];
+        };
+        const shown = () => client.quotas.accounts[0]!.limits[0]!.used;
+        Object.defineProperty(gateway, "reports", { get: ask });
+        await connect();
+        fakeTimers();
+        vi.advanceTimersByTime(HOUR);
+        ask();
+        const reading = when === "during a read" ? client.quotas.refresh() : undefined;
+        used = 20;
+        client.quotas.recordReply();
+        await (reading ?? client.quotas["task"]["running"]);
+
+        if (when === "before the user asks for them") {
+          vi.advanceTimersByTime(4 * 60_000);
+          await client.quotas.refresh();
+        }
+
+        expect(shown()).toBe(10);
+        const before = reads();
+
+        for (let minute = 0; minute < 60; minute++) {
+          vi.advanceTimersByTime(60_000);
+          await client.quotas["task"]["running"];
+          expect(shown()).toBe(minute < 4 ? 10 : 20);
+        }
+
+        expect(reads()).toBe(before + 1);
+      },
+    );
+
+    it("are also read once more if the computer slept during a read", async () => {
+      await connect();
+      fakeTimers();
+      client.quotas.recordReply();
+      vi.spyOn(GatewayClient.prototype, "usage").mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + HOUR);
+        return { accounts: [], malformed: 0 };
+      });
+      await client.quotas.refresh();
+      expect(client.quotas["task"].isScheduled).toBe(true);
+    });
+
+    it("are read after a reply that was stopped", async () => {
+      const [model] = await client.models();
+      await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
+      client.quotas["dueAt"] = 0;
+      gateway.replies = [{ hang: true }];
+      let cancel = (): void => {};
+      const token = {
+        isCancellationRequested: false,
+        onCancellationRequested: (listener: () => void) => ((cancel = listener), { dispose() {} }),
+      };
+      const chat = client.chat(model!, [user("Hi")], {}, token);
+      await vi.waitFor(() => expect(gateway.requests.at(-1)?.path).toBe("/v1/pi/stream"));
+      token.isCancellationRequested = true;
+      cancel();
+      await chat;
+      await vi.waitFor(() => expect(reads()).toBe(2));
+    });
+
     it("don't connect again if a read was scheduled before the connection failed", async () => {
       const [model] = await client.models();
       await vi.waitFor(() => expect(client.quotas.state).toBe("current"));
@@ -872,7 +945,7 @@ describe("quotas and the status bar", () => {
       await connect();
       gateway.hold = new Promise(() => {});
       client.quotas["dueAt"] = 0;
-      client.quotas.requestUpdate();
+      client.quotas.recordReply();
       await vi.waitFor(() => expect(reads()).toBe(2));
 
       gateway.hold = undefined;

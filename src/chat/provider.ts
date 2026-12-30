@@ -205,10 +205,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
         await save();
       }
 
-      this.quotas.requestUpdate();
+      this.quotas.recordReply();
     } catch (error) {
       if (token.isCancellationRequested) {
         log.cancelled(await save());
+        this.quotas.recordReply();
         return;
       }
 

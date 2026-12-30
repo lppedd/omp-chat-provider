@@ -59,6 +59,7 @@ needs your attention, you find it there too.
   a terminal to see what OMP knows. Quotas also need the gateway's main token, not one from `omp auth-gateway serve --clients`.
 - **The numbers look old?** The tooltip gets new ones after a chat reply, and when you click the status bar item and choose
   **Show Quotas** or **Refresh Models**. OMP keeps the numbers of each account for about 5 minutes, so even then they can be that old.
+  After your last reply, the extension therefore asks once more, about 5 minutes later.
   If an account says **Not updated since**, OMP tried to get new numbers from its provider and failed, so you see the last ones it got. It
   repeats them for up to 24 hours, or leaves the account out sooner, for example if the provider refuses the login.
 - **You have saved resets?** Run `omp usage reset` in a terminal to use one.

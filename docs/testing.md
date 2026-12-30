@@ -92,8 +92,8 @@ history of both harnesses is imitated.
 
 Hanging and breaking connections, text after a cut-off tool call, answers that look the same or were stopped, forks after a
 summary, redacted thinking, Gemini signatures, images, cancellation, provider errors, and quotas with account names, accounts that look
-the same, balances or shared limits. Also OMP's record of a chat's tools for OpenAI's models (`responsesToolControls`), because OMP only
-writes it for the official addresses, which the scripted API doesn't have.
+the same, balances or shared limits, and that they catch up after the last reply. Also OMP's record of a chat's tools for OpenAI's
+models (`responsesToolControls`), because OMP only writes it for the official addresses, which the scripted API doesn't have.
 
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.

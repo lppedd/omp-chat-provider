@@ -29,7 +29,8 @@ const NOT_UPDATED = "The quotas could not be updated.";
  * They are read when the gateway connects, after a chat reply, and when the user opens the
  * list, refreshes the models, retries the connection or enters the address or the token.
  * What the user asks for happens at once, and the rest waits until the last attempt is
- * 5 minutes old. After a failure, they are also read again by themselves, so that the
+ * 5 minutes old. After the last reply, they are read once more, because OMP may have sent
+ * older numbers. After a failure, they are also read again by themselves, so that the
  * notice about it goes away once it's no longer true. This doesn't apply if the gateway
  * doesn't let our token read them, because that rarely changes, and nothing is broken.
  */
@@ -49,6 +50,11 @@ export class Quotas implements NoticeSource {
    * From when on `requestUpdate` may read the quotas again, in milliseconds since 1970.
    */
   private dueAt = 0;
+
+  /**
+   * When the last chat reply ended, in milliseconds since 1970, or 0 if there was none.
+   */
+  private repliedAt = 0;
 
   private lastError: unknown;
   private disposed = false;
@@ -141,12 +147,20 @@ export class Quotas implements NoticeSource {
   }
 
   /**
+   * Tells that a chat reply has ended, so there should be new numbers.
+   */
+  recordReply(): void {
+    this.repliedAt = Date.now();
+    this.requestUpdate();
+  }
+
+  /**
    * Asks for new numbers without hurry. If it is too early, they are read as soon as
    * `dueAt` is reached. That way, the numbers also catch up after the last of several
    * quick replies. Without a connection, this does nothing, because they are read anyway
    * once it is there.
    */
-  requestUpdate(): void {
+  private requestUpdate(): void {
     if (this.connection.state !== "connected" || this.task.isScheduled || this.task.isRunning) {
       return;
     }
@@ -217,6 +231,7 @@ export class Quotas implements NoticeSource {
 
       const url = this.endpoint.getUrl();
       const client = new GatewayClient(url, await this.endpoint.getToken(url));
+      const startedAt = Date.now();
       const { accounts, malformed } = await client.usage(signal);
 
       if (signal.aborted) {
@@ -227,6 +242,12 @@ export class Quotas implements NoticeSource {
       this.fetchedAt = Date.now();
       this.dueAt = this.fetchedAt + INTERVAL_MS;
       this.lastError = undefined;
+
+      // OMP keeps the numbers for about 5 minutes, whoever has asked for them.
+      // Until then, they can be from before the last reply, so they are read once more.
+      if (startedAt - this.repliedAt < INTERVAL_MS) {
+        this.task.schedule(INTERVAL_MS);
+      }
 
       if (malformed > 0) {
         this.log.succeeded("warn", `Skipped ${malformed} quotas because their format is unknown.`);
