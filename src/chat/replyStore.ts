@@ -205,11 +205,14 @@ async function copyAtOnce(source: string, target: string): Promise<void> {
 
   try {
     await cp(source, temporary, { recursive: true });
-    // This fails if another request was faster, and then nothing is left to copy.
-    // On Windows, it also fails while a virus scanner has one of the files open.
-    await rename(temporary, target).catch(async () => cp(temporary, target, { recursive: true, force: false }));
+    await rename(temporary, target);
+  } catch {
+    // If another request was faster, nothing is left to copy.
+    // Otherwise, a file can't be copied, or Windows doesn't rename the folder while a virus
+    // scanner has one of its files open. Then a part is better than nothing.
+    await cp(source, target, { recursive: true, force: false });
   } finally {
-    await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
 }
 

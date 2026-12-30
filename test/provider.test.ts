@@ -1,8 +1,19 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import { execFileSync } from "node:child_process";
-import { appendFile, cp, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +38,9 @@ import {
   settings,
   workspaceSettings,
 } from "./support/vscode.ts";
+
+// Everything works as usual, but a test can let a function fail.
+vi.mock("node:fs/promises", { spy: true });
 
 describe("the chat provider", () => {
   let gateway: MockGateway;
@@ -569,19 +583,16 @@ describe("the chat provider", () => {
         expect(client.logs.join()).not.toContain("Could not");
       });
 
-      // Windows has no named pipes in folders.
-      it.skipIf(process.platform === "win32")("are found in a fork after copying them was interrupted", async () => {
+      it.each([
+        ["a file can't be copied at first", cp],
+        ["Windows doesn't rename their folder", rename],
+      ])("are found in a fork although %s", async (_, failing) => {
         const first = await answered("one", [ask("Go")]);
-        const history = [...first, ask("Next")];
-        const [chat] = await readdir(join(storage, "replies"));
-        // Copying a named pipe fails.
-        const pipe = join(storage, "replies", chat!, "pipe");
-        execFileSync("mkfifo", [pipe]);
-        gateway.replies = [];
-        await expect(client.chat(model, history, inChat("fork"))).rejects.toThrow("no reply scripted");
-        expect(client.logs.join()).toContain("Could not copy the saved reasoning for a forked chat");
-        await rm(pipe);
-        expect(await signatures(history, "fork")).toEqual(["one"]);
+        vi.mocked(failing).mockClear().mockRejectedValueOnce(new Error("EPERM"));
+        expect(await signatures([...first, ask("Next")], "fork")).toEqual(["one"]);
+        expect(failing).toHaveBeenCalled();
+        expect(await readdir(join(storage, "replies"))).toHaveLength(2);
+        expect(client.logs.join()).not.toContain("Could not");
       });
 
       it("are copied from the chat, and not from a copy that was interrupted", async () => {
