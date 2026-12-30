@@ -20,7 +20,7 @@ import { isRecord } from "../shared.ts";
 /**
  * The API that OMP uses for a ChatGPT login.
  */
-const CODEX_API = "openai-codex-responses";
+export const CODEX_API = "openai-codex-responses";
 
 /**
  * Notes the `status` of a new reply's tool calls in `codexStatus`, to be saved with them.
@@ -123,7 +123,7 @@ function isBlank(block: WireBlock): boolean {
 /**
  * OpenAI's id of a tool call. OMP's id consists of two, such as `call_1|fc_1`.
  */
-function callId(block: WireBlock): string {
+export function callId(block: WireBlock): string {
   return String(block["id"]).split("|")[0]!;
 }
 

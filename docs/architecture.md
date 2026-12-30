@@ -287,8 +287,8 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   prevents it. We only tried it with a scripted ChatGPT. Replies with a blank text, or with the id of an earlier tool call, are still left to OMP,
   because it would treat their items wrong. So the reasoning after them can still be lost.
 - **The `status` of a tool call is the one that ChatGPT sent**, from OMP's own copy of the items. We expect it to be `completed`, but haven't seen it
-  with a real account. So only another value is saved, or that there was none (`noteCallStatus`). For texts, we always send `completed`, as OMP does
-  when it builds them itself (source).
+  with a real account. So only another value is saved, or that there was none (`noteCallStatus`), and the [log](#log) warns about
+  it. For texts, we always send `completed`, as OMP does when it builds them itself (source).
 - **The reasoning is only lost when OMP sends the whole history** after requests with only what was new. It does so after a restart of the gateway, a
   stopped reply, a request of a subagent, or when its connection has expired, and in Copilot chats when their tools change, as early as the second
   message (all live). It may happen much more often: if ChatGPT's texts have an empty list `logprobs`, OMP does it after each answer (live, but
@@ -375,7 +375,8 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **What is done again and again goes through `OutcomeLog`** (`src/log.ts`). Failures in a row are numbered and keep their level, however many there are.
   Only the news that everything is still fine becomes a debug message.
 - **Never log the text of a chat, thinking, names or input of tools, file paths or the token.** Errors go through `describeError`, which leaves out
-  the user's folders. Only the gateway's address, the error messages of providers and their reasons for dropping thinking are logged as they are.
+  the user's folders. Only the gateway's address, the error messages of providers, their reasons for dropping thinking and the `status` of tool calls
+  are logged as they are.
 - **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
 - **If the provider reports that it has dropped thinking, the debug message of the reply says so** (`droppedThinking` in
@@ -391,6 +392,10 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   decides for which models it does so, with `thinking-prefix-binding` and `supports-thinking-binding-controls` (source). What OMP itself leaves out
   isn't counted, such as Claude's thinking from another account (source). Only the message of a complete reply has all this, not that of one that was
   stopped or ended with an error.
+- **An unexpected `status` of ChatGPT's tool calls is a warning** (`unusualStatus` in `src/chat/requestLog.ts`), once for each `status` until VS Code
+  restarts. The model may then lose its reasoning, see [Requests](#requests). The debug message of each reply always has it, as
+  `tool calls 2 (completed)`. `none` means that ChatGPT sent no `status`, or that OMP has removed it, and `unknown` that OMP's own copy of the
+  items lacks the call. The next requests then say `completed`, but that is only a guess.
 - **Thinking that can't be restored is a warning** (`missingThinking` in `src/chat/requestLog.ts`), with the reason as far as it is known, and the
   places of the replies, as in the list of fingerprints. Each step of a turn with tools counts as a reply. "No saved thinking" is normal for replies
   of another provider, and for the "Compacted conversation." that VS Code itself writes in Local chats after `/compact` and sends after a restart

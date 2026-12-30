@@ -53,9 +53,9 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
   private requests = 0;
 
   /**
-   * The replies that the log has warned about, because their thinking is missing.
+   * What the log has warned about in requests, so that it does so only once.
    */
-  private readonly warnedReplies = new Set<string>();
+  private readonly warned = new Set<string>();
 
   /**
    * The utility models that were last logged as missing.
@@ -127,7 +127,7 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
     progress: Progress<LanguageModelResponsePart>,
     token: CancellationToken,
   ): Promise<void> {
-    const log = new RequestLog(this.log, ++this.requests, this.warnedReplies);
+    const log = new RequestLog(this.log, ++this.requests, this.warned);
     const { requestInitiator } = options as HostRequestOptions;
     const harness = harnessOf(requestInitiator);
     const abort = new AbortController();

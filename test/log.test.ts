@@ -229,6 +229,75 @@ describe("the log", () => {
     });
   });
 
+  describe("the status of ChatGPT's tool calls", () => {
+    const LOGIN = {
+      api: "openai-codex-responses",
+      provider: "openai-codex",
+      model: "gpt-6.2-sol",
+    };
+
+    /**
+     * Lets ChatGPT answer with a tool call for each `status`. If they aren't
+     * `copied`, OMP's own copy of the items is missing.
+     */
+    const reply = async (statuses: Array<string | undefined>, extra: object = LOGIN, copied: boolean = true) => {
+      const content = statuses.map((_, index) => ({ ...CALL, id: `call_${index}|fc_${index}` }));
+      const items = statuses.map((status, index) => ({
+        type: "function_call",
+        status: status,
+        call_id: `call_${index}`,
+      }));
+      gateway.replies = [
+        {
+          events: replyEvents([TEXT, ...content], {
+            ...extra,
+            ...(copied ? { providerPayload: { items: items } } : {}),
+          }),
+        },
+      ];
+      await client.chat(model, [user("Go")]);
+      return /tool calls (.*), input/.exec(client.logs.findLast((entry) => entry.includes("Reply: "))!)?.[1];
+    };
+
+    const warnings = () => client.logs.filter((_, index) => client.levels[index] === "warn");
+
+    it("is only in the debug message if it is the usual one", async () => {
+      expect(await reply(["completed", "completed"])).toBe("2 (completed)");
+      expect(warnings()).toEqual([]);
+    });
+
+    it("is a warning if it is another one or missing, once for each", async () => {
+      const warning = (number: number, status: string) =>
+        `[chat request#${number}] Unexpected status of tool calls from openai-codex/gpt-6.2-sol: ${status} (expected completed). The model may lose its earlier thinking after such calls.`;
+      expect(await reply(["completed", "incomplete", undefined])).toBe("3 (completed, incomplete, none)");
+      expect(warnings()).toEqual([warning(1, "incomplete"), warning(1, "none")]);
+      expect(await reply([undefined, "incomplete"])).toBe("2 (none, incomplete)");
+      expect(warnings()).toHaveLength(2);
+    });
+
+    it("is a warning if nobody knows it, because OMP's own copy of the items is missing", async () => {
+      expect(await reply(["completed"], LOGIN, false)).toBe("1 (unknown)");
+      expect(warnings()).toEqual([expect.stringContaining(": unknown (expected completed).")]);
+    });
+
+    it("is a warning too if debug messages are hidden", async () => {
+      client.log.logLevel = 3;
+      await reply([undefined]);
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it("is no warning if the reply was cut off, because its tool calls are not run", async () => {
+      expect(await reply(["incomplete"], { ...LOGIN, stopReason: "length" })).toBe("0");
+      expect(warnings()).toEqual([]);
+    });
+
+    it("isn't mentioned without tool calls or for other logins", async () => {
+      expect(await reply([])).toBe("0");
+      expect(await reply([undefined], { api: "openai-responses", provider: "openai" })).toBe("1");
+      expect(warnings()).toEqual([]);
+    });
+  });
+
   describe("thinking that can't be restored", () => {
     const NOT_SAVED =
       "no saved thinking found. Possible causes: written by another provider or VS Code itself, ended with an error, text changed, or saved thinking deleted or from an older version.";

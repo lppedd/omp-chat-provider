@@ -5,6 +5,7 @@ import type { MissingReason, RestoredStates } from "./savedStates.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { describeError, isDebugging } from "../log.ts";
 import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
+import { callId, CODEX_API } from "./codexHistory.ts";
 import { FOREIGN_TURN } from "./convert.ts";
 import { harnessOf } from "./host.ts";
 import { isMarker, isOpaque, markerState, thinkingState, toEntry } from "./replay.ts";
@@ -28,8 +29,8 @@ const MISSING_REASONS: Record<MissingReason, string> = {
  * Every message therefore has the number of its request, which is not a number of the chat.
  *
  * People paste logs into public issues. Never log the text of a chat, thinking, names or
- * input of tools, or the token. Only the error messages of providers, and their reasons for
- * dropping thinking, are logged as they are.
+ * input of tools, or the token. Only the error messages of providers, their reasons for
+ * dropping thinking, and the `status` of tool calls are logged as they are.
  */
 export class RequestLog {
   private readonly startedAt = Date.now();
@@ -37,8 +38,8 @@ export class RequestLog {
   private answered = false;
 
   /**
-   * `warned` has the keys of the replies that a warning was already about. All requests
-   * share it, because each one has the same replies again.
+   * `warned` has what a warning was already about: the keys of replies, and each unusual
+   * `status` of tool calls. All requests share it, because later ones have the same again.
    */
   constructor(
     private readonly log: LogOutputChannel,
@@ -184,8 +185,12 @@ export class RequestLog {
    * The account is OMP's number for it, if the gateway says which one it was. OMP doesn't
    * send Claude's thinking on to another account, so this explains why a model may not
    * get it.
+   *
+   * The `status` of tool calls is only there for a ChatGPT login, see `noteCallStatus`.
    */
   reply(message: AssistantMessage): void {
+    const statuses = callStatuses(message);
+    this.unusualStatus(message, statuses);
     this.debug(() => {
       const count = (...types: string[]): number =>
         message.content.filter((block) => types.includes(block.type)).length;
@@ -199,11 +204,33 @@ export class RequestLog {
         `fingerprint ${hiddenData(message.content.map(toEntry))}`,
         `thinking blocks ${count("thinking", "redactedThinking")}`,
         `dropped thinking ${droppedThinking(message)}`,
-        `tool calls ${count("toolCall")}`,
+        `tool calls ${count("toolCall")}${statuses.length === 0 ? "" : ` (${statuses.join(", ")})`}`,
         `input tokens ${tokens("input") + tokens("cacheRead") + tokens("cacheWrite")} (cached ${tokens("cacheRead")})`,
         `output tokens ${tokens("output")}`,
       ].join(", ");
     });
+  }
+
+  /**
+   * Warns about tool calls of a ChatGPT login with another `status` than the usual one,
+   * because then the workaround in `codexHistory.ts` may not help.
+   *
+   * It does so once for each such `status`, because all later replies probably have it too.
+   * The debug message about each reply always has it.
+   */
+  private unusualStatus(message: AssistantMessage, statuses: readonly string[]): void {
+    for (const status of statuses) {
+      const key = `status ${status}`;
+
+      if (status !== "completed" && !this.warned.has(key)) {
+        this.warned.add(key);
+        this.log.warn(
+          this.line(
+            `Unexpected status of tool calls from ${message.provider}/${message.model}: ${status} (expected completed). The model may lose its earlier thinking after such calls.`,
+          ),
+        );
+      }
+    }
   }
 
   /**
@@ -273,6 +300,30 @@ function droppedThinking(message: AssistantMessage): string {
   const reasons = Map.groupBy(dropped, (entry) => nonEmptyString(entry["reason"]) ?? "unknown");
   const counts = [...reasons].map(([reason, entries]) => `${reason} ${entries.length}`);
   return `${dropped.length} (${counts.join(", ")})`;
+}
+
+/**
+ * The `status` of the tool calls of a ChatGPT login, each value once. It is empty for other logins.
+ *
+ * Two values are not from ChatGPT:
+ * - `none`: the call has no `status`.
+ * - `unknown`: OMP's own copy of the items, which is the only place with the `status`, lacks
+ *   the call. The next requests then say `completed`, but that is only a guess.
+ */
+function callStatuses(message: AssistantMessage): string[] {
+  if (message.api !== CODEX_API) {
+    return [];
+  }
+
+  const payload = message["providerPayload"];
+  const items = isRecord(payload) && Array.isArray(payload["items"]) ? payload["items"].filter(isRecord) : [];
+  const statuses = message.content
+    .filter((block) => block.type === "toolCall")
+    .map((call) => {
+      const item = items.find((entry) => entry["type"] === "function_call" && entry["call_id"] === callId(call));
+      return item === undefined ? "unknown" : (nonEmptyString(item["status"]) ?? "none");
+    });
+  return [...new Set(statuses)];
 }
 
 /**
