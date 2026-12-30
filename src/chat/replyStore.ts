@@ -218,7 +218,9 @@ async function copyAtOnce(source: string, target: string): Promise<void> {
 
 /**
  * Whether a folder is one that `copyAtOnce` is still filling, or couldn't finish.
- * The folders of conversations are named by `digest`, which never contains a dot.
+ * Its name has a dot, which `copyAtOnce` puts between the name of the conversation's folder
+ * and a random id.
+ * The conversations' own folders have none, because `digest` returns only letters and digits.
  */
 function isTemporary(name: string): boolean {
   return name.includes(".");
