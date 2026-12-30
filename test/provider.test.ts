@@ -1,7 +1,8 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
-import { appendFile, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { appendFile, cp, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -535,6 +536,70 @@ describe("the chat provider", () => {
         }
 
         expect(client.logs.filter((entry) => entry.includes("Could not"))).toEqual([]);
+      });
+
+      it("are found by all requests that a fork starts with at once", async () => {
+        let history: Message[] = [];
+
+        // Copying only a few would be too fast for the others to notice.
+        for (let index = 0; index < 20; index++) {
+          const messages = [...history, ask("Go")];
+          const content = [
+            { ...THINKING, thinkingSignature: `${index}` },
+            { type: "text", text: `${index}` },
+          ];
+          history = [...messages, await reply(content, messages)];
+        }
+
+        const requests = [1, 2, 3];
+        gateway.replies = requests.map(() => textReply("Next"));
+        await Promise.all(requests.map(async () => client.chat(model, [...history, ask("Next")], inChat("fork"))));
+
+        for (const request of sent().slice(-requests.length)) {
+          const replies = request.context.messages.filter((message: { role: string }) => message.role === "assistant");
+          expect(
+            replies.map(
+              (message: { content: Array<{ thinkingSignature?: string }> }) => message.content[0]!.thinkingSignature,
+            ),
+          ).toEqual(Array.from({ length: 20 }, (_, index) => `${index}`));
+        }
+
+        // The folders of the chat and its fork.
+        expect(await readdir(join(storage, "replies"))).toHaveLength(2);
+        expect(client.logs.join()).not.toContain("Could not");
+      });
+
+      // Windows has no named pipes in folders.
+      it.skipIf(process.platform === "win32")("are found in a fork after copying them was interrupted", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const history = [...first, ask("Next")];
+        const [chat] = await readdir(join(storage, "replies"));
+        // Copying a named pipe fails.
+        const pipe = join(storage, "replies", chat!, "pipe");
+        execFileSync("mkfifo", [pipe]);
+        gateway.replies = [];
+        await expect(client.chat(model, history, inChat("fork"))).rejects.toThrow("no reply scripted");
+        expect(client.logs.join()).toContain("Could not copy the saved reasoning for a forked chat");
+        await rm(pipe);
+        expect(await signatures(history, "fork")).toEqual(["one"]);
+      });
+
+      it("are copied from the chat, and not from a copy that was interrupted", async () => {
+        const first = await answered("one", [ask("Go")]);
+        const [chat] = await readdir(join(storage, "replies"));
+        const folder = join(storage, "replies", chat!);
+        const earlier = await readdir(folder);
+        const history = [...first, ask("Again")];
+        const content = [
+          { ...THINKING, thinkingSignature: "two" },
+          { type: "text", text: "Done again." },
+        ];
+        const second = await reply(content, history);
+        // It has only the newest reply, and its name makes it the first one to be searched.
+        const interrupted = join(storage, "replies", "0.interrupted");
+        await cp(folder, interrupted, { recursive: true });
+        await rm(join(interrupted, earlier[0]!));
+        expect(await signatures([...history, second, ask("Next")], "fork")).toEqual(["one", "two"]);
       });
 
       it("are found in a fork after a turn that is longer than what is saved of it", async () => {

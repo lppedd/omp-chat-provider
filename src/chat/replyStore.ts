@@ -12,8 +12,8 @@
  */
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
-import { createHash } from "node:crypto";
-import { appendFile, cp, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile, cp, mkdir, readdir, readFile, rename, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
 import { IExtensionContext, ILog } from "../injectionTokens.ts";
@@ -86,9 +86,10 @@ export class ReplyStore {
     for (const name of await this.list()) {
       const directory = join(this.root, name);
 
-      if ((await this.read(join(directory, file))).some(isSame)) {
+      // A folder with a dot is a copy that isn't complete.
+      if (!name.includes(".") && (await this.read(join(directory, file))).some(isSame)) {
         try {
-          await cp(directory, this.directory(conversation), { recursive: true });
+          await copyAtOnce(directory, this.directory(conversation));
         } catch (error) {
           this.log.warn(`[chat] Could not copy the saved reasoning for a forked chat: ${describeError(error)}`);
         }
@@ -190,6 +191,25 @@ export class ReplyStore {
 
   private directory(conversation: string): string {
     return join(this.root, digest(conversation));
+  }
+}
+
+/**
+ * Copies a folder under another name first, so that it only appears once it is complete.
+ * Otherwise, another request could read it too early.
+ * And if VS Code was closed meanwhile, the rest would never be copied, because `has` finds
+ * the folder. Now only the incomplete copy stays, until `prune` deletes it.
+ */
+async function copyAtOnce(source: string, target: string): Promise<void> {
+  const temporary = `${target}.${randomUUID()}`;
+
+  try {
+    await cp(source, temporary, { recursive: true });
+    // This fails if another request was faster, and then nothing is left to copy.
+    // On Windows, it also fails while a virus scanner has one of the files open.
+    await rename(temporary, target).catch(async () => cp(temporary, target, { recursive: true, force: false }));
+  } finally {
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
