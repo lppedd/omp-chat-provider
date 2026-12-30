@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart } from "vscode";
 import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
+import { noteCallStatus } from "./codexHistory.ts";
 import { thinkingPart } from "./host.ts";
 import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
@@ -123,7 +124,7 @@ export class ResponseWriter {
         break;
 
       case "done":
-        this.finish(event.message);
+        this.finish(noteCallStatus(event.message));
         break;
 
       case "ignored":

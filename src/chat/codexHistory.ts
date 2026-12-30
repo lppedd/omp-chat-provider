@@ -14,8 +14,42 @@
  *
  * Once the oldest supported OMP adds the `status` itself, this file can go.
  */
-import type { WireBlock, WireMessage } from "../gateway/protocol.ts";
+import type { AssistantMessage, WireBlock, WireMessage } from "../gateway/protocol.ts";
 import { isRecord } from "../shared.ts";
+
+/**
+ * The API that OMP uses for a ChatGPT login.
+ */
+const CODEX_API = "openai-codex-responses";
+
+/**
+ * Notes the `status` of a new reply's tool calls in `codexStatus`, to be saved with them.
+ *
+ * It is only in OMP's own copy of the items, which we don't save.
+ * We have never seen what ChatGPT really sends, but expect it to be `completed`. So only
+ * another value is noted, or `null` if there is none. A saved call would otherwise need an
+ * extra thinking part in the Copilot harness, see `isOpaque`.
+ */
+export function noteCallStatus(reply: AssistantMessage): AssistantMessage {
+  const payload = reply["providerPayload"];
+
+  if (reply.api !== CODEX_API || !isRecord(payload) || !Array.isArray(payload["items"])) {
+    return reply;
+  }
+
+  const items = payload["items"].filter(isRecord).filter((item) => item["type"] === "function_call");
+  const unusual = new Map(
+    items.filter((item) => item["status"] !== "completed").map((item) => [item["call_id"], item["status"] ?? null]),
+  );
+  return {
+    ...reply,
+    content: reply.content.map((block) =>
+      block.type === "toolCall" && unusual.has(callId(block))
+        ? { ...block, codexStatus: unusual.get(callId(block)) }
+        : block,
+    ),
+  };
+}
 
 /**
  * Gives replies with tool calls that were written with a ChatGPT login a `providerPayload`:
@@ -54,7 +88,7 @@ export function addCodexItems(messages: readonly WireMessage[]): WireMessage[] {
     ids.forEach((id) => known.add(id));
 
     if (
-      message["api"] !== "openai-codex-responses" ||
+      message["api"] !== CODEX_API ||
       repeated ||
       !message.content.some(isValidCall) ||
       message.content.some(isBlank)
@@ -125,7 +159,8 @@ function toItem(block: WireBlock): object[] {
       return [
         {
           type: "function_call",
-          status: "completed",
+          // `null` means that ChatGPT sent none, see `noteCallStatus`.
+          status: block["codexStatus"] === undefined ? "completed" : (block["codexStatus"] ?? undefined),
           call_id: callId(block),
           namespace: block["namespace"],
           name: block["name"],

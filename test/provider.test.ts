@@ -227,6 +227,35 @@ describe("the chat provider", () => {
       });
     }
 
+    for (const [harness, toHistory] of Object.entries(history)) {
+      it(`returns an unusual status of ChatGPT's tool calls, or none, in the ${harness} harness`, async () => {
+        const content = [CALL, { ...CALL, id: "call_2|fc_2" }, { ...CALL, id: "call_3|fc_3" }];
+        const statuses = ["incomplete", undefined, "completed"];
+        gateway.replies = [
+          {
+            events: replyEvents(content, {
+              api: "openai-codex-responses",
+              provider: "openai-codex",
+              providerPayload: {
+                type: "openaiResponsesHistory",
+                items: statuses.map((status, index) => ({
+                  type: "function_call",
+                  status: status,
+                  call_id: `call_${index + 1}`,
+                })),
+              },
+            }),
+          },
+          textReply("Done"),
+        ];
+        const parts = await client.chat(model, [user("Go")], { tools: [TOOL] });
+        const results = calls(parts).map((call) => toolResult(call.callId, "contents"));
+        await client.chat(model, [user("Go"), toHistory(parts), ...results], { tools: [TOOL] });
+        const { items } = sent()[1].context.messages[1].providerPayload;
+        expect(items.map((item: { status?: string }) => item.status)).toEqual(statuses);
+      });
+    }
+
     it.each([
       ["an API key", { api: "openai-responses", provider: "openai" }, "Looking."],
       ["a ChatGPT login if a text is blank", { api: "openai-codex-responses", provider: "openai-codex" }, "\n\n"],

@@ -280,9 +280,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   such call. OMP's developers [measured this](https://github.com/can1357/oh-my-pi/pull/21228) with a real account, and that the `status` alone
   prevents it. We only tried it with a scripted ChatGPT. Replies with a blank text, or with the id of an earlier tool call, are still left to OMP,
   because it would treat their items wrong. So the reasoning after them can still be lost.
-- **We always send `completed` as this `status`, which is an assumption.** It is what we expect ChatGPT to send for finished calls and texts, but
-  we haven't seen it with a real account. If ChatGPT sends something else, GPT-6.2 would probably drop the reasoning as before. The real value is in
-  `providerPayload.items` of OMP's reply, which we don't save.
+- **The `status` of a tool call is the one that ChatGPT sent**, from OMP's own copy of the items. We expect it to be `completed`, but haven't seen it
+  with a real account. So only another value is saved, or that there was none (`noteCallStatus`). For texts, we always send `completed`, as OMP does
+  when it builds them itself (source).
 - **The reasoning is only lost when OMP sends the whole history** after requests with only what was new. It does so after a restart of the gateway, a
   stopped reply, a request of a subagent, or when its connection has expired, and in Copilot chats when their tools change, as early as the second
   message (all live). It may happen much more often: if ChatGPT's texts have an empty list `logprobs`, OMP does it after each answer (live, but
