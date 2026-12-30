@@ -591,6 +591,9 @@ describe("the chat provider", () => {
         vi.mocked(failing).mockClear().mockRejectedValueOnce(new Error("EPERM"));
         expect(await signatures([...first, ask("Next")], "fork")).toEqual(["one"]);
         expect(failing).toHaveBeenCalled();
+        // The disk may be full, so the incomplete copy is deleted before the second attempt.
+        const lastCall = (mocked: typeof cp | typeof rm) => vi.mocked(mocked).mock.invocationCallOrder.at(-1);
+        expect(lastCall(rm)).toBeLessThan(lastCall(cp)!);
         expect(await readdir(join(storage, "replies"))).toHaveLength(2);
         expect(client.logs.join()).not.toContain("Could not");
       });
