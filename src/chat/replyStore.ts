@@ -86,8 +86,8 @@ export class ReplyStore {
     for (const name of await this.list()) {
       const directory = join(this.root, name);
 
-      // A folder with a dot is a copy that isn't complete.
-      if (!name.includes(".") && (await this.read(join(directory, file))).some(isSame)) {
+      // An incomplete copy may lack some of the replies.
+      if (!isTemporary(name) && (await this.read(join(directory, file))).some(isSame)) {
         try {
           await copyAtOnce(directory, this.directory(conversation));
         } catch (error) {
@@ -214,6 +214,14 @@ async function copyAtOnce(source: string, target: string): Promise<void> {
   } finally {
     await rm(temporary, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
+}
+
+/**
+ * Whether a folder is one that `copyAtOnce` is still filling, or couldn't finish.
+ * The folders of conversations are named by `digest`, which never contains a dot.
+ */
+function isTemporary(name: string): boolean {
+  return name.includes(".");
 }
 
 /**
