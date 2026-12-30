@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-> [!WARNING]
-> **Start new chats after this update, and don't go on with older ones.** In chats from version 0.7.0 or earlier, the model can no longer
+> ⚠️ **Start new chats after this update, and don't go on with older ones.** In chats from version 0.7.0 or earlier, the model can no longer
 > see what it was thinking before its earlier answers. It still sees your messages and the answers themselves. This happens when VS Code
 > reopens a Copilot chat, for example after a restart, and in Local chats in Ask mode or when VS Code summarizes them. Copilot chats from
 > before 0.7.0 can't be opened at all.
@@ -15,12 +14,12 @@ Chats:
 
 - **Models keep their earlier thinking in many more cases.** [Known limits](README.md#known-limits) has the few that are left. Before, models
   could lose it, or even get that of another answer:
-  - in Copilot chats that VS Code had reopened, for example after a restart, with OpenAI models or if several answers had the same text, such
+  - In Copilot chats that VS Code had reopened, for example after a restart, with OpenAI models or if several answers had the same text, such
     as "Done."
-  - with GPT-6.2 and newer and a ChatGPT login, after a tool call, for example if you had restarted the gateway or stopped an answer
-  - in Copilot chats that you forked
-  - in Local chats in Ask mode, or if you had stopped an answer
-  - in chats that VS Code summarized
+  - With GPT-6.2 and newer and a ChatGPT login, after a tool call, for example if you had restarted the gateway or stopped an answer.
+  - In Copilot chats that you forked.
+  - In Local chats in Ask mode, or if you had stopped an answer.
+  - In chats that VS Code summarized.
 - **Check Saved Thinking**, a new entry in the extension's menu, shows how much space the saved thinking takes, and can delete it.
 - **Chats with some models can get longer before VS Code summarizes them**, such as Claude Haiku 5.5, and most newer GPT models with an API
   key of OpenAI or a ChatGPT login. With Claude Haiku 5.5, this now happens at about 80,000 tokens instead of 40,000. VS Code also shows a
