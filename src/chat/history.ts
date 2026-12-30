@@ -9,7 +9,7 @@ import type { LanguageModelChatRequestMessage } from "vscode";
 import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
-import { LanguageModelChatMessageRole } from "vscode";
+import { LanguageModelChatMessageRole, LanguageModelToolCallPart } from "vscode";
 import { callsOf, textOf } from "./convert.ts";
 import { comparableCallId, markerState, thinkingState } from "./replay.ts";
 import { digest } from "./replyStore.ts";
@@ -57,6 +57,28 @@ const SUMMARY_IN_REPLY = /<summary>(.*?)(?:<\/summary>|$)/s;
  * it, unless the model has repeated it from the summary before.
  */
 const SUMMARY_HINT = /If you need specific details from before compaction.*/s;
+
+/**
+ * The message with which the Copilot harness says that something in the background is done,
+ * such as a subagent (live, VS Code 1.151.1).
+ * It must be the whole message, because the user can write this tag too.
+ * What they write starts with `TIME`, except during a turn.
+ */
+const NOTIFICATION = /^\s*<system_notification>.*<\/system_notification>\s*$/s;
+
+/**
+ * The tools that the Copilot harness calls itself after a notification (live for `read_agent`
+ * and `read_bash`, source for `read_powershell`, VS Code 1.151.1).
+ */
+const READ_TOOLS = /^read_(?:agent|bash|powershell)$/;
+
+/**
+ * The id of a tool call that the Copilot harness has added itself (live, VS Code 1.151.1).
+ * The ids of models usually look different, such as `call_1` or `toolu_1`.
+ * So if a model answers a notification itself, its call isn't taken for one of Copilot's.
+ * Only for Cursor's models, OMP can make up such an id too (source).
+ */
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /**
  * How long a trail is: a reply and up to 100 messages before it.
@@ -136,6 +158,30 @@ export async function readHistory(
   }
 
   return replies;
+}
+
+/**
+ * Whether the Copilot harness has written a reply itself.
+ *
+ * When a subagent or a command in the background is done, it adds a notification, a tool
+ * call that reads the result, and that result (live, VS Code 1.151.1).
+ * The call looks like a reply of the model, but it never had any thinking.
+ *
+ * `messages` must come from the Copilot harness, because no other adds such calls.
+ */
+export function isByCopilot(
+  reply: LanguageModelChatRequestMessage,
+  messages: readonly LanguageModelChatRequestMessage[],
+): boolean {
+  const [call, ...others] = reply.content;
+  const before = messages[messages.indexOf(reply) - 1];
+  return (
+    call instanceof LanguageModelToolCallPart &&
+    others.length === 0 &&
+    READ_TOOLS.test(call.name) &&
+    UUID.test(call.callId) &&
+    NOTIFICATION.test(textOf(before?.content ?? []))
+  );
 }
 
 /**
