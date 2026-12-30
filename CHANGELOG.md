@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 > ⚠️ **Start new chats after this update, and don't go on with older ones.** In chats from version 0.7.0 or earlier, the model can no longer
 > see what it was thinking before its earlier answers. It still sees your messages and the answers themselves. This happens when VS Code
