@@ -698,16 +698,13 @@ function script(body: AnthropicRequest, number: number): { blocks: ScriptedBlock
     replies.findLastIndex(
       (reply) => !Array.isArray(reply.content) || !reply.content.some((block) => block.type === "tool_use"),
     );
-  const thinking: ScriptedBlock[] =
-    body.thinking !== undefined && body.thinking.type !== "disabled"
-      ? [
-          {
-            type: "thinking",
-            thinking: `${THOUGHT} ${number}`,
-            signature: signature(number),
-          },
-        ]
-      : [];
+  const thought: ScriptedBlock = {
+    type: "thinking",
+    thinking: `${THOUGHT} ${number}`,
+    signature: signature(number),
+  };
+  // Two blocks, because VS Code could show them as separate groups.
+  const thinking = body.thinking !== undefined && body.thinking.type !== "disabled" ? [thought, thought] : [];
 
   const latest = body.messages.slice(body.messages.findLastIndex((message) => message.role === "assistant") + 1);
 
@@ -790,10 +787,12 @@ function halves(text: string): string[] {
  * The numbers of the requests whose thinking a request returns, in the order of the chat.
  */
 export function thoughtNumbers(body: AnthropicRequest): number[] {
-  return body.messages
+  const numbers = body.messages
     .flatMap((message) => (typeof message.content === "string" ? [] : message.content))
     .filter((block) => block.type === "thinking")
     .map((block) => Number(block.thinking?.slice(THOUGHT.length + 1)));
+  // Each reply has two blocks with the same number.
+  return [...new Set(numbers)];
 }
 
 /**
@@ -811,9 +810,14 @@ export function reasoningProblems(requests: readonly AnthropicRequest[]): string
       const thinking = message.content.filter((block) => block.type === "thinking");
       const [first] = thinking;
       const valid =
-        thinking.length === 1 &&
-        message.content[0] === first &&
-        first?.signature === signature(Number(first?.thinking?.slice(THOUGHT.length + 1)));
+        thinking.length === 2 &&
+        first?.signature === signature(Number(first?.thinking?.slice(THOUGHT.length + 1))) &&
+        thinking.every(
+          (block, index) =>
+            message.content[index] === block &&
+            block.thinking === first?.thinking &&
+            block.signature === first?.signature,
+        );
 
       if (!valid) {
         problems.push(`request ${number + 1}, message ${position}: ${JSON.stringify(message.content).slice(0, 300)}`);

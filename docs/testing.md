@@ -64,7 +64,7 @@ Last run with VS Code 1.151.1 and 1.151.0, the oldest version allowed, and OMP 1
 
 - Entering the token, the model list, and changes of the address and the utility model in `settings.json`.
 - Chats with several turns and two tool rounds per turn in the Local and Copilot harnesses, with every Claude thinking signature returned
-  exactly.
+  exactly. In Local, blocks of thinking that follow each other appear as one group.
 - The Copilot chat again after Copilot reopened it, and after a restart of VS Code, with the reasoning of all turns intact. The test also
   checks that Copilot did strip the reasoning, so that it cannot pass by accident. Three answers have the same text, after one of the
   messages was edited and sent again, and each gets its own reasoning back.

@@ -28,6 +28,8 @@ Chats:
 - Chats with Claude no longer get stuck with an error on every message after VS Code has changed the text of an earlier answer.
 - Copilot chats get a title even if the Utility Small Model thinks first.
 - Copilot chats no longer show an empty "Finished thinking" before a tool call with models such as DeepSeek.
+- Local chats no longer split the model's thinking into several "Finished thinking" in a row. It is now a single one until the next text or tool
+  call, as in Copilot chats.
 - Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get the instructions that VS
   Code has for these models.
 - If tools are added during a chat with GPT-5.4 or newer, the next message can cost less, because the provider doesn't have to charge the chat so

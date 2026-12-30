@@ -89,6 +89,16 @@ describe("the chat provider", () => {
       { type: "text", text: "Two." },
       CALL,
     ],
+    "thinking in several blocks": [
+      THINKING,
+      {
+        ...THINKING,
+        thinking: "Look again.",
+        thinkingSignature: "sig-2",
+      },
+      { type: "text", text: "Reading." },
+      CALL,
+    ],
     "unsigned thinking": [{ type: "thinking", thinking: "raw", summary: false }, CALL],
     "signature on the tool call": [
       { ...CALL, thoughtSignature: "gemini-sig" },
@@ -99,6 +109,7 @@ describe("the chat provider", () => {
 
   describe("reasoning replay", () => {
     const history = { Local: localHistory, Copilot: copilotHistory };
+    const initiators: Record<string, string> = { Local: "github.copilot-chat", Copilot: "core" };
 
     for (const [harness, toHistory] of Object.entries(history)) {
       for (const [name, content] of Object.entries(rounds)) {
@@ -123,7 +134,8 @@ describe("the chat provider", () => {
             },
             textReply("Done"),
           ];
-          const first = await client.chat(model, [system("Be brief"), user("Go")], { tools: [TOOL] });
+          const options = { tools: [TOOL], requestInitiator: initiators[harness] };
+          const first = await client.chat(model, [system("Be brief"), user("Go")], options);
           expect(text(first)).toBe(content.map((block) => (block["type"] === "text" ? block["text"] : "")).join(""));
           await client.chat(
             model,
@@ -133,7 +145,7 @@ describe("the chat provider", () => {
               toHistory(first),
               ...calls(first).map((call) => toolResult(call.callId, "contents")),
             ],
-            { tools: [TOOL] },
+            options,
           );
           const replayed = sent()[1].context.messages[1];
           expect(replayed).toMatchObject({
@@ -157,6 +169,34 @@ describe("the chat provider", () => {
         });
       }
     }
+
+    // In Local chats, VS Code starts a new group after an empty thinking part.
+    // A blank line without thinking before it could show up as an empty group.
+    it.each([
+      ["a blank line in the Local harness, but only after other thinking", "Local", "\n\n"],
+      ["an empty part in the Copilot harness", "Copilot", ""],
+      ["an empty part for other extensions", "Other", ""],
+    ])("ends a block of thinking with %s", async (_name, harness, end) => {
+      const thought = (value: string) => ({
+        ...THINKING,
+        thinking: value,
+        thinkingSignature: `sig-${value}`,
+      });
+      const signed = { ...CALL, thoughtSignature: "gemini-sig" };
+      const content = [
+        ...[REDACTED, thought("A"), REDACTED, thought("B"), { type: "text", text: "T" }],
+        ...[REDACTED, thought("C"), signed, { ...signed, id: "call_2" }],
+      ];
+      gateway.replies = [{ events: replyEvents(content) }];
+      const parts = await client.chat(model, [user("Go")], {
+        tools: [TOOL],
+        requestInitiator: initiators[harness] ?? "someone.else",
+      });
+      const shown = parts.flatMap((part) =>
+        part instanceof LanguageModelDataPart ? [] : "value" in part ? [part.value] : ["call"],
+      );
+      expect(shown).toEqual(["", "A", end, end, "B", end, "T", "", "C", end, end, "call", "", "call"]);
+    });
 
     for (const [harness, toHistory] of Object.entries(history)) {
       it(`gives tool calls of a ChatGPT login the status that OMP leaves out, in the ${harness} harness`, async () => {
@@ -189,7 +229,7 @@ describe("the chat provider", () => {
         const options = {
           tools: [TOOL],
           modelOptions: { _conversationId: "chat" },
-          requestInitiator: harness === "Local" ? "github.copilot-chat" : "core",
+          requestInitiator: initiators[harness],
         };
         const first = await client.chat(model, chat, options);
         chat.push(toHistory(first), ...calls(first).map((call) => toolResult(call.callId, "contents")));

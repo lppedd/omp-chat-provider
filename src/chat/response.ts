@@ -1,5 +1,6 @@
 import type { LanguageModelResponsePart } from "vscode";
 import type { AssistantMessage, StreamEvent, WireBlock } from "../gateway/protocol.ts";
+import type { Harness } from "./host.ts";
 import type { ReplayEntry, ReplayState, ReplayTurn } from "./replay.ts";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -45,6 +46,11 @@ export class ResponseWriter {
   private readonly reportedImages = new Set<number>();
 
   /**
+   * Whether the newest thing that the user sees of the reply is thinking.
+   */
+  private endsWithThinking = false;
+
+  /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
@@ -63,11 +69,14 @@ export class ResponseWriter {
    *
    * `ownLimit` tells that the caller asked for an output limit of its own. An answer that
    * ends there is what it wanted.
+   *
+   * `harness` is where the reply is shown, because the two group thinking in different ways.
    */
   constructor(
     private readonly report: (part: LanguageModelResponsePart) => void,
     private readonly chat: string | undefined,
     private readonly ownLimit: boolean,
+    private readonly harness: Harness | undefined,
   ) {}
 
   /**
@@ -142,6 +151,7 @@ export class ResponseWriter {
 
     const text = this.shownText(index) + value;
     this.shown.set(index, text);
+    this.endsWithThinking = kind === "thinking";
 
     if (kind === "text") {
       const started = this.entries.get(index)?.block;
@@ -223,6 +233,7 @@ export class ResponseWriter {
             isRecord(block["arguments"]) ? block["arguments"] : {},
           ),
         );
+        this.endsWithThinking = false;
       }
     }
   }
@@ -260,8 +271,8 @@ export class ResponseWriter {
 
   /**
    * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
-   * an empty thinking part, for the Copilot harness. This happens again if the block has
-   * changed since.
+   * a thinking part without text, mainly for the Copilot harness. This happens again if the
+   * block has changed since.
    */
   private carry(block: WireBlock, index: number): void {
     const entry = toEntry(block, index);
@@ -269,8 +280,14 @@ export class ResponseWriter {
     this.entries.set(index, entry);
 
     if (isNew && isOpaque(block)) {
+      // In Local chats, VS Code shows the thinking after an empty part as a new group (live,
+      // VS Code 1.151.1), so each block would be a group of its own.
+      // With a blank line instead, blocks that follow each other are one group, as in Copilot
+      // chats, and the heading of the next block starts on a new line.
+      // If there is no thinking before it, the blank line could appear as an empty group.
+      const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
       this.reportThinking(
-        "",
+        value,
         index,
         thinkingMetadata({
           reply: this.reply,
@@ -301,6 +318,7 @@ export class ResponseWriter {
 
     if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(index)) {
       this.reportedImages.add(index);
+      this.endsWithThinking = false;
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
