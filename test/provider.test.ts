@@ -202,8 +202,9 @@ describe("the chat provider", () => {
       ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
       ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
     ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
-      const events = replyEvents([THINKING, CALL]);
-      const start = events.findIndex((event) => (event as { type: string }).type === "toolcall_start");
+      // The second call has no thinking right before it, so nothing more is sent for it.
+      const events = replyEvents([THINKING, CALL, { ...CALL, id: "call_2" }]);
+      const start = events.findLastIndex((event) => (event as { type: string }).type === "toolcall_start");
       gateway.replies = [{ events: events.slice(0, start + 1), hang: true }];
       const options = { tools: [TOOL], requestInitiator: initiators[harness] };
       const parts = await client.chat(model, [user("Go")], options, stopSoon());

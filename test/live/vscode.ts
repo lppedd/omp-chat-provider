@@ -310,6 +310,12 @@ try {
   await local.turn("Look around.");
   await local.turn("Look around again.");
   pass("Local harness: reasoning intact over two turns");
+  // VS Code can show the end of a reply a moment after it is complete.
+  await until("the last answer in Local", () =>
+    window.page.evaluate(
+      `[...document.querySelectorAll('.interactive-response')].at(-1).innerText.includes(${JSON.stringify(ANSWER)})`,
+    ),
+  );
   const groups = await window.page.evaluate(
     "[...document.querySelectorAll('.interactive-response')].at(-1).querySelectorAll('.chat-persistent-reasoning').length",
   );

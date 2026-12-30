@@ -99,8 +99,8 @@ export const ANSWER = "All steps are done.";
 export const UTILITY_ANSWER = "Scripted utility answer";
 
 /**
- * How all its thinking starts. The number of the request follows, from which
- * `reasoningProblems` works out the signature.
+ * How all its thinking starts. The number of the request follows, and with Claude also a
+ * letter for the block. From these, `reasoningProblems` works out the signature.
  */
 export const THOUGHT = "Scripted thought";
 
