@@ -104,7 +104,8 @@ export async function startWindow(options: WindowOptions) {
  */
 async function launch(options: LaunchOptions) {
   const { binary, workspace, directories, profile } = options;
-  const driverPort = 20000 + Math.floor(Math.random() * 20000);
+  // Linux gives ports from 32768 on to any program that opens a connection.
+  const driverPort = 20000 + Math.floor(Math.random() * 10000);
   const debugPort = driverPort + 1;
   const child = spawn(
     binary,
