@@ -52,6 +52,25 @@ describe("the chat provider", () => {
   const sent = () =>
     gateway.requests.filter((request) => request.path === "/v1/pi/stream").map((request) => request.body);
 
+  /**
+   * A token for a request that the user stops after a moment.
+   */
+  const stopSoon = () => {
+    const token = {
+      isCancellationRequested: false,
+      onCancellationRequested: (listener: () => void) => {
+        setTimeout(() => {
+          token.isCancellationRequested = true;
+          listener();
+        }, 100);
+
+        return { dispose() {} };
+      },
+    };
+
+    return token;
+  };
+
   const TOOL = {
     name: "read",
     description: "Reads",
@@ -175,8 +194,20 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // One for each block except the text.
-      expect(ends).toEqual(["", end, end, end, "", end, end, ""]);
+      // One for each block except the text. The start of the tool call has ended the thinking.
+      expect(ends).toEqual(["", end, end, end, "", end, "", ""]);
+    });
+
+    it.each([
+      ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
+      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
+    ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
+      const events = replyEvents([THINKING, CALL]);
+      const start = events.findIndex((event) => (event as { type: string }).type === "toolcall_start");
+      gateway.replies = [{ events: events.slice(0, start + 1), hang: true }];
+      const options = { tools: [TOOL], requestInitiator: initiators[harness] };
+      const parts = await client.chat(model, [user("Go")], options, stopSoon());
+      expect(parts.map((part) => (part as LanguageModelThinkingPart).value)).toEqual(expected);
     });
 
     for (const [harness, toHistory] of Object.entries(history)) {
@@ -1577,23 +1608,7 @@ describe("the chat provider", () => {
             hang: true,
           },
         ];
-        let cancel = () => {};
-
-        const token = {
-          isCancellationRequested: false,
-          onCancellationRequested: (listener: () => void) => {
-            cancel = () => {
-              token.isCancellationRequested = true;
-              listener();
-            };
-
-            return { dispose() {} };
-          },
-        };
-
-        const answer = client.chat(model, question, inChat("chat"), token);
-        setTimeout(() => cancel(), 100);
-        await answer;
+        await client.chat(model, question, inChat("chat"), stopSoon());
       };
 
       /**
@@ -2251,22 +2266,7 @@ describe("the chat provider", () => {
           hang: true,
         },
       ];
-      let cancel = () => {};
-
-      const token = {
-        isCancellationRequested: false,
-        onCancellationRequested: (listener: () => void) => {
-          cancel = () => {
-            token.isCancellationRequested = true;
-            listener();
-          };
-
-          return { dispose() {} };
-        },
-      };
-
-      setTimeout(() => cancel(), 100);
-      await client.chat(model, [user("x")], {}, token);
+      await client.chat(model, [user("x")], {}, stopSoon());
       await expect.poll(() => gateway.closed).toBe(1);
     });
   });

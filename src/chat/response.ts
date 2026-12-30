@@ -176,7 +176,7 @@ export class ResponseWriter {
   /**
    * Completes all blocks before position `end`.
    * The one at `end`, if there is one, has only started. If it is text, OpenAI's id and phase
-   * of it are already there.
+   * of it are already there. If it is a tool call, the thinking before it is over.
    *
    * It goes through all of them each time, because some blocks have no events of their
    * own, such as redacted thinking. They only appear in the message that the other events carry.
@@ -206,6 +206,11 @@ export class ResponseWriter {
 
     if (started?.type === "text") {
       this.entries.set(end, toEntry({ ...started, text: this.shownText(end) }, end));
+    } else if (started?.type === "toolCall" && this.harness === "Local" && this.endsWithThinking) {
+      // The tool call itself is only passed on at the end, and its input can take long.
+      // Until then, VS Code would show the thinking as still going on. An empty part ends it
+      // (live, VS Code 1.151.1).
+      this.reportThinking("", end);
     }
   }
 
@@ -290,7 +295,7 @@ export class ResponseWriter {
       // VS Code 1.151.1), so each block would be a group of its own.
       // With a blank line instead, blocks that follow each other are one group, as in Copilot
       // chats, and the heading of the next block starts on a new line.
-      // If there is no thinking before it, the blank line could appear as an empty group.
+      // If there is no thinking before it, the blank line would appear as an empty group.
       const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
       this.reportThinking(
         value,
