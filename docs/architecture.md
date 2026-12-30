@@ -28,8 +28,8 @@ explains much of what follows.
 - `src/log.ts`: how messages look in the log, and how errors are described there. See [Log](#log).
 - `src/backgroundTask.ts`: work that is scheduled for later or running, such as reading the models and the quotas.
 - `src/extension/`: settings, the connection and its setup, commands, the utility models, and the status bar item with its notices.
-  `gatewayConnection.ts` connects and knows the state, and `retryWait.ts` how long to wait after a failure. `settings.ts` checks
-  the extension's own settings, and `storedGatewayEndpoint.ts` has the address and the token.
+  `gatewayConnection.ts` connects and knows the state. `settings.ts` checks the extension's own settings, and
+  `storedGatewayEndpoint.ts` has the address and the token.
 - `src/wizard/`: everything that asks the user in a list or an input box. `managementWizard.ts` has the steps, `panel.ts` shows them, and
   `rows.ts` has the rows of the longer lists.
 - `src/gateway/`: address and token, HTTP client, SSE events, validation, errors. No `vscode` import.
