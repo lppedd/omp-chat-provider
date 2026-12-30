@@ -4,7 +4,7 @@ import type { ReplayEntry, ReplayState } from "./replay.ts";
 import type { MissingReason, RestoredStates } from "./savedStates.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { describeError, isDebugging } from "../log.ts";
-import { finiteNumber, isRecord } from "../shared.ts";
+import { finiteNumber, isRecord, nonEmptyString } from "../shared.ts";
 import { FOREIGN_TURN } from "./convert.ts";
 import { harnessOf } from "./host.ts";
 import { isMarker, isOpaque, markerState, thinkingState, toEntry } from "./replay.ts";
@@ -28,7 +28,8 @@ const MISSING_REASONS: Record<MissingReason, string> = {
  * Every message therefore has the number of its request, which is not a number of the chat.
  *
  * People paste logs into public issues. Never log the text of a chat, thinking, names or
- * input of tools, or the token. Only the error message of a provider is logged as it is.
+ * input of tools, or the token. Only the error messages of providers, and their reasons for
+ * dropping thinking, are logged as they are.
  */
 export class RequestLog {
   private readonly startedAt = Date.now();
@@ -199,6 +200,44 @@ export class RequestLog {
         `output tokens ${tokens("output")}`,
       ].join(", ");
     });
+
+    // The reply can also say that the model didn't get some of the earlier thinking.
+    // If so, log that in a second message.
+    this.droppedThinking(message);
+  }
+
+  /**
+   * Logs how many blocks of earlier thinking the provider didn't give to the model for this
+   * reply, with the provider's reasons. For example:
+   *
+   * ```
+   * Thinking dropped by the provider: 3 (prefix_mismatch 2, model_mismatch 1)
+   * ```
+   *
+   * The APIs of OpenAI and Claude can report it, and OMP passes it on with the reply.
+   * Without this message, nothing was dropped, or the provider doesn't report it.
+   */
+  private droppedThinking(message: AssistantMessage): void {
+    const reported = message["inputTransformations"];
+
+    // Most replies have no such list: nothing was dropped, or the provider doesn't report it.
+    if (!Array.isArray(reported)) {
+      return;
+    }
+
+    // OpenAI calls such an entry `reasoning`, and Anthropic `thinking_dropped`.
+    // Anthropic also lists thinking that the model did get, as `thinking_mismatch_allowed`.
+    const dropped = reported
+      .filter(isRecord)
+      .filter((entry) => entry["type"] === "reasoning" || entry["type"] === "thinking_dropped");
+
+    if (dropped.length > 0) {
+      this.debug(() => {
+        const reasons = Map.groupBy(dropped, (entry) => nonEmptyString(entry["reason"]) ?? "unknown");
+        const counts = [...reasons].map(([reason, entries]) => `${reason} ${entries.length}`);
+        return `Thinking dropped by the provider: ${dropped.length} (${counts.join(", ")})`;
+      });
+    }
   }
 
   /**

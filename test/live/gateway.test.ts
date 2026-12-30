@@ -10,7 +10,15 @@ import { LanguageModelDataPart } from "vscode";
 import { markerState, thinkingState } from "../../src/chat/replay.ts";
 import { createClient } from "../support/client.ts";
 import { calls, copilotHistory, localHistory, system, text, toolResult, user } from "../support/harness.ts";
-import { ANSWER, CUT_OFF_REQUEST, PARALLEL_INPUTS, reasoningProblems, replyProblems, startStack } from "./stack.ts";
+import {
+  ANSWER,
+  CUT_OFF_REQUEST,
+  DROPPED_THINKING_REQUEST,
+  PARALLEL_INPUTS,
+  reasoningProblems,
+  replyProblems,
+  startStack,
+} from "./stack.ts";
 
 describe("the extension with a real gateway", () => {
   let stack: Awaited<ReturnType<typeof startStack>>;
@@ -137,6 +145,19 @@ describe("the extension with a real gateway", () => {
     const parts = await client.chat(model, [user(CUT_OFF_REQUEST)], { tools: TOOLS });
     expect(calls(parts)).toEqual([]);
     expect(text(parts)).toContain("in the middle of a tool call");
+    client.dispose();
+  });
+
+  it.each([
+    ["anthropic/claude-opus-5-6", "prefix_binding_mismatch"],
+    ["stencil/openai/gpt-6.1-terra", "model_mismatch"],
+  ])("logs how much thinking %s reports as dropped", async (id, reason) => {
+    const { client, model } = await connect(id);
+    client.log.logLevel = 2;
+    await client.chat(model, [user("Hello")]);
+    await client.chat(model, [user(DROPPED_THINKING_REQUEST)]);
+    const dropped = client.logs.filter((entry) => entry.includes("Thinking dropped"));
+    expect(dropped).toEqual([`[chat request#2] Thinking dropped by the provider: 1 (${reason} 1)`]);
     client.dispose();
   });
 

@@ -375,9 +375,21 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **What is done again and again goes through `OutcomeLog`** (`src/log.ts`). Failures in a row are numbered and keep their level, however many there are.
   Only the news that everything is still fine becomes a debug message.
 - **Never log the text of a chat, thinking, names or input of tools, file paths or the token.** Errors go through `describeError`, which leaves out
-  the user's folders. Only the gateway's address and the error messages of providers are logged as they are.
+  the user's folders. Only the gateway's address, the error messages of providers and their reasons for dropping thinking are logged as they are.
 - **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
+- **If the provider reports that it has dropped thinking, a debug message after the reply says so** (`droppedThinking` in
+  `src/chat/requestLog.ts`), as `Thinking dropped by the provider: 3 (prefix_mismatch 2, model_mismatch 1)`. It counts the blocks that the model
+  didn't get for this reply, with the provider's own names for the reasons. Only `unknown` is ours, for a block without a reason.
+- **What the reasons mean** is in the documentation of OpenAI and Anthropic. With `prefix_mismatch` and `prefix_binding_mismatch`, something before
+  the thinking has changed. In Copilot chats, that can be Copilot's own doing, see [Reasoning between turns](#reasoning-between-turns).
+  `turn_boundary` is normal for models that only use the thinking of the current turn. The others are about another model, account or end user.
+- **Dropped thinking isn't a warning**, because some of it is normal, such as after another model was selected. And Claude's API reports a dropped
+  block again with each later request that has it (source, a comment in OMP).
+- **Without this message, nothing was dropped, or nobody has reported it.** Not every model and provider does, and OMP has to ask Claude for the
+  report. Its catalog decides for which models it does so, with `thinking-prefix-binding` and `supports-thinking-binding-controls` (source). The
+  message doesn't count what OMP itself leaves out, such as Claude's thinking from another account (source). It only comes after a complete reply,
+  not after one that was stopped or ended with an error.
 - **Thinking that can't be restored is a warning** (`missingThinking` in `src/chat/requestLog.ts`), with the reason as far as it is known, and the
   places of the replies, as in the list of fingerprints. Each step of a turn with tools counts as a reply. "No saved thinking" is normal for replies
   of another provider, and for the "Compacted conversation." that VS Code itself writes in Local chats after `/compact` and sends after a restart

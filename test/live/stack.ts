@@ -124,6 +124,12 @@ export const CUT_OFF_REQUEST = "Go on until you are cut off";
 export const NO_TOOLS_REQUEST = "Answer without tools";
 
 /**
+ * After a user message with this text, the scripted Claude and OpenAI models report that
+ * they have dropped one block of earlier thinking.
+ */
+export const DROPPED_THINKING_REQUEST = "Drop earlier thinking";
+
+/**
  * The tools that the scripted model may call. The first one that the request offers is
  * used, because their names differ per harness.
  */
@@ -295,6 +301,15 @@ async function startAnthropic(): Promise<ScriptedApi & { requests: AnthropicRequ
         content: [],
         stop_reason: null,
         stop_sequence: null,
+        input_transformations: text.includes(DROPPED_THINKING_REQUEST)
+          ? [
+              {
+                type: "thinking_dropped",
+                path: "messages.1.content.0",
+                reason: "prefix_binding_mismatch",
+              },
+            ]
+          : [],
         usage: {
           input_tokens: 1000,
           output_tokens: 1,
@@ -569,6 +584,16 @@ function respondAsOpenAi(response: ServerResponse, body: OpenAiRequest, number: 
       ...reply,
       status: "completed",
       output: output,
+      input_transformations: JSON.stringify(body.input).includes(DROPPED_THINKING_REQUEST)
+        ? [
+            {
+              type: "reasoning",
+              id: "rs_1",
+              action: "removed",
+              reason: "model_mismatch",
+            },
+          ]
+        : [],
       usage: {
         input_tokens: 1000,
         input_tokens_details: { cached_tokens: 500 },
