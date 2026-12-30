@@ -1,5 +1,5 @@
 import type { Disposable, ExtensionContext, SecretStorage } from "vscode";
-import type { GatewayEndpoint } from "../gateway/endpoint.ts";
+import type { EndpointChange, GatewayEndpoint } from "../gateway/endpoint.ts";
 import { Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { GatewayUrlError } from "../gateway/errors.ts";
@@ -21,7 +21,7 @@ const TOKEN_KEY = "omp.gatewayToken";
  * address, the old token is therefore not sent to the new one.
  */
 export class StoredGatewayEndpoint implements GatewayEndpoint {
-  private readonly changed = new EventEmitter<void>();
+  private readonly changed = new EventEmitter<EndpointChange>();
   private readonly secrets: SecretStorage;
   private readonly subscriptions: readonly Disposable[];
 
@@ -40,11 +40,11 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
   ) {
     this.secrets = context.secrets;
     this.subscriptions = [
-      settings.onDidChangeGatewayUrl(() => this.reportChange()),
+      settings.onDidChangeGatewayUrl((change) => this.reportChange(change)),
       // Also fires in the other windows, which share the token.
       this.secrets.onDidChange((event) => {
         if (event.key === TOKEN_KEY) {
-          this.reportChange();
+          this.reportChange("different");
         }
       }),
     ];
@@ -94,7 +94,7 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
 
       if (this.changedWhileSaving) {
         this.changedWhileSaving = false;
-        this.changed.fire();
+        this.changed.fire("different");
       }
     }
   }
@@ -123,12 +123,14 @@ export class StoredGatewayEndpoint implements GatewayEndpoint {
 
   /**
    * Reports a change, or remembers it until `save` is done.
+   * While `save` is running, an equivalent address doesn't count,
+   * because whoever calls `save` connects afterwards, unless it fails.
    */
-  private reportChange(): void {
-    if (this.saving) {
+  private reportChange(change: EndpointChange): void {
+    if (!this.saving) {
+      this.changed.fire(change);
+    } else if (change === "different") {
       this.changedWhileSaving = true;
-    } else {
-      this.changed.fire();
     }
   }
 }

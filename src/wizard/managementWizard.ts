@@ -1,6 +1,5 @@
 import type { QuickPickItem } from "vscode";
 import type { OmpModel } from "../chat/models.ts";
-import type { Setting } from "../extension/settings.ts";
 import type { UtilityModelSetting } from "../extension/utilityModels.ts";
 import type { Back } from "./panel.ts";
 import type { ModelRow } from "./rows.ts";
@@ -294,7 +293,7 @@ export class ManagementWizard {
     const url = await this.panel.input({
       title: "OMP Gateway URL",
       prompt: 'Address of the gateway started with "omp auth-gateway serve".',
-      value: state.url ?? enteredText(this.settings.getGatewayUrl()),
+      value: state.url ?? this.settings.getGatewayUrl().entered,
       validate: checkUrl,
       canGoBack: state.back !== undefined,
     });
@@ -314,12 +313,14 @@ export class ManagementWizard {
    * Asks for the token, which is empty if the gateway runs without one. Then connects.
    */
   private async askToken(state: TokenState): Promise<Next> {
+    const setting = this.settings.getGatewayUrl();
+
     // A token belongs to an address, so a valid one has to be there first.
-    if (state.url === undefined && this.settings.getGatewayUrl().status !== "ok") {
+    if (state.url === undefined && setting.status !== "ok") {
       return { step: Step.Url, back: state.back };
     }
 
-    const url = state.url ?? this.endpoint.getUrl();
+    const url = state.url ?? setting.entered;
     const token = await this.panel.input({
       title: "OMP Gateway Token",
       prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
@@ -489,19 +490,5 @@ export class ManagementWizard {
 
     const url = this.endpoint.getUrl();
     return state === "connecting" ? `Connecting to ${url}…` : `${this.registry.models.length} chat models from ${url}`;
-  }
-}
-
-/**
- * What the user finds in the box for a setting. A wrong entry is there to be corrected.
- */
-function enteredText(setting: Setting<string>): string {
-  switch (setting.status) {
-    case "ok":
-      return setting.value;
-    case "missing":
-      return "";
-    case "error":
-      return setting.entered;
   }
 }

@@ -86,9 +86,15 @@ export class GatewayConnection implements NoticeSource {
     @Inject(ILog) log: LogOutputChannel,
   ) {
     this.log = new OutcomeLog(log, "connection");
-    this.subscription = endpoint.onDidChange(() => {
-      this.reset();
-      void this.reconnect();
+    this.subscription = endpoint.onDidChange((change) => {
+      if (change === "different") {
+        this.reset();
+        void this.reconnect();
+      } else if (this.state === "failed") {
+        // Whoever edits the address now probably wonders why there is no connection.
+        // The gateway may be back already, and the next automatic attempt minutes away.
+        void this.reconnect();
+      }
     });
   }
 
