@@ -160,7 +160,6 @@ const MENU: readonly MenuEntry[] = [
   },
   {
     label: "$(thinking) Check Saved Thinking",
-    description: "$(warning) Cannot be undone",
     step: Step.Thinking,
   },
   {

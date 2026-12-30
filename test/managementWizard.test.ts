@@ -548,6 +548,9 @@ describe("the commands", () => {
     const clear = vi.spyOn(client.store, "clear").mockResolvedValue();
     const show = vi.spyOn(window, "showInformationMessage");
     const { shown } = await run(CommandId.Manage, "Check Saved Thinking", "Keep Saved Thinking");
+    // Only the row that deletes has the warning, because opening the list deletes nothing.
+    const warned = shown.map((step) => step.items.filter((item) => item.description?.startsWith("$(warning)")));
+    expect(warned.map((items) => items.map((item) => item.label))).toEqual([[], ["$(trash) Clear Saved Thinking"]]);
     expect(shown[1]!.items[0]!.label).toBe("$(check) Keep Saved Thinking");
     // Otherwise typing could highlight the other row, so that Enter deletes.
     expect(shown[1]).toMatchObject({ sortByLabel: false });
