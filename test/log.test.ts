@@ -211,6 +211,13 @@ describe("the log", () => {
       expect(client.logs.join("\n")).not.toContain("SECRET");
     });
 
+    it("names a reply by its place among all earlier ones, also those with thinking", async () => {
+      const first = await ask([THINKING, TEXT], [user("Go")]);
+      await ask([TEXT], [user("Go"), reopened(first), user("Next"), lost(), user("Last")]);
+      expect(line(2, "Earlier")).toContain("from disk 1, missing 1)");
+      expect(warnings()).toEqual([warning(2, "1 of 2", `Reply 2: ${NOT_SAVED}`)]);
+    });
+
     it("is a debug message in later requests, and a warning again in another chat", async () => {
       const history = [user("Go"), lost(), user("Next")];
       await ask([TEXT], history);
