@@ -172,13 +172,13 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       const chat = conversation === undefined ? localChatName(messages) : undefined;
       const restored =
-        conversation === undefined ? undefined : await restoreStates(messages, conversation, harness, this.store, log);
+        conversation === undefined ? undefined : await restoreStates(messages, conversation, harness, this.store);
       const request = buildRequest(
         model,
         messages,
         options,
         conversation ?? chat,
-        restored,
+        restored?.states,
         this.settings.removesCopilotMentions(),
       );
       log.request(request, conversation, requestInitiator);

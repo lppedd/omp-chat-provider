@@ -3,15 +3,40 @@ import type { ShownReply } from "./history.ts";
 import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
-import type { MissingReason, RequestLog } from "./requestLog.ts";
 import { comparableTrail, isReplyWithCalls, isUser, isUserWithTime, readHistory } from "./history.ts";
 import { isMarker } from "./replay.ts";
 import { digest } from "./replyStore.ts";
 
 /**
- * States that were found on disk, by the message they belong to.
+ * Why no saved state was used for a reply:
+ * - `not saved`: there is none of an equal reply, or they all belong to other replies.
+ * - `no match`: there is one, but the messages before it are different or unknown.
+ * - `ambiguous`: there is one, but nothing tells which reply it belongs to.
  */
-export type RestoredStates = ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
+export type MissingReason = "not saved" | "no match" | "ambiguous";
+
+/**
+ * A reply whose thinking was looked up, but not found.
+ */
+interface MissingState {
+  readonly reason: MissingReason;
+
+  /**
+   * The same for this reply in later requests of the chat.
+   */
+  readonly key: string;
+}
+
+/**
+ * What `restoreStates` has found on disk, and which replies go without their thinking.
+ * Both by the message of the reply.
+ * A reply is in neither if it arrived with a marker, or if nothing was found, but VS Code
+ * has returned at least a part of its thinking.
+ */
+export interface RestoredStates {
+  readonly states: ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
+  readonly missing: ReadonlyMap<LanguageModelChatRequestMessage, MissingState>;
+}
 
 /**
  * Saves the state of a new reply, so that `restoreStates` finds it when the chat goes on.
@@ -54,7 +79,6 @@ export async function restoreStates(
   conversation: string,
   harness: Harness | undefined,
   store: ReplyStore,
-  log: RequestLog,
 ): Promise<RestoredStates> {
   if (harness === "Copilot") {
     await copyFromOriginal(messages, conversation, store);
@@ -70,7 +94,9 @@ export async function restoreStates(
   // A marker that isn't ours can't be read, but proves that another provider wrote the reply.
   const unmarked = replies.filter((reply) => !reply.message.content.some(isMarker)).map(comparable);
   const alike = Map.groupBy(unmarked, (reply) => reply.file);
-  const restored = await Promise.all(
+  const restored = new Map<LanguageModelChatRequestMessage, ReplayState>();
+  const missing = new Map<LanguageModelChatRequestMessage, MissingState>();
+  await Promise.all(
     [...alike].map(async ([file, group]) => {
       const states = (await store.find(conversation, file)).map(comparable);
       const matches = matchStates(group, states, carried);
@@ -78,19 +104,21 @@ export async function restoreStates(
       const unused = states.filter((state) => !used.has(state) && !carried.has(state.reply));
 
       for (const reply of group) {
-        // If the reply has ids, VS Code has returned its thinking, or at least a part of it.
-        if (reply.ids.size === 0 && !matches.has(reply.message)) {
-          // Not the whole trail, because VS Code can leave out the beginning of the chat or the
-          // tool calls, which doesn't make it another reply.
+        const state = matches.get(reply.message);
+
+        if (state !== undefined) {
+          restored.set(reply.message, state);
+        } else if (reply.ids.size === 0) {
+          // If the reply had ids, VS Code would have returned its thinking, or a part of it.
+          // The key isn't the whole trail, because VS Code can leave out the beginning of the
+          // chat or the tool calls, which doesn't make it another reply.
           const key = digest([conversation, reply.trail.findLast(isUser), reply.trail.at(-1)]);
-          log.addMissing(reply.message, missingReason(reply, unused, carried), key);
+          missing.set(reply.message, { reason: missingReason(reply, unused, carried), key: key });
         }
       }
-
-      return [...matches];
     }),
   );
-  return new Map(restored.flat());
+  return { states: restored, missing: missing };
 }
 
 /**

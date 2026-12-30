@@ -1,7 +1,6 @@
 import type { LanguageModelChatRequestMessage } from "vscode";
 import type { AssistantMessage, WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
 import type { ReplayState, ReplayTurn } from "./replay.ts";
-import type { RestoredStates } from "./savedStates.ts";
 import { Buffer } from "node:buffer";
 import {
   LanguageModelChatMessageRole,
@@ -69,7 +68,7 @@ const EMPTY_USAGE = {
  */
 export function convertMessages(
   messages: readonly LanguageModelChatRequestMessage[],
-  restored: RestoredStates = new Map(),
+  restored: ReadonlyMap<LanguageModelChatRequestMessage, ReplayState> = new Map(),
 ): { systemPrompt: string[]; messages: WireMessage[] } {
   const systemPrompt: string[] = [];
   const converted: WireMessage[] = [];

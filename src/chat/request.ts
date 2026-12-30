@@ -1,7 +1,7 @@
 import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { StreamRequest } from "../gateway/protocol.ts";
 import type { OmpModel } from "./models.ts";
-import type { RestoredStates } from "./savedStates.ts";
+import type { ReplayState } from "./replay.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { LanguageModelChatMessageRole, LanguageModelChatToolMode } from "vscode";
 import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
@@ -20,15 +20,15 @@ import { markerState } from "./replay.ts";
  * kept out of it.
  *
  * `name` is what tells this chat from others, `conversationId` or `localChatName`.
- * `restored` comes from `restoreStates`. `removeCopilotMentions` is the user's setting for
- * `withoutCopilotMentions`.
+ * `restored` has the states that `restoreStates` has found.
+ * `removeCopilotMentions` is the user's setting for `withoutCopilotMentions`.
  */
 export function buildRequest(
   model: OmpModel,
   messages: readonly LanguageModelChatRequestMessage[],
   options: ProvideLanguageModelChatResponseOptions,
   name: string | undefined,
-  restored: RestoredStates | undefined,
+  restored: ReadonlyMap<LanguageModelChatRequestMessage, ReplayState> | undefined,
   removeCopilotMentions: boolean,
 ): StreamRequest {
   const context = convertMessages(messages, restored);

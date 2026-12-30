@@ -1,7 +1,7 @@
 import type { LanguageModelChatRequestMessage, LogOutputChannel } from "vscode";
 import type { AssistantMessage, StreamEvent, StreamRequest } from "../gateway/protocol.ts";
 import type { ReplayEntry, ReplayState } from "./replay.ts";
-import type { RestoredStates } from "./savedStates.ts";
+import type { MissingReason, RestoredStates } from "./savedStates.ts";
 import { LanguageModelChatMessageRole } from "vscode";
 import { describeError, isDebugging } from "../log.ts";
 import { finiteNumber, isRecord } from "../shared.ts";
@@ -13,7 +13,7 @@ import { digest } from "./replyStore.ts";
 /**
  * Why a reply goes to the model without its thinking, with the words for the log.
  */
-const MISSING_REASONS = {
+const MISSING_REASONS: Record<MissingReason, string> = {
   "not saved":
     "no saved thinking found. Possible causes: written by another provider or VS Code itself, ended with an error, text changed, or saved thinking deleted or from an older version.",
   "no match":
@@ -21,20 +21,6 @@ const MISSING_REASONS = {
   "ambiguous":
     "found a saved copy of an equal reply, but can't tell which reply it belongs to. Possible cause: the same message got the same answer twice.",
 };
-
-export type MissingReason = keyof typeof MISSING_REASONS;
-
-/**
- * A reply whose thinking was looked up, but not found.
- */
-interface MissingThinking {
-  readonly reason: MissingReason;
-
-  /**
-   * The same for this reply in later requests of the chat, see `restoreStates`.
-   */
-  readonly key: string;
-}
 
 /**
  * Logs what happens to one request. A chat sends several, one after each tool call, and
@@ -46,11 +32,6 @@ interface MissingThinking {
  */
 export class RequestLog {
   private readonly startedAt = Date.now();
-
-  /**
-   * The replies whose thinking was looked up, but not found.
-   */
-  private readonly missing = new Map<LanguageModelChatRequestMessage, MissingThinking>();
 
   private answered = false;
 
@@ -88,13 +69,6 @@ export class RequestLog {
   }
 
   /**
-   * Remembers a reply whose thinking was looked up, but not found. `history` logs it.
-   */
-  addMissing(reply: LanguageModelChatRequestMessage, reason: MissingReason, key: string): void {
-    this.missing.set(reply, { reason: reason, key: key });
-  }
-
-  /**
    * Logs whether the model gets back the thinking of its earlier replies.
    *
    * First come the numbers of replies whose state VS Code has returned, was found on
@@ -121,7 +95,7 @@ export class RequestLog {
       const returned = replies.filter((reply) =>
         reply.content.some((part) => markerState(part) ?? thinkingState(part)),
       );
-      const found = replies.filter((reply) => !returned.includes(reply) && restored?.has(reply));
+      const found = replies.filter((reply) => !returned.includes(reply) && restored?.states.has(reply));
       const missing = replies.filter((reply) => !returned.includes(reply) && !found.includes(reply));
       const foreign = missing.filter((reply) => reply.content.some(isMarker)).length;
       const reason =
@@ -140,8 +114,8 @@ export class RequestLog {
       return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing.length}${reason}), fingerprints: ${sent.join(" ")}`;
     });
 
-    if (this.missing.size > 0) {
-      this.missingThinking(replies, request.modelId, conversation);
+    if (restored !== undefined && restored.missing.size > 0) {
+      this.missingThinking(replies, restored.missing, request.modelId, conversation);
     }
   }
 
@@ -159,11 +133,12 @@ export class RequestLog {
    */
   private missingThinking(
     replies: readonly LanguageModelChatRequestMessage[],
+    notFound: RestoredStates["missing"],
     modelId: string,
     conversation: string | undefined,
   ): void {
     const missing = replies.flatMap((reply, index) => {
-      const entry = this.missing.get(reply);
+      const entry = notFound.get(reply);
       return entry === undefined ? [] : [{ ...entry, place: index + 1 }];
     });
     const isNew = missing.some((reply) => !this.warned.has(reply.key));
