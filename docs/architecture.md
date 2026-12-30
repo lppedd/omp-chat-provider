@@ -384,6 +384,10 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   the user's folders. Only the gateway's address, the error messages of providers and their reasons for dropping thinking are logged as they are.
 - **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
+- **`thinking blocks 3 (1 without text)` explains thinking that VS Code doesn't show** (`thinkingBlocks` in `src/chat/requestLog.ts`). The model did
+  think, but the block usually has only hidden data for the next request, such as OpenAI's encrypted reasoning without a summary, or Claude's
+  redacted thinking. In Local chats, such a block leaves no trace (live, with a scripted model). A block with only line breaks doesn't count,
+  because VS Code can show it, as an empty group.
 - **If the provider reports that it has dropped thinking, the debug message of the reply says so** (`droppedThinking` in
   `src/chat/requestLog.ts`), as `dropped thinking 3 (prefix_mismatch 2, model_mismatch 1)`. It counts the blocks that the model didn't get for this
   reply, with the provider's own names for the reasons. Only `unknown` is ours, for a block without a reason.

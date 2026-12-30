@@ -187,8 +187,6 @@ export class RequestLog {
    */
   reply(message: AssistantMessage): void {
     this.debug(() => {
-      const count = (...types: string[]): number =>
-        message.content.filter((block) => types.includes(block.type)).length;
       const usage = isRecord(message["usage"]) ? message["usage"] : {};
       const tokens = (key: string): number => finiteNumber(usage[key]) ?? 0;
       const account = finiteNumber(message["credentialId"]);
@@ -197,9 +195,9 @@ export class RequestLog {
         `${message.provider}/${message.model}`,
         ...(account === undefined ? [] : [`account ${account}`]),
         `fingerprint ${hiddenData(message.content.map(toEntry))}`,
-        `thinking blocks ${count("thinking", "redactedThinking")}`,
+        `thinking blocks ${thinkingBlocks(message)}`,
         `dropped thinking ${droppedThinking(message)}`,
-        `tool calls ${count("toolCall")}`,
+        `tool calls ${message.content.filter((block) => block.type === "toolCall").length}`,
         `input tokens ${tokens("input") + tokens("cacheRead") + tokens("cacheWrite")} (cached ${tokens("cacheRead")})`,
         `output tokens ${tokens("output")}`,
       ].join(", ");
@@ -238,6 +236,26 @@ export class RequestLog {
   private seconds(): string {
     return ((Date.now() - this.startedAt) / 1000).toFixed(1);
   }
+}
+
+/**
+ * How many blocks of thinking a reply has, and how many of them have no text at all.
+ * For example:
+ *
+ * ```
+ * 3 (1 without text)
+ * ```
+ *
+ * A block can have only hidden data for the model, because the provider has left out the
+ * summary or has encrypted the whole block. VS Code then shows no thinking for it.
+ * Without this number, it would look as if we had lost the text.
+ */
+function thinkingBlocks(message: AssistantMessage): string {
+  const blocks = message.content.filter((block) => block.type === "thinking" || block.type === "redactedThinking");
+  // Redacted thinking never has a text, so it always counts.
+  // Blank text doesn't count, because VS Code can show it, as an empty group.
+  const withoutText = blocks.filter((block) => (block["thinking"] ?? "") === "").length;
+  return withoutText === 0 ? `${blocks.length}` : `${blocks.length} (${withoutText} without text)`;
 }
 
 /**
