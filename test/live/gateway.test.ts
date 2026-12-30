@@ -156,8 +156,11 @@ describe("the extension with a real gateway", () => {
     client.log.logLevel = 2;
     await client.chat(model, [user("Hello")]);
     await client.chat(model, [user(DROPPED_THINKING_REQUEST)]);
-    const dropped = client.logs.filter((entry) => entry.includes("Thinking dropped"));
-    expect(dropped).toEqual([`[chat request#2] Thinking dropped by the provider: 1 (${reason} 1)`]);
+    const replies = client.logs.filter((entry) => entry.includes("] Reply: "));
+    expect(replies.map((entry) => /dropped thinking (.*), tool calls/.exec(entry)?.[1])).toEqual([
+      "none reported",
+      `1 (${reason} 1)`,
+    ]);
     client.dispose();
   });
 
