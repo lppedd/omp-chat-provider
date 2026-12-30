@@ -249,6 +249,8 @@ describe("the chat provider", () => {
           textReply("Done"),
         ];
         const parts = await client.chat(model, [user("Go")], { tools: [TOOL] });
+        // The call with the usual status needs no thinking part to carry it.
+        expect(parts.filter((part) => part instanceof LanguageModelThinkingPart)).toHaveLength(2);
         const results = calls(parts).map((call) => toolResult(call.callId, "contents"));
         await client.chat(model, [user("Go"), toHistory(parts), ...results], { tools: [TOOL] });
         const { items } = sent()[1].context.messages[1].providerPayload;

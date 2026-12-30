@@ -162,7 +162,8 @@ These are the most important ones. Also go through the sentences marked as (sour
 **Check the `status` of tool calls for ChatGPT with every update, even after OMP has corrected it**, because the mistake can come back. No test
 notices it, and GPT-6.2 and newer would lose their earlier reasoning. So keep its row in the table. Once OMP adds the `status` itself,
 `src/chat/codexHistory.ts` can be removed. If that takes a higher `MIN_GATEWAY_VERSION`, raise it: the maintainer has agreed to that. If a later
-OMP leaves the `status` out again, bring the file back.
+OMP leaves the `status` out again, bring the file back. As long as the file exists, also check that OMP's reply still has the `status` in
+`providerPayload.items`. Otherwise `noteCallStatus` takes each call for one without a `status`, and the reasoning is lost again.
 
 To try something by hand, let `test/live/stack.ts` start a gateway with scripted providers. Git ignores `scripts/local/`, so a file
 there, such as `scripts/local/try.ts`, is a good place:

@@ -27,8 +27,9 @@ const CODEX_API = "openai-codex-responses";
  *
  * It is only in OMP's own copy of the items, which we don't save.
  * We have never seen what ChatGPT really sends, but expect it to be `completed`. So only
- * another value is noted, or `null` if there is none. A saved call would otherwise need an
- * extra thinking part in the Copilot harness, see `isOpaque`.
+ * another value is noted, or `null` if there is none.
+ * If the usual one were noted too, each call would need an extra thinking part in the
+ * Copilot harness, see `isOpaque`.
  */
 export function noteCallStatus(reply: AssistantMessage): AssistantMessage {
   const payload = reply["providerPayload"];
