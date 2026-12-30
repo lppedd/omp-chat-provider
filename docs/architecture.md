@@ -129,8 +129,10 @@ explains much of what follows.
   whose reply is still in the chat with its marker is never used for another one, even if it is filed under another name now.
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
   marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing
-  at all (live). Nothing is usual if the reply was stopped in the middle of a word, because Copilot Chat holds that word back to look for file
-  names (source). Then there is nothing to restore. OMP itself also sends the thinking of a stopped reply again, but with OpenAI's models not that
+  at all (live). Nothing is usual, because Copilot Chat holds back the last word until a space follows it, to look for file names (source): of
+  116 texts whose pieces didn't end with a space, 100 were missing. Texts were kept if each piece ended with a space, and in blocks of code
+  (live, scripted). Where nothing was kept, there is nothing to restore. Earlier steps of the same turn, with their tool calls, stay in both
+  harnesses, with their thinking (live). OMP itself also sends the thinking of a stopped reply again, but with OpenAI's models not that
   of a reply that ended with an error (source). So nothing is saved for the latter.
 - **In Ask mode, Local chats always need the saved copy**, because Copilot Chat then builds the history from texts alone, without markers (live).
   It also leaves out the `<prompt>` tags that it had put around the user's message. So only what follows the last such tag on a line of its own is
@@ -153,11 +155,12 @@ such reply on. How likely a case is, is our guess.
 **Likely enough to notice:**
 
 - **Replies that ended with an error** (both harnesses), because nothing is saved for them. Copilot chats lack their reasoning once they are
-  reopened. In Local chats, VS Code sends the text of such a reply only after a restart (both live).
+  reopened. In Local chats, VS Code sends the text of such a reply only after a restart, and never if it followed a tool call in the same turn
+  (all live).
 - **Stopped answers in Local chats, after a restart.** VS Code then takes some of them from what it showed. This lacks the last word or more, and
   names of files have become links. So the text is another one than the saved one. It can also belong to an answer that wasn't in the requests
   before the restart at all (all live).
-- **Stopped answers in Copilot chats**, because not even their text is in later requests (live).
+- **Stopped answers in Copilot chats**, because not even their text is in later requests (live). This is only the unfinished last reply of the turn.
 - **In Ask mode, answers whose text VS Code has changed in a restart** (Local). For example, it turns the name of a file into a link, leaves
   out a `// filepath:` line in code, and joins all texts of a turn of Agent mode into one (all live).
 - **The whole chat, but only in requests that Copilot Chat sends without a `_conversationId`** (Local). These are the request for a summary after
@@ -198,8 +201,9 @@ such reply on. How likely a case is, is our guess.
 - **In Ask mode, the first answer of a chat, if the first message has only an image, and VS Code's setting `chat.inlineAttachments.enabled` is off**
   (Local, live), because nothing is left to compare without a text. The setting is on by default. VS Code then writes a link to the image into
   the message, so the answer is found (live).
-- **An answer that ends a turn started with Try Again or Continue, if a summary was made meanwhile** (Local, live). Such a turn has no message of
-  the user, so we get wrong which replies the summary has replaced. The answer has its reasoning again after the next summary.
+- **Replies of a turn started with Try Again or Continue, if a summary was made meanwhile** (Local, live). Such a turn has no message of the
+  user, so we get wrong which replies the summary has replaced. This concerns the replies of the turn that the summary has kept, and usually the
+  answer that ends it. Later replies aren't affected, and the next summary replaces these.
 - **Ask mode's answers to a prompt file, such as `/review`, in the request for a summary once the chat is back in Agent mode** (Local, live), because
   Agent mode only repeats the command, and not the content of the file. In most other requests, they have their markers.
 - **In Ask mode, the first answer if the same prompt file is used twice** (Local), because Copilot Chat leaves the file out of the earlier message
@@ -208,19 +212,20 @@ such reply on. How likely a case is, is our guess.
   only shows its text.
 - **Equal answers to equal messages in a chat and its fork** (Local), because both have the same `_conversationId` and so share their copies
   (live).
-- **All earlier replies of a forked Copilot chat, if nothing proves which chat it comes from** (tried with the mock gateway): a summary has just
-  replaced the last message with a time, or a model of another provider wrote the last ten replies.
+- **All earlier replies of a forked Copilot chat, if nothing proves which chat it comes from**: a summary has just replaced the last
+  message with a time (live, for a fork right after the turn in which the summary was made, with Claude and GPT), or a model of another provider
+  wrote the last ten replies (tried with the mock gateway). With one more message before the fork, nothing is lost in the first case (live).
 - **The signatures of text in a message that Copilot merged from several replies** (Copilot).
 - **A reply of Claude without thinking, if a summary has just replaced the one before it** (Local). Until the end of the turn, Copilot Chat gives
   it the thinking of that earlier reply (live), because some Claude models need a message to start with thinking (source). We send it as it
   comes. From the next message on, the reply is right again (live).
 
-**Very rare: the reasoning of another reply**, if the right copy is missing (both harnesses), because another provider wrote the reply, or the copy
-was cleared or couldn't be saved. The reply can then get the reasoning of an equal one that is no longer in the chat, for example because its
-message was sent again (live, with another provider's model that writes no marker). Both replies always have the same text and answer the same
-words, so the reasoning fits, but may be about something else. If the replies have tool calls, both providers must also use the same
-ids for them. In Copilot chats, the time of the message makes this nearly impossible. Copilot Chat's own models write markers, but those are
-missing in Ask mode and around a summary.
+**Very rare: the reasoning of another reply**, if the right copy is missing (both harnesses), because another provider wrote the reply, it ended
+with an error, or the copy was cleared or couldn't be saved. The reply can then get the reasoning of an equal one that is no longer in the chat, for
+example because its message was sent again (live in Local, with another provider's model that writes no marker, and after an error and a restart).
+Both replies always have the same text and answer the same words, so the reasoning fits, but may be about something else. If the replies have tool
+calls, both providers must also use the same ids for them. In Copilot chats, the time of the message makes this nearly impossible. Copilot Chat's
+own models write markers, but those are missing in Ask mode and around a summary.
 
 The copy is not encrypted. Copilot keeps the same reasoning in its own `events.jsonl`.
 
@@ -333,8 +338,6 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **There is no `extensionKind`**, so in remote windows the extension runs on the remote machine, next to Copilot Chat. VS Code shows an extension
   only the models that are offered in its own extension host. With `ui`, Copilot Chat finds none and Local chats never end. The price is that
   `127.0.0.1` means the remote machine.
-- Signed out, Local chat needs the built-in Copilot Chat extension enabled, which VS Code turns off in a new profile. Without it, a Local chat
-  asks to sign in and doesn't end until that is closed.
 
 ## Quotas
 
