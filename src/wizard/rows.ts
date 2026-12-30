@@ -113,7 +113,7 @@ export function thinkingRows(bytes: number | undefined): ThinkingRow[] {
     },
     {
       label: "$(trash) Clear Saved Thinking",
-      description: "Cannot be undone",
+      description: "$(warning) Cannot be undone",
       detail: "The model then lacks it in reopened Copilot chats, Ask mode and summaries.",
       clears: true,
     },
