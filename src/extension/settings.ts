@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Disposable } from "vscode";
+import type { EndpointChange } from "../gateway/endpoint.ts";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 
 /**
@@ -11,7 +12,20 @@ const SECTION = "ompChatProvider";
  * What the user has entered for a setting.
  */
 export type Setting<Value> =
-  | { readonly status: "ok"; readonly value: Value }
+  | {
+      readonly status: "ok";
+
+      /**
+       * What was entered, as text. The user finds it unchanged in the box for the setting.
+       */
+      readonly entered: string;
+
+      /**
+       * What the extension uses. It can differ from what was entered, such as an address
+       * without its `/v1`.
+       */
+      readonly value: Value;
+    }
   | { readonly status: "missing" }
   | {
       readonly status: "error";
@@ -35,7 +49,7 @@ export type Setting<Value> =
  * here, and TypeScript lets nobody use the value without asking for the outcome.
  */
 export class ExtensionSettings {
-  private readonly gatewayUrlChanged = new EventEmitter<void>();
+  private readonly gatewayUrlChanged = new EventEmitter<EndpointChange>();
   private readonly subscription: Disposable;
 
   /**
@@ -44,8 +58,8 @@ export class ExtensionSettings {
   private lastGatewayUrl = this.getGatewayUrl();
 
   /**
-   * Fires only if the outcome of `getGatewayUrl` is another one, because everyone then
-   * connects anew.
+   * Fires if the user has changed the entry, and tells whether the extension uses another
+   * address now.
    */
   readonly onDidChangeGatewayUrl = this.gatewayUrlChanged.event;
 
@@ -53,11 +67,13 @@ export class ExtensionSettings {
     // The event can't tell whether the address has changed. If an entry such as
     // `"ompChatProvider": 5` is removed, it names only `ompChatProvider`.
     this.subscription = workspace.onDidChangeConfiguration(() => {
+      const last = this.lastGatewayUrl;
       const url = this.getGatewayUrl();
 
-      if (!isDeepStrictEqual(url, this.lastGatewayUrl)) {
+      if (!isDeepStrictEqual(url, last)) {
         this.lastGatewayUrl = url;
-        this.gatewayUrlChanged.fire();
+        const isSame = url.status === "ok" && last.status === "ok" && url.value === last.value;
+        this.gatewayUrlChanged.fire(isSame ? "rewritten" : "replaced");
       }
     });
   }
@@ -87,21 +103,25 @@ export class ExtensionSettings {
           entered: entered,
           reason: problem,
         }
-      : { status: "ok", value: normalizeUrl(entered) };
+      : {
+          status: "ok",
+          entered: entered,
+          value: normalizeUrl(entered),
+        };
   }
 
   /**
-   * Saves the address in the user's settings, unless it is the current one.
+   * Saves the address in the user's settings as it was entered, unless it is already there.
    */
   async setGatewayUrl(url: string): Promise<void> {
     const current = this.getGatewayUrl();
-    const normalized = normalizeUrl(url);
+    const entered = url.trim();
 
-    if (current.status === "ok" && current.value === normalized) {
+    if (current.status === "ok" && current.entered.trim() === entered) {
       return;
     }
 
-    await workspace.getConfiguration(SECTION).update("gatewayUrl", normalized, ConfigurationTarget.Global);
+    await workspace.getConfiguration(SECTION).update("gatewayUrl", entered, ConfigurationTarget.Global);
   }
 
   /**

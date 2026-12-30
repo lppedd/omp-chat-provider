@@ -1,12 +1,18 @@
 /**
+ * What has changed. After `replaced`, the address or the token is another one.
+ * After `rewritten`, the user has only entered the same address in another form, such as with `/v1`.
+ */
+export type EndpointChange = "replaced" | "rewritten";
+
+/**
  * Where the gateway is and how to sign in to it. Both can change while VS Code runs, so
  * they are read anew for every request.
  */
 export interface GatewayEndpoint {
   /**
-   * Calls the listener when the address or the token has changed.
+   * Calls the listener when the user has changed the address or the token.
    */
-  readonly onDidChange: (listener: () => void) => { dispose(): void };
+  readonly onDidChange: (listener: (change: EndpointChange) => void) => { dispose(): void };
 
   /**
    * The address without a slash or `/v1` at the end, so that a path can follow.

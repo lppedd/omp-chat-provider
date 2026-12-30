@@ -1,3 +1,4 @@
+import type { EndpointChange } from "../../src/gateway/endpoint.ts";
 import type { ProvideLanguageModelChatResponseOptions } from "vscode";
 import type { OmpModel } from "../../src/chat/models.ts";
 import type { Message, Part } from "./harness.ts";
@@ -29,7 +30,7 @@ export function createClient(url: string, token: string | undefined, storage: st
     warn: (line: string) => (levels.push("warn"), logs.push(line)),
     error: (line: string) => (levels.push("error"), logs.push(line)),
   };
-  const connectionChanged = new EventEmitter<void>();
+  const connectionChanged = new EventEmitter<EndpointChange>();
   const endpoint = {
     url: url,
     token: token,
@@ -70,7 +71,7 @@ export function createClient(url: string, token: string | undefined, storage: st
     levels: levels,
     endpoint: endpoint,
     connection: connection,
-    reconnect: () => connectionChanged.fire(),
+    reconnect: () => connectionChanged.fire("replaced"),
     registry: registry,
     store: store,
     provider: provider,

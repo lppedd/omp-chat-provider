@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "./support/user.ts";
+import type { EndpointChange } from "../src/gateway/endpoint.ts";
 import { GatewayConnection } from "../src/extension/gatewayConnection.ts";
 import { GatewaySetup } from "../src/extension/gatewaySetup.ts";
 import { CommandId } from "../src/extension/commandId.ts";
@@ -66,17 +67,27 @@ describe("the connection to the gateway", () => {
       expect(changed).toHaveBeenCalledTimes(2);
     });
 
-    it("is reported only if the address is another one", async () => {
+    it("is reported only if the entry for the address is another one, and tells whether the address is the same", async () => {
       const changed = vi.fn();
       endpoint.onDidChange(changed);
       const configuration = workspace.getConfiguration("ompChatProvider");
       await configuration.update("removeCopilotMentions", true);
-      await configuration.update("gatewayUrl", `${OLD}/v1/`);
+      await configuration.update("gatewayUrl", OLD);
       await configuration.update("gatewayUrl", undefined);
       expect(changed).not.toHaveBeenCalled();
+      await configuration.update("gatewayUrl", `${OLD}/v1`);
+      await configuration.update("gatewayUrl", undefined);
       await configuration.update("gatewayUrl", 4000);
-      await configuration.update("gatewayUrl", 5000);
-      expect(changed).toHaveBeenCalledTimes(2);
+      await configuration.update("gatewayUrl", NEW);
+      expect(changed.mock.calls.flat()).toEqual(["rewritten", "rewritten", "replaced", "replaced"]);
+    });
+
+    it("is not reported if the same address is saved in another form, because the setup connects anyway", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      await endpoint.save(`${OLD}/v1`, "");
+      expect(settings.get("ompChatProvider.gatewayUrl")).toBe(`${OLD}/v1`);
+      expect(changed).not.toHaveBeenCalled();
     });
 
     it("is reported if an entry that hides the address is added or removed", async () => {
@@ -96,7 +107,7 @@ describe("the connection to the gateway", () => {
       const tokens: Array<string | undefined> = [];
       endpoint.onDidChange(() => tokens.push(stored.get("omp.gatewayToken")));
       await endpoint.save(NEW, "secret");
-      await endpoint.save(`${NEW}/v1`, " secret ");
+      await endpoint.save(`${NEW} `, " secret ");
       expect(tokens).toEqual([JSON.stringify({ url: NEW, token: "secret" })]);
       await endpoint.save(NEW, "");
       await endpoint.save(NEW, "");
@@ -130,7 +141,11 @@ describe("the connection to the gateway", () => {
 
     it.each([undefined, OLD, ` ${OLD}/v1/ `])("is valid if the settings have %j", (value) => {
       settings.set("ompChatProvider.gatewayUrl", value);
-      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "ok", value: OLD });
+      expect(extensionSettings.getGatewayUrl()).toEqual({
+        status: "ok",
+        entered: value ?? OLD,
+        value: OLD,
+      });
       expect(endpoint.getUrl()).toBe(OLD);
     });
 
@@ -190,7 +205,7 @@ describe("the connection to the gateway", () => {
   describe("automatic attempts", () => {
     const start = Date.parse("2026-12-24T12:00:00Z");
     let connection: GatewayConnection;
-    let changed: EventEmitter<void>;
+    let changed: EventEmitter<EndpointChange>;
 
     /**
      * When the connection was tried, in seconds since the start.
@@ -238,9 +253,22 @@ describe("the connection to the gateway", () => {
     it("begin with a short wait again after a change of the address or the token", async () => {
       await connection.refresh();
       await vi.advanceTimersByTimeAsync(35_000);
-      changed.fire();
+      changed.fire("replaced");
       await vi.advanceTimersByTimeAsync(30_000);
       expect(tried).toEqual([0, 10, 30, 35, 45, 65]);
+    });
+
+    it("are not awaited if the same address is written in another form, but only without a connection", async () => {
+      changed.fire("rewritten");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(tried).toEqual([]);
+      await connection.refresh();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(tried).toEqual([5]);
+      changed.fire("rewritten");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(tried).toEqual([5, 10]);
+      expect(connection.state).toBe("failed");
     });
   });
 
@@ -306,6 +334,18 @@ describe("the connection to the gateway", () => {
       await createWizard().setToken();
       expect(user.values).toEqual(["4000", ""]);
       expect(await endpoint.getToken(NEW)).toBe("secret");
+    });
+
+    it("keeps the address as it was entered, also when only the token is set", async () => {
+      settings.set("ompChatProvider.gatewayUrl", `${OLD}/v1`);
+      const user = scriptedUser();
+      user.answers.push("secret");
+      await createWizard().setToken();
+      expect(settings.get("ompChatProvider.gatewayUrl")).toBe(`${OLD}/v1`);
+      expect(await endpoint.getToken(OLD)).toBe("secret");
+      const { values } = await configure(OLD, "secret");
+      expect(values).toEqual([`${OLD}/v1`, "secret"]);
+      expect(settings.get("ompChatProvider.gatewayUrl")).toBe(OLD);
     });
 
     it("doesn't write an address that is already set", async () => {

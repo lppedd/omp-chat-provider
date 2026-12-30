@@ -86,8 +86,14 @@ export class GatewayConnection implements NoticeSource {
     @Inject(ILog) log: LogOutputChannel,
   ) {
     this.log = new OutcomeLog(log, "connection");
-    this.subscription = endpoint.onDidChange(() => {
-      this.reset();
+    this.subscription = endpoint.onDidChange((change) => {
+      if (change === "replaced") {
+        this.reset();
+      } else if (!this.canRetry) {
+        return;
+      }
+
+      // If the same address was only rewritten, the user may be waiting for the gateway.
       void this.reconnect();
     });
   }

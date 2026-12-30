@@ -315,11 +315,13 @@ export class ManagementWizard {
    */
   private async askToken(state: TokenState): Promise<Next> {
     // A token belongs to an address, so a valid one has to be there first.
-    if (state.url === undefined && this.settings.getGatewayUrl().status !== "ok") {
+    const setting = this.settings.getGatewayUrl();
+
+    if (state.url === undefined && setting.status !== "ok") {
       return { step: Step.Url, back: state.back };
     }
 
-    const url = state.url ?? this.endpoint.getUrl();
+    const url = state.url ?? enteredText(setting);
     const token = await this.panel.input({
       title: "OMP Gateway Token",
       prompt: 'Paste the output of "omp auth-gateway token". Leave empty if the gateway runs with --no-auth.',
@@ -498,10 +500,9 @@ export class ManagementWizard {
 function enteredText(setting: Setting<string>): string {
   switch (setting.status) {
     case "ok":
-      return setting.value;
-    case "missing":
-      return "";
     case "error":
       return setting.entered;
+    case "missing":
+      return "";
   }
 }
