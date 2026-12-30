@@ -2,72 +2,63 @@
 
 ## Unreleased
 
-- **You now need OMP 19.4.1 or newer.** With older versions, GPT-6.2 and newer can lose their reasoning when you use them with a ChatGPT login.
-- **VS Code's two utility models can now be set separately**, each with its own thinking effort. Before, both got the same model. The command
-  is now called **Set Utility Models** instead of **Set Utility Model**. It explains what VS Code uses each model for, highlights the one
-  that is set, and can also unset it. Its id is now `ompChatProvider.setUtilityModels`. If you gave it a keyboard shortcut, set that again.
-- If a workspace has its own utility models, **Set Utility Models** now tells you so. Copilot chats ignore those and use the ones in your user
-  settings, which now also works for a model with a thinking effort.
-- In the model picker of Copilot chats, a utility model with a thinking effort is now called **Utility Model: …**, so that you don't pick it by
-  mistake.
-- **Check Saved Thinking**, in the menu of the status bar item and in the Command Palette, shows how much space the saved copy of the models'
-  thinking takes, and can delete it. Your chats stay, but the model then lacks the deleted thinking in reopened Copilot chats, and in
-  Local chats in Ask mode or when VS Code summarizes them.
-- `ompChatProvider.removeCopilotMentions` now covers more of what VS Code tells the model in Local chats. It is no longer told to follow
-  Microsoft's content policies, or that it is GitHub Copilot when you use Voice Mode. As examples of files with your instructions, it now
-  reads "AGENTS.md, CLAUDE.md, or other harness-specific files".
-- **Chats with some models can now get longer before VS Code summarizes them.** These are Claude Haiku 5.5, most newer GPT models with an
-  API key of OpenAI, nearly all with a ChatGPT login, and a few others. A chat with Claude Haiku 5.5, for example, was summarized at about
-  40,000 tokens, and now at about 80,000. The limits still end where a higher price starts. For these models, VS Code
-  now shows a larger context than before, such as 200K for Claude Haiku 5.5, because it adds the space for the reply. If you chose the
-  larger context of a model in a Local chat, choose it again to get all of it.
-- If tools are added during a chat with GPT-5.4 or newer, the chat so far can stay in the prompt cache, so that it isn't charged at the full
-  price again. This is only for models used with an API key of OpenAI, or with OpenCode Go, not for a ChatGPT login or another address of
-  OpenAI's API. Copilot chats profit less often, because VS Code may change its instructions to the model at the same time.
-- An address of the gateway that ends with `?` or `#` is refused with the reason. Before, the extension said that the server is not an OMP
+> [!WARNING]
+> **Start new chats after this update, and don't go on with older ones.** In chats from version 0.7.0 or earlier, the model can no longer
+> see what it was thinking before its earlier answers. It still sees your messages and the answers themselves. This happens when VS Code
+> reopens a Copilot chat, for example after a restart, and in Local chats in Ask mode or when VS Code summarizes them. Copilot chats from
+> before 0.7.0 can't be opened at all.
+
+**You now need OMP 19.4.1 or newer.** With older versions, GPT-6.2 and newer can lose their earlier thinking when you use them with a ChatGPT
+login.
+
+Chats:
+
+- **Models keep their earlier thinking in many more cases.** [Known limits](README.md#known-limits) has the few that are left. Before, models
+  could lose it, or even get that of another answer:
+  - in Copilot chats that VS Code had reopened, for example after a restart, with OpenAI models or if several answers had the same text, such
+    as "Done."
+  - with GPT-6.2 and newer and a ChatGPT login, after a tool call, for example if you had restarted the gateway or stopped an answer
+  - in Copilot chats that you forked
+  - in Local chats in Ask mode, or if you had stopped an answer
+  - in chats that VS Code summarized
+- **Check Saved Thinking**, a new entry in the extension's menu, shows how much space the saved thinking takes, and can delete it.
+- **Chats with some models can get longer before VS Code summarizes them**, such as Claude Haiku 5.5, and most newer GPT models with an API
+  key of OpenAI or a ChatGPT login. With Claude Haiku 5.5, this now happens at about 80,000 tokens instead of 40,000. VS Code also shows a
+  larger context for these models, such as 200K for Claude Haiku 5.5, because it adds the space for the answer. The limits still end where a
+  higher price starts. If you chose the larger context of a model in a Local chat, choose it again to get all of it.
+- Chats with Claude no longer get stuck with an error on every message after VS Code has changed the text of an earlier answer.
+- Copilot chats get a title even if the Utility Small Model thinks first.
+- Copilot chats no longer show an empty "Finished thinking" before a tool call with models such as DeepSeek.
+- Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get the instructions that VS
+  Code has for these models.
+- If tools are added during a chat with GPT-5.4 or newer, the next message can cost less, because the provider doesn't have to charge the chat so
+  far at the full price again. This needs an API key of OpenAI, or OpenCode Go.
+- In Local chats, `ompChatProvider.removeCopilotMentions` now also removes the instruction to follow Microsoft's content policies, and the mention
+  of Copilot in Voice Mode.
+
+Utility models:
+
+- **VS Code's two utility models can now be set separately**, each with its own thinking effort, and unset again. The command is now called
+  **Set Utility Models** and explains what VS Code uses each model for. If you gave it a keyboard shortcut, set that again with the new id,
+  `ompChatProvider.setUtilityModels`.
+- If a workspace has its own utility models, the command tells you. Copilot chats ignore those and use the ones in your user settings.
+- The model picker of Copilot chats lists a utility model with a thinking effort as **Utility Model: …**, so that you don't pick it for a chat
+  by mistake.
+
+Quotas:
+
+- **The tooltip is easier to read.** Its bars are slimmer, and turn yellow when 90% of a limit is used, and red when nothing is left.
+- **Quotas that OMP can't update now say so**, such as "Not updated since Dec 25, 20:45". Before, old numbers looked like new ones.
+- Accounts that looked the same now have different headings, such as two organizations of one Claude login.
+- GitHub Copilot plans without a limit show "Unlimited" instead of "Unknown".
+- Very small amounts are no longer rounded to nothing. For example, you see "<0.1 credits left" instead of "0 credits left".
+
+Connection and log:
+
+- The address of the gateway stays as you entered it, also with `/v1` at the end.
+- More mistakes in the address are explained. Before, the extension could silently use the default address, or say that the server is not an OMP
   gateway.
-- If the settings contain something like `"ompChatProvider": 5`, the extension now says that no address of the gateway is set, and notices
-  when you correct it. Before, it silently used the default address.
-- If you only write the address of the gateway in another way in `settings.json`, such as with `/v1` at the end, a working connection stays
-  as it is.
-- The address of the gateway is saved as you entered it, and its box shows it that way. Before, a `/v1` at the end was removed. It works with
-  and without it.
-- **Copilot chats with OpenAI models keep their reasoning when VS Code reopens them.** It does so after a restart, but also when the tools
-  change during a chat.
-- **Chats keep the reasoning of answers with the same text**, such as two that say "Done.", when VS Code reopens a Copilot chat, and in Local
-  chats in Ask mode or when VS Code summarizes them. Before, the model could lose its thinking behind all of these answers, or get that of
-  another one, if you had edited a message or sent it again, if the chat had been compacted, or if a subagent had given the same answer. In
-  Local chats, the model can still lose the thinking behind an answer if you send its message again and get the same answer.
-- **An answer that arrives while VS Code summarizes the chat keeps its reasoning.** Before, the model could lose its thinking behind this answer: in
-  Local chats until the next summary, and in Copilot chats once VS Code had reopened them.
-- **Local chats keep the model's thinking behind an answer that you stopped.** Before, the model saw such an answer without it. Thinking that
-  wasn't complete yet when you stopped is still left out, and after a restart of VS Code, some of these answers lack theirs again.
-- **Copilot chats that you fork keep the model's thinking.** Before, the model lost its thinking behind all answers from before the fork.
-- **GPT-6.2 and newer no longer lose their earlier reasoning when you use them with a ChatGPT login.** They could lose it after a tool call, for
-  example when you had restarted the gateway or stopped an answer.
-- **A chat with Claude can go on after VS Code has changed the text of an earlier answer.** Before, every further message could fail with an error, if
-  the model had been thinking again in the middle of that answer.
-- **The log now says when the model can't get back its thinking behind earlier answers**, which answers these are, and why, as far as the
-  extension knows. It is a warning, so you see it without debug messages.
-- The thinking that version 0.7.0 saved is no longer used. So in chats that you began before this update, the model can't see its thinking
-  behind older answers once VS Code reopens a Copilot chat, and in Local chats in Ask mode or when VS Code summarizes them. The chats go on,
-  and new answers keep their thinking.
-- **Local chats with Claude, GPT and Grok models of Amazon Bedrock, and with GPT models of Venice and Snowflake, now get VS Code's instructions
-  for these models.** Before, VS Code didn't recognize them and used its general instructions.
-- Premium requests or AI credits that a GitHub Copilot plan doesn't limit are shown as "Unlimited" instead of "Unknown".
-- Very small amounts in the quotas no longer look like nothing. For example, 0.04 credits are shown as "<0.1 credits left" instead of
-  "0 credits left".
-- **Quotas of accounts that looked the same now have different headings**, in the tooltip and in the list. Two organizations of one Claude
-  login show their names, two workspaces of one ChatGPT login the beginning of their ids, and two API keys of one provider are numbered.
-- **The quotas in the tooltip are easier to read.** The bars are slimmer and more exact, and turn yellow when 90% of a limit is used, and
-  red when nothing is left. There is some space between the accounts.
-- **Quotas that OMP can't update now say so**, such as "Not updated since Dec 25, 20:45". OMP then repeats the last numbers of
-  the account for up to 24 hours. Before, they looked like new ones.
-- With many models that OMP reaches through an OpenAI-compatible API, such as DeepSeek, Copilot chats no longer show an empty "Finished
-  thinking" before a tool call, and the saved copy of the thinking no longer contains the input of tool calls, such as the text of an edited
-  file.
-- **Copilot chats get a title even if the Utility Small Model thinks first.** Before, the thinking of many models, such as OpenAI's, could use
-  up the 32 tokens that VS Code allows for a title, and your first message stayed the title.
+- The log warns you if the model can't get back its earlier thinking, and says why, as far as the extension knows.
 
 ## 0.7.0
 
