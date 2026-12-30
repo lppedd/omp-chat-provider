@@ -27,7 +27,7 @@ import {
   thoughtNumbers,
   UTILITY_ANSWER,
 } from "./stack.ts";
-import { startWindow, until } from "./window.ts";
+import { deadline, startWindow, until } from "./window.ts";
 
 const MODEL = "anthropic/claude-opus-5-6";
 const OPENAI_MODEL = "stencil/openai/gpt-6.1-terra";
@@ -504,8 +504,11 @@ try {
     };
   }
 } catch (error) {
-  await screenshot("failure");
-  console.error(opened?.log().slice(-2000));
+  // VS Code may be gone. The first error says more than the one of this picture.
+  await screenshot("failure").catch(() => {});
+  // If VS Code has ended, its log says how, but only a moment after the window has closed.
+  await sleep(500);
+  console.error(opened?.log().slice(-6000));
   throw error;
 } finally {
   await opened?.stop();
@@ -549,15 +552,4 @@ async function screenshot(name: string): Promise<void> {
   if (process.env.SCREENSHOTS) {
     await opened?.page.screenshot(join(process.env.SCREENSHOTS, `${name}.png`));
   }
-}
-
-/**
- * Waits for a promise, but not forever.
- */
-async function deadline(what: string, promise: Promise<unknown>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const expired = new Promise(
-    (_resolve, reject) => (timer = setTimeout(() => reject(new Error(`${what} did not finish.`)), 30_000)),
-  );
-  await Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }

@@ -186,7 +186,7 @@ export async function startStack() {
   const stop = async () => {
     await Promise.all(
       children.map((child) =>
-        child.exitCode !== null
+        child.exitCode !== null || child.signalCode !== null
           ? undefined
           : new Promise((resolve) => {
               child.on("exit", resolve);

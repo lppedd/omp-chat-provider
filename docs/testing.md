@@ -21,6 +21,8 @@ OMP_BIN=/path/to/omp VSCODE_BIN=/path/to/code xvfb-run -a npm run test:vscode
   your own VS Code stays as it is.
 - `xvfb-run` is only needed on a computer without a display.
 - Set `SCREENSHOTS` to an existing folder to keep pictures.
+- If VS Code ends in the middle of the test, `test:vscode` fails and prints the end of VS Code's log, which also says with which exit
+  code or signal VS Code ended. If VS Code hangs, this takes a few minutes at most. If it doesn't start, its log is in the error.
 - So far, these tests have only been run on Linux.
 
 Both variables take other versions too. The tests start OMP with the option `--no-extensions`, which it has since 19.8.12. To move the
