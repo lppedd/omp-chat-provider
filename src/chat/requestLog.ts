@@ -198,49 +198,12 @@ export class RequestLog {
         ...(account === undefined ? [] : [`account ${account}`]),
         `fingerprint ${hiddenData(message.content.map(toEntry))}`,
         `thinking blocks ${count("thinking", "redactedThinking")}`,
+        `dropped thinking ${droppedThinking(message)}`,
         `tool calls ${count("toolCall")}`,
         `input tokens ${tokens("input") + tokens("cacheRead") + tokens("cacheWrite")} (cached ${tokens("cacheRead")})`,
         `output tokens ${tokens("output")}`,
       ].join(", ");
     });
-
-    // The reply can also say that the model didn't get some of the earlier thinking.
-    // If so, log that in a second message.
-    this.droppedThinking(message);
-  }
-
-  /**
-   * Logs how many blocks of earlier thinking the provider didn't give to the model for this
-   * reply, with the provider's reasons. For example:
-   *
-   * ```
-   * Thinking dropped by the provider: 3 (prefix_mismatch 2, model_mismatch 1)
-   * ```
-   *
-   * The APIs of OpenAI and Claude can report it, and OMP passes it on with the reply.
-   * Without this message, nothing was dropped, or the provider doesn't report it.
-   */
-  private droppedThinking(message: AssistantMessage): void {
-    const reported = message["inputTransformations"];
-
-    // Most replies have no such list: nothing was dropped, or the provider doesn't report it.
-    if (!Array.isArray(reported)) {
-      return;
-    }
-
-    // OpenAI calls such an entry `reasoning`, and Anthropic `thinking_dropped`.
-    // Anthropic also lists thinking that the model did get, as `thinking_mismatch_allowed`.
-    const dropped = reported
-      .filter(isRecord)
-      .filter((entry) => entry["type"] === "reasoning" || entry["type"] === "thinking_dropped");
-
-    if (dropped.length > 0) {
-      this.debug(() => {
-        const reasons = Map.groupBy(dropped, (entry) => nonEmptyString(entry["reason"]) ?? "unknown");
-        const counts = [...reasons].map(([reason, entries]) => `${reason} ${entries.length}`);
-        return `Thinking dropped by the provider: ${dropped.length} (${counts.join(", ")})`;
-      });
-    }
   }
 
   /**
@@ -275,6 +238,41 @@ export class RequestLog {
   private seconds(): string {
     return ((Date.now() - this.startedAt) / 1000).toFixed(1);
   }
+}
+
+/**
+ * How many blocks of earlier thinking the provider didn't give to the model for this reply,
+ * with the provider's reasons. For example:
+ *
+ * ```
+ * 3 (prefix_mismatch 2, model_mismatch 1)
+ * ```
+ *
+ * The APIs of OpenAI and Claude can report it, and OMP passes it on with the reply.
+ */
+function droppedThinking(message: AssistantMessage): string {
+  const reported = message["inputTransformations"];
+
+  // This isn't 0, because either nothing was dropped or the provider doesn't report it.
+  // We can't tell which, because OMP usually leaves out the list in both cases.
+  if (!Array.isArray(reported)) {
+    return "none reported";
+  }
+
+  // OpenAI calls such an entry `reasoning`, and Anthropic `thinking_dropped`.
+  // Anthropic also lists thinking that the model did get, as `thinking_mismatch_allowed`.
+  const dropped = reported
+    .filter(isRecord)
+    .filter((entry) => entry["type"] === "reasoning" || entry["type"] === "thinking_dropped");
+
+  // The list can also have only thinking that the model did get.
+  if (dropped.length === 0) {
+    return "none reported";
+  }
+
+  const reasons = Map.groupBy(dropped, (entry) => nonEmptyString(entry["reason"]) ?? "unknown");
+  const counts = [...reasons].map(([reason, entries]) => `${reason} ${entries.length}`);
+  return `${dropped.length} (${counts.join(", ")})`;
 }
 
 /**

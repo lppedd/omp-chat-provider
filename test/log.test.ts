@@ -158,10 +158,10 @@ describe("the log", () => {
     });
 
     describe("about thinking that the provider has dropped", () => {
-      const dropped = async (inputTransformations?: unknown): Promise<string | undefined> => {
+      const dropped = async (inputTransformations?: unknown): Promise<string> => {
         gateway.replies = [{ events: replyEvents([TEXT], { inputTransformations: inputTransformations }) }];
         await client.chat(model, [user("Go")]);
-        return /Thinking dropped by the provider: (.*)$/.exec(client.logs.at(-1)!)?.[1];
+        return /dropped thinking (.*), tool calls/.exec(client.logs.at(-1)!)![1]!;
       };
 
       it("count OpenAI's list by its reasons", async () => {
@@ -198,11 +198,11 @@ describe("the log", () => {
         expect(await dropped(list)).toBe("2 (unknown 2)");
       });
 
-      it("say nothing if there is no list, or one without dropped thinking", async () => {
-        expect(await dropped()).toBeUndefined();
-        expect(await dropped([])).toBeUndefined();
-        expect(await dropped([null, "other", { type: "other" }])).toBeUndefined();
-        expect(await dropped({ type: "reasoning" })).toBeUndefined();
+      it("say that none was reported if there is no list, or one without dropped thinking", async () => {
+        expect(await dropped()).toBe("none reported");
+        expect(await dropped([])).toBe("none reported");
+        expect(await dropped([null, "other", { type: "other" }])).toBe("none reported");
+        expect(await dropped({ type: "reasoning" })).toBe("none reported");
       });
     });
 
