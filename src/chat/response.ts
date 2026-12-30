@@ -9,7 +9,7 @@ import { LanguageModelDataPart, LanguageModelTextPart, LanguageModelToolCallPart
 import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
-import { thinkingPart } from "./host.ts";
+import { isThinkingPart, thinkingPart } from "./host.ts";
 import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
@@ -46,7 +46,7 @@ export class ResponseWriter {
   private readonly reportedImages = new Set<number>();
 
   /**
-   * Whether the newest thing that the user sees of the reply is thinking.
+   * Whether the last part was thinking that isn't empty, see `carry`.
    */
   private endsWithThinking = false;
 
@@ -73,7 +73,7 @@ export class ResponseWriter {
    * `harness` is where the reply is shown, because the two group thinking in different ways.
    */
   constructor(
-    private readonly report: (part: LanguageModelResponsePart) => void,
+    private readonly send: (part: LanguageModelResponsePart) => void,
     private readonly chat: string | undefined,
     private readonly ownLimit: boolean,
     private readonly harness: Harness | undefined,
@@ -142,6 +142,14 @@ export class ResponseWriter {
   }
 
   /**
+   * Passes on a part. All parts of the reply go through here.
+   */
+  private report(part: LanguageModelResponsePart): void {
+    this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    this.send(part);
+  }
+
+  /**
    * Passes on new text or thinking, and remembers what was shown of the block.
    */
   private show(kind: "text" | "thinking", index: number, value: string): void {
@@ -151,7 +159,6 @@ export class ResponseWriter {
 
     const text = this.shownText(index) + value;
     this.shown.set(index, text);
-    this.endsWithThinking = kind === "thinking";
 
     if (kind === "text") {
       const started = this.entries.get(index)?.block;
@@ -233,7 +240,6 @@ export class ResponseWriter {
             isRecord(block["arguments"]) ? block["arguments"] : {},
           ),
         );
-        this.endsWithThinking = false;
       }
     }
   }
@@ -318,7 +324,6 @@ export class ResponseWriter {
 
     if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(index)) {
       this.reportedImages.add(index);
-      this.endsWithThinking = false;
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
