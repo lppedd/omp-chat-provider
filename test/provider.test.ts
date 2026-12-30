@@ -2284,6 +2284,8 @@ describe("the chat provider", () => {
 
     it.each([
       ["18.22.2", "19.1.1 or newer is required"],
+      ["9.30.0", "19.1.1 or newer is required"],
+      ["19.1.1-rc.1", "19.1.1 or newer is required"],
       ["nonsense", "not an OMP gateway"],
     ])("rejects gateway version %s", async (version, message) => {
       gateway.version = version;
