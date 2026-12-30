@@ -1,6 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
+import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -1106,6 +1107,29 @@ describe("the chat provider", () => {
       gateway.replies = [{ events: replyEvents(DONE) }];
       await client.chat(model, [user("Go")]);
       expect(await readdir(join(storage, "replies"))).toHaveLength(0);
+    });
+
+    it("are kept whole if two large ones are saved at the same moment", async () => {
+      const save = async (id: string) =>
+        client.store.save("chat", "file", {
+          reply: id,
+          turn: {
+            api: MODEL.api,
+            provider: MODEL.provider,
+            model: MODEL.id,
+          },
+          entries: [
+            {
+              index: 0,
+              block: {
+                type: "redactedThinking",
+                data: randomBytes(1_500_000).toString("hex"),
+              },
+            },
+          ],
+        });
+      await Promise.all([save("one"), save("two")]);
+      expect(await client.store.find("chat", "file")).toHaveLength(2);
     });
 
     it("are measured, and all deleted if the user wants that", async () => {

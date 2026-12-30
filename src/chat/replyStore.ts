@@ -13,8 +13,10 @@
 import type { ExtensionContext, LogOutputChannel } from "vscode";
 import type { ReplayState } from "./replay.ts";
 import { createHash } from "node:crypto";
-import { appendFile, cp, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
+import { appendFile } from "node:fs";
+import { cp, mkdir, readdir, readFile, rm, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { Inject } from "@lppedd/di-wise-neo";
 import { IExtensionContext, ILog } from "../injectionTokens.ts";
 import { describeError } from "../log.ts";
@@ -53,7 +55,9 @@ export class ReplyStore {
     try {
       const directory = this.directory(conversation);
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      await appendFile(join(directory, file), `${encodeState(state)}\n`, { mode: 0o600 });
+      // The `appendFile` of `node:fs/promises` writes more than 512 KB in several parts.
+      // These could mix with another state that is saved at the same time.
+      await promisify(appendFile)(join(directory, file), `${encodeState(state)}\n`, { mode: 0o600 });
       const now = new Date();
       await utimes(directory, now, now);
     } catch (error) {
