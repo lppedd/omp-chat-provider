@@ -118,8 +118,8 @@ If a live test fails, run it again with the old version. If that fails too, the 
 
 After a change in `src/`, run the live tests with the new and the old version. If the change concerns the gateway, also try the oldest
 version allowed, `MIN_GATEWAY_VERSION`. The live tests start OMP with `--no-extensions`, which it has only since 19.8.12, so remove that
-option from `test/live/stack.ts` for this run, and don't commit that. With 19.1.1, only the two chats with Claude Sonnet 4.5 pass. The
-others fail even without your change, because that version lacks the models and doesn't recognize the scripted accounts for the quotas.
+option from `test/live/stack.ts` for this run, and don't commit that. With 19.4.1, only the two chats with Claude Sonnet 4.5 pass. The
+others fail even without your change, because that version lacks the models and doesn't recognize one of the scripted accounts for the quotas.
 
 ## 5. Change the version numbers
 
@@ -156,7 +156,13 @@ These are the most important ones. Also go through the sentences marked as (sour
 | Tokens of `--clients` can't read the quotas, and no route uses a saved reset                             | `architecture.md`    | `packages/ai/src/auth-gateway/server.ts`                                                                                                          |
 | OMP keeps state under the `sessionId`, and for Cursor the whole conversation                             | `architecture.md`    | `packages/ai/src/auth-gateway/session-state.ts`, `packages/ai/src/providers/cursor.ts`                                                            |
 | The gateway can load providers written as OMP extensions                                                 | `knownGaps.md`       | `packages/coding-agent/src/cli/auth-gateway-cli.ts`                                                                                               |
+| Tool calls for ChatGPT lack their `status`, unless `providerPayload` has it                              | `architecture.md`    | `convertResponsesAssistantMessage` in `packages/ai/src/providers/openai-shared.ts`, and `keepItemStatus` in `packages/ai/src/utils.ts`            |
 | Redacted thinking is dropped for unofficial endpoints                                                    | `testing.md`         | `packages/ai/src/utils/leaked-thinking-stream.ts`, and its use in `packages/ai/src/stream.ts`                                                     |
+
+**Check the `status` of tool calls for ChatGPT with every update, even after OMP has corrected it**, because the mistake can come back. No test
+notices it, and GPT-6.2 and newer would lose their earlier reasoning. So keep its row in the table. Once OMP adds the `status` itself,
+`src/chat/codexHistory.ts` can be removed. If that takes a higher `MIN_GATEWAY_VERSION`, raise it: the maintainer has agreed to that. If a later
+OMP leaves the `status` out again, bring the file back.
 
 To try something by hand, let `test/live/stack.ts` start a gateway with scripted providers. Git ignores `scripts/local/`, so a file
 there, such as `scripts/local/try.ts`, is a good place:

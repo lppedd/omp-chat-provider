@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **You now need OMP 19.4.1 or newer.** With older versions, GPT-6.2 and newer can lose their reasoning when you use them with a ChatGPT login.
 - **VS Code's two utility models can now be set separately**, each with its own thinking effort. Before, both got the same model. The command
   is now called **Set Utility Models** instead of **Set Utility Model**. It explains what VS Code uses each model for, highlights the one
   that is set, and can also unset it. Its id is now `ompChatProvider.setUtilityModels`. If you gave it a keyboard shortcut, set that again.
@@ -42,6 +43,8 @@
 - **Local chats keep the model's thinking behind an answer that you stopped.** Before, the model saw such an answer without it. Thinking that
   wasn't complete yet when you stopped is still left out, and after a restart of VS Code, some of these answers lack theirs again.
 - **Copilot chats that you fork keep the model's thinking.** Before, the model lost its thinking behind all answers from before the fork.
+- **GPT-6.2 and newer no longer lose their earlier reasoning when you use them with a ChatGPT login.** They could lose it after a tool call, for
+  example when you had restarted the gateway or stopped an answer.
 - **A chat with Claude can go on after VS Code has changed the text of an earlier answer.** Before, every further message could fail with an error, if
   the model had been thinking again in the middle of that answer.
 - **The log now says when the model can't get back its thinking behind earlier answers**, which answers these are, and why, as far as the

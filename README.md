@@ -114,7 +114,7 @@ room. In the menu, **Check Saved Thinking** shows how much space it takes, and d
 
 ## Set up
 
-You need VS Code 1.151.0 or newer and OMP 19.1.1 or newer.
+You need VS Code 1.151.0 or newer and OMP 19.4.1 or newer.
 
 ### 1. Install the extension
 
