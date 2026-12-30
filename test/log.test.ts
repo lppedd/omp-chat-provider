@@ -157,6 +157,55 @@ describe("the log", () => {
       });
     });
 
+    describe("about thinking that the provider has dropped", () => {
+      const dropped = async (inputTransformations?: unknown): Promise<string | undefined> => {
+        gateway.replies = [{ events: replyEvents([TEXT], { inputTransformations: inputTransformations }) }];
+        await client.chat(model, [user("Go")]);
+        return /Thinking dropped by the provider: (.*)$/.exec(client.logs.at(-1)!)?.[1];
+      };
+
+      it("count OpenAI's list by its reasons", async () => {
+        const removed = (reason: string) => ({
+          type: "reasoning",
+          id: "rs_1",
+          action: "removed",
+          reason: reason,
+        });
+        const list = [removed("prefix_mismatch"), removed("model_mismatch"), removed("prefix_mismatch")];
+        expect(await dropped(list)).toBe("3 (prefix_mismatch 2, model_mismatch 1)");
+        expect(client.levels.at(-1)).toBe("debug");
+      });
+
+      it("count Anthropic's list without the thinking that Claude has read nevertheless", async () => {
+        const reason = "prefix_binding_mismatch";
+        const list = [
+          {
+            type: "thinking_dropped",
+            path: "messages.1.content.0",
+            reason: reason,
+          },
+          {
+            type: "thinking_mismatch_allowed",
+            path: "messages.3.content.0",
+            reason: reason,
+          },
+        ];
+        expect(await dropped(list)).toBe("1 (prefix_binding_mismatch 1)");
+      });
+
+      it("show a reason that isn't a text as unknown", async () => {
+        const list = [{ type: "reasoning" }, { type: "reasoning", reason: { toString: null } }];
+        expect(await dropped(list)).toBe("2 (unknown 2)");
+      });
+
+      it("say nothing if there is no list, or one without dropped thinking", async () => {
+        expect(await dropped()).toBeUndefined();
+        expect(await dropped([])).toBeUndefined();
+        expect(await dropped([null, "other", { type: "other" }])).toBeUndefined();
+        expect(await dropped({ type: "reasoning" })).toBeUndefined();
+      });
+    });
+
     it("say when a request was cancelled", async () => {
       gateway.replies = [{ hang: true }];
       let cancel = (): void => {};
