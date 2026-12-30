@@ -8,8 +8,10 @@ import { isMarker } from "./replay.ts";
 import { digest } from "./replyStore.ts";
 
 /**
- * Why no saved state was used for a reply: there is none of an equal reply, the messages
- * before that one were others, or nothing tells which reply it belongs to.
+ * Why no saved state was used for a reply:
+ * - `not saved`: there is none of an equal reply, or they all belong to other replies.
+ * - `no match`: there is one, but the messages before it are different or unknown.
+ * - `ambiguous`: there is one, but nothing tells which reply it belongs to.
  */
 export type MissingReason = "not saved" | "no match" | "ambiguous";
 

@@ -20,8 +20,8 @@ import { markerState } from "./replay.ts";
  * kept out of it.
  *
  * `name` is what tells this chat from others, `conversationId` or `localChatName`.
- * `restored` has the states that `restoreStates` has found. `removeCopilotMentions` is the
- * user's setting for `withoutCopilotMentions`.
+ * `restored` has the states that `restoreStates` has found.
+ * `removeCopilotMentions` is the user's setting for `withoutCopilotMentions`.
  */
 export function buildRequest(
   model: OmpModel,
