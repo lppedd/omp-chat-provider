@@ -36,6 +36,7 @@ explains much of what follows.
 - `src/chat/provider.ts`: the interface between VS Code's chat and everything else.
 - `src/chat/models.ts`, `registry.ts`: OMP catalog rows to VS Code models, and the current list of them.
 - `src/chat/convert.ts`, `request.ts`: VS Code history to OMP messages. `response.ts`: OMP events to VS Code parts.
+- `src/chat/codexHistory.ts`: works around a flaw of OMP with ChatGPT logins, see [Requests](#requests).
 - `src/chat/compaction.ts`: recognizes the one kind of summary request that needs special treatment.
 - `src/chat/copilotMentions.ts`: removes from the system prompt what tells the model that it is Copilot, if the user wants that.
 - `src/chat/replay.ts`: carries reasoning state through VS Code's history. Read its header first.
@@ -274,6 +275,20 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   doesn't help, because OMP then sends many models the lowest effort (live). The title is recognized as a request of VS Code itself (`core`)
   without a `_conversationId`. Its other requests like that, such as those of MCP servers, have no limit (source). The Local harness
   isn't affected, because it asks for titles without a limit (live). Limits of other extensions are still passed on (live).
+- **With a ChatGPT login, replies with tool calls also carry their items in OpenAI's format** (`src/chat/codexHistory.ts`). When OMP builds these
+  items itself, it leaves out the `status` of tool calls (live, OMP 19.4.1 to 19.9.0). GPT-6.2 and newer then drop all reasoning after the first
+  such call. OMP's developers [measured this](https://github.com/can1357/oh-my-pi/pull/21228) with a real account, and that the `status` alone
+  prevents it. We only tried it with a scripted ChatGPT. Replies with a blank text, or with the id of an earlier tool call, are still left to OMP,
+  because it would treat their items wrong. So the reasoning after them can still be lost.
+- **The `status` of a tool call is the one that ChatGPT sent**, from OMP's own copy of the items. We expect it to be `completed`, but haven't seen it
+  with a real account. So only another value is saved, or that there was none (`noteCallStatus`). For texts, we always send `completed`, as OMP does
+  when it builds them itself (source).
+- **The reasoning is only lost when OMP sends the whole history** after requests with only what was new. It does so after a restart of the gateway, a
+  stopped reply, a request of a subagent, or when its connection has expired, and in Copilot chats when their tools change, as early as the second
+  message (all live). It may happen much more often: if ChatGPT's texts have an empty list `logprobs`, OMP does it after each answer (live, but
+  whether they have it is unknown).
+- **OMP's own copy of these items isn't used**, its field `providerPayload`. It repeats all texts and tool inputs, and would bring back a tool call that
+  VS Code has left out (live).
 - **Mentions of Copilot are removed by their exact wording** (`src/chat/copilotMentions.ts`), only if the user turns on
   `ompChatProvider.removeCopilotMentions`. Searching for the word would also change the user's instructions, and names that the model needs,
   such as the tool `copilot_getNotebookSummary` or the folder `.copilot`. VS Code 1.151.1 has four wordings in the Local harness, depending
@@ -292,7 +307,8 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 
 ## Connection
 
-- The minimum gateway version is 19.1.1, where `/v1/pi/models` appeared. A newer major version than the tested one is only mentioned.
+- The minimum gateway version is 19.4.1. Older ones remove the `status` of tool calls from chats with a ChatGPT login, so GPT-6.2 and newer lose
+  their earlier reasoning. `/v1/pi/models` exists since 19.1.1. A newer major version than the tested one is only mentioned.
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.

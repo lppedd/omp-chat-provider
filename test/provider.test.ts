@@ -158,6 +158,218 @@ describe("the chat provider", () => {
       }
     }
 
+    for (const [harness, toHistory] of Object.entries(history)) {
+      it(`gives tool calls of a ChatGPT login the status that OMP leaves out, in the ${harness} harness`, async () => {
+        const reasoning = {
+          type: "reasoning",
+          id: "rs_1",
+          summary: [],
+          encrypted_content: "secret",
+        };
+        const login = { api: "openai-codex-responses", provider: "openai-codex" };
+        const content = [
+          {
+            ...THINKING,
+            thinkingSignature: JSON.stringify(reasoning),
+          },
+          {
+            type: "text",
+            text: "Looking.",
+            textSignature: '{"v":1,"id":"msg_1","phase":"commentary"}',
+          },
+          { ...CALL, namespace: "functions" },
+          { ...CALL, id: "call_2|fc_2" },
+        ];
+        gateway.replies = [
+          { events: replyEvents(content, login) },
+          { events: replyEvents([{ type: "text", text: "Done." }], login) },
+          textReply("Bye"),
+        ];
+        const chat = [user("Go")];
+        const options = {
+          tools: [TOOL],
+          modelOptions: { _conversationId: "chat" },
+          requestInitiator: harness === "Local" ? "github.copilot-chat" : "core",
+        };
+        const first = await client.chat(model, chat, options);
+        chat.push(toHistory(first), ...calls(first).map((call) => toolResult(call.callId, "contents")));
+        chat.push(toHistory(await client.chat(model, chat, options)), user("Again"));
+        await client.chat(model, chat, options);
+        const [reply, answer] = sent()[2].context.messages.filter(
+          (message: { role: string }) => message.role === "assistant",
+        );
+        const call = {
+          type: "function_call",
+          status: "completed",
+          call_id: "call_1",
+          name: "read",
+          arguments: JSON.stringify(CALL.arguments),
+        };
+        expect(reply.content).toEqual(content);
+        expect(reply.providerPayload).toEqual({
+          type: "openaiResponsesHistory",
+          dt: true,
+          items: [
+            reasoning,
+            {
+              type: "message",
+              role: "assistant",
+              status: "completed",
+              phase: "commentary",
+              content: [{ type: "output_text", text: "Looking.", annotations: [] }],
+            },
+            { ...call, namespace: "functions" },
+            { ...call, call_id: "call_2" },
+          ],
+        });
+        // OMP builds a reply without tool calls correctly.
+        expect(answer).not.toHaveProperty("providerPayload");
+      });
+    }
+
+    for (const [harness, toHistory] of Object.entries(history)) {
+      it(`returns an unusual status of ChatGPT's tool calls, or none, in the ${harness} harness`, async () => {
+        const content = [CALL, { ...CALL, id: "call_2|fc_2" }, { ...CALL, id: "call_3|fc_3" }];
+        const statuses = ["incomplete", undefined, "completed"];
+        gateway.replies = [
+          {
+            events: replyEvents(content, {
+              api: "openai-codex-responses",
+              provider: "openai-codex",
+              providerPayload: {
+                type: "openaiResponsesHistory",
+                items: statuses.map((status, index) => ({
+                  type: "function_call",
+                  status: status,
+                  call_id: `call_${index + 1}`,
+                })),
+              },
+            }),
+          },
+          textReply("Done"),
+        ];
+        const parts = await client.chat(model, [user("Go")], { tools: [TOOL] });
+        // The call with the usual status needs no thinking part to carry it.
+        expect(parts.filter((part) => part instanceof LanguageModelThinkingPart)).toHaveLength(2);
+        const results = calls(parts).map((call) => toolResult(call.callId, "contents"));
+        await client.chat(model, [user("Go"), toHistory(parts), ...results], { tools: [TOOL] });
+        const { items } = sent()[1].context.messages[1].providerPayload;
+        expect(items.map((item: { status?: string }) => item.status)).toEqual(statuses);
+      });
+    }
+
+    it.each([
+      ["an API key", { api: "openai-responses", provider: "openai" }, "Looking."],
+      ["a ChatGPT login if a text is blank", { api: "openai-codex-responses", provider: "openai-codex" }, "\n\n"],
+    ])("leaves it to OMP to build the tool calls of %s", async (_name, origin, value) => {
+      gateway.replies = [
+        { events: replyEvents([THINKING, { type: "text", text: value }, THINKING, CALL], origin) },
+        textReply("Done"),
+      ];
+      const first = copilotHistory(await client.chat(model, [user("Go")], { tools: [TOOL] }));
+      await client.chat(model, [user("Go"), first, toolResult(CALL.id, "contents")], { tools: [TOOL] });
+      expect(sent()[1].context.messages[1]).toMatchObject(origin);
+      expect(sent()[1].context.messages[1]).not.toHaveProperty("providerPayload");
+    });
+
+    it.each([
+      ["leaves", "has a space in its name", [{ ...CALL, name: "read file" }]],
+      ["leaves", "has a name that is too long", [{ ...CALL, name: "x".repeat(129) }]],
+      [
+        "doesn't leave",
+        "comes with a valid one",
+        [
+          { ...CALL, name: "read file" },
+          { ...CALL, id: "call_2|fc_2" },
+        ],
+      ],
+    ])("%s a reply of a ChatGPT login to OMP if an invalid tool call %s", async (leaves, _name, content) => {
+      const login = { api: "openai-codex-responses", provider: "openai-codex" };
+      gateway.replies = [{ events: replyEvents([THINKING, ...content], login) }, textReply("Done")];
+      const parts = await client.chat(model, [user("Go")], { tools: [TOOL] });
+      const results = calls(parts).map((call) => toolResult(call.callId, "contents"));
+      await client.chat(model, [user("Go"), localHistory(parts), ...results], { tools: [TOOL] });
+      expect("providerPayload" in sent()[1].context.messages[1]).toBe(leaves !== "leaves");
+    });
+
+    it("leaves it to OMP to build a tool call of a ChatGPT login whose id was already used", async () => {
+      const login = { api: "openai-codex-responses", provider: "openai-codex" };
+      gateway.replies = [
+        { events: replyEvents([CALL], login) },
+        { events: replyEvents([CALL], login) },
+        { events: replyEvents([{ ...CALL, id: "call_2|fc_2" }], login) },
+        {
+          events: replyEvents(
+            [3, 4].map((item) => ({ ...CALL, id: `call_3|fc_${item}` })),
+            login,
+          ),
+        },
+        textReply("Done"),
+      ];
+      const chat = [user("Go")];
+
+      for (let request = 0; request < 5; request++) {
+        const parts = await client.chat(model, chat, { tools: [TOOL] });
+        chat.push(localHistory(parts), ...calls(parts).map((call) => toolResult(call.callId, "contents")));
+      }
+
+      const replies = sent()[4].context.messages.filter((message: { role: string }) => message.role === "assistant");
+      expect(replies.map((reply: object) => "providerPayload" in reply)).toEqual([true, false, true, false]);
+    });
+
+    it("replaces half an emoji in a text of a ChatGPT login", async () => {
+      const login = { api: "openai-codex-responses", provider: "openai-codex" };
+      gateway.replies = [
+        { events: replyEvents([{ type: "text", text: "Hi \ud83d" }, CALL], login) },
+        textReply("Done"),
+      ];
+      const parts = await client.chat(model, [user("Go")], { tools: [TOOL] });
+      await client.chat(model, [user("Go"), localHistory(parts), toolResult(CALL.id, "contents")]);
+      const reply = sent()[1].context.messages.find((message: { role: string }) => message.role === "assistant");
+      expect(reply.providerPayload.items[0].content[0].text).toBe("Hi \ufffd");
+    });
+
+    it("sends ChatGPT no reasoning of another provider whose reply VS Code has merged with one of ChatGPT", async () => {
+      const foreign = {
+        ...THINKING,
+        thinkingSignature: '{"reasoningDetails":[]}',
+      };
+      const reasoning = {
+        ...THINKING,
+        thinkingSignature: '{"type":"reasoning","id":"rs_1"}',
+      };
+      const text = { type: "text", text: "Hi" };
+      const login = { api: "openai-codex-responses", provider: "openai-codex" };
+      gateway.replies = [
+        { events: replyEvents([foreign, text], { api: "openai-completions", provider: "openrouter" }) },
+        { events: replyEvents([reasoning, CALL], login) },
+        textReply("Done"),
+      ];
+      const first = await client.chat(model, [user("Go")], { tools: [TOOL] });
+      const second = await client.chat(model, [user("Go")], { tools: [TOOL] });
+      const merged = copilotHistory([...first, ...second]);
+      await client.chat(model, [user("Go"), merged, toolResult(CALL.id, "contents")], { tools: [TOOL] });
+      const reply = sent()[2].context.messages[1];
+      const types = reply.providerPayload.items.map((item: { type: string }) => item.type);
+      expect(reply.content).toEqual([foreign, text, reasoning, CALL]);
+      expect(types).toEqual(["message", "reasoning", "function_call"]);
+    });
+
+    it("sends no tool call of a ChatGPT login that VS Code has left out", async () => {
+      const login = { api: "openai-codex-responses", provider: "openai-codex" };
+      gateway.replies = [
+        { events: replyEvents([THINKING, CALL, { ...CALL, id: "call_2|fc_2" }], login) },
+        textReply("Done"),
+      ];
+      const first = localHistory(await client.chat(model, [user("Go")], { tools: [TOOL] }));
+      first.content = first.content.filter((part) => !("callId" in part && part.callId === CALL.id));
+      await client.chat(model, [user("Go"), first, toolResult("call_2|fc_2", "contents")], { tools: [TOOL] });
+      // The signature of this thinking isn't one of OpenAI's items, so it has none.
+      expect(sent()[1].context.messages[1].providerPayload.items).toMatchObject([
+        { type: "function_call", call_id: "call_2" },
+      ]);
+    });
+
     it("keeps reasoning of earlier turns, for which the Local harness keeps only the marker", async () => {
       gateway.replies = [{ events: replyEvents([THINKING, { type: "text", text: "Hi" }]) }, textReply("Bye")];
       const first = await client.chat(model, [user("Hello")]);
@@ -2309,9 +2521,10 @@ describe("the chat provider", () => {
     });
 
     it.each([
-      ["18.22.2", "19.1.1 or newer is required"],
-      ["9.30.0", "19.1.1 or newer is required"],
-      ["19.1.1-rc.1", "19.1.1 or newer is required"],
+      ["18.22.2", "19.4.1 or newer is required"],
+      ["9.30.0", "19.4.1 or newer is required"],
+      ["19.4.0", "19.4.1 or newer is required"],
+      ["19.4.1-rc.1", "19.4.1 or newer is required"],
       ["nonsense", "not an OMP gateway"],
     ])("rejects gateway version %s", async (version, message) => {
       gateway.version = version;

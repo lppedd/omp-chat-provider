@@ -11,6 +11,7 @@ import {
 } from "vscode";
 import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
+import { addCodexItems } from "./codexHistory.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
 import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
 
@@ -103,7 +104,10 @@ export function convertMessages(
     }
   }
 
-  return { systemPrompt: systemPrompt, messages: converted };
+  return {
+    systemPrompt: systemPrompt,
+    messages: addCodexItems(converted),
+  };
 }
 
 /**

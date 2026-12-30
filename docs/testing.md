@@ -93,7 +93,8 @@ history of both harnesses is imitated.
 Hanging and breaking connections, text after a cut-off tool call, answers that look the same or were stopped, forks after a
 summary, redacted thinking, Gemini signatures, images, cancellation, provider errors, and quotas with account names, accounts that look
 the same, balances or shared limits. Also OMP's record of a chat's tools for OpenAI's models (`responsesToolControls`), because OMP only
-writes it for the official addresses, which the scripted API doesn't have.
+writes it for the official addresses, which the scripted API doesn't have. And the `status` of tool calls with a ChatGPT login, for the same
+reason. It was tried by hand with a scripted ChatGPT behind a proxy, in both harnesses of a real VS Code.
 
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.
