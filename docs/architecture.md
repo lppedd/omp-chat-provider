@@ -296,9 +296,14 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.
-- **`ExtensionSettings` compares the address after every change of the settings**, and the extension connects again only if it is another one.
-  VS Code's event can't tell: if an entry such as `"ompChatProvider": 5` or `"ompChatProvider": { "gatewayUrl": "…" }` changes, it may name
-  only `ompChatProvider` (live).
+- **The address has two forms**: as the user entered it, and without a slash or `/v1` at the end. The box shows and saves the first. Everything
+  else uses the second: requests, messages, and the token, which is stored with it.
+- **If only the form of the address changes in the settings, a working connection stays.** After a failure, the extension tries again at once:
+  the user probably wonders why there is no connection, and the next automatic attempt can be minutes away. With another address, it always
+  connects again.
+- **`ExtensionSettings` compares the address after every change of the settings**, because VS Code's event can't tell whether it has changed. If
+  an entry such as `"ompChatProvider": 5` or `"ompChatProvider": { "gatewayUrl": "…" }` changes, the event may name only
+  `ompChatProvider` (live).
 - **`GatewayConnection.refresh` is satisfied with a recent answer, and `reconnect` always asks the gateway.** After a failure, the
   connection tries again by itself. Only these automatic attempts make the next wait longer.
 - **`BackgroundTask` knows whether work is scheduled or running, and its owner decides when to do it.** `GatewayConnection` and `Quotas` have

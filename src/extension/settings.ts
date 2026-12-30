@@ -1,5 +1,5 @@
-import { isDeepStrictEqual } from "node:util";
 import type { Disposable } from "vscode";
+import type { EndpointChange } from "../gateway/endpoint.ts";
 import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspace } from "vscode";
 
 /**
@@ -10,23 +10,31 @@ const SECTION = "ompChatProvider";
 /**
  * What the user has entered for a setting.
  */
-export type Setting<Value> =
-  | { readonly status: "ok"; readonly value: Value }
+export type Setting<Value> = {
+  /**
+   * The entry itself, as text, or an empty text if it is missing.
+   * Show it only in the box for the setting, because a wrong one may contain a password.
+   */
+  readonly entered: string;
+} & (
+  | {
+      readonly status: "ok";
+
+      /**
+       * What the extension uses, such as an address without its `/v1`.
+       */
+      readonly value: Value;
+    }
   | { readonly status: "missing" }
   | {
       readonly status: "error";
 
       /**
-       * What was entered, as text. Show it only in the box where the user corrects it,
-       * because it may contain a password.
-       */
-      readonly entered: string;
-
-      /**
-       * What is wrong with it, for the user. It never repeats what was entered.
+       * What is wrong with the entry, for the user. It never repeats the entry.
        */
       readonly reason: string;
-    };
+    }
+);
 
 /**
  * This extension's own settings, as listed in `package.json`.
@@ -35,7 +43,7 @@ export type Setting<Value> =
  * here, and TypeScript lets nobody use the value without asking for the outcome.
  */
 export class ExtensionSettings {
-  private readonly gatewayUrlChanged = new EventEmitter<void>();
+  private readonly gatewayUrlChanged = new EventEmitter<EndpointChange>();
   private readonly subscription: Disposable;
 
   /**
@@ -64,7 +72,7 @@ export class ExtensionSettings {
     const entered = typeof entry === "string" ? entry : JSON.stringify(entry);
 
     if (entered.trim() === "") {
-      return { status: "missing" };
+      return { status: "missing", entered: "" };
     }
 
     const problem = checkUrl(entered);
@@ -74,21 +82,22 @@ export class ExtensionSettings {
           entered: entered,
           reason: problem,
         }
-      : { status: "ok", value: normalizeUrl(entered) };
+      : {
+          status: "ok",
+          entered: entered,
+          value: normalizeUrl(entered),
+        };
   }
 
   /**
-   * Saves the address in the user's settings, unless it is the current one.
+   * Saves the address in the user's settings as it was entered, unless that changes nothing.
    */
   async setGatewayUrl(url: string): Promise<void> {
-    const current = this.getGatewayUrl();
-    const normalized = normalizeUrl(url);
+    const entered = url.trim();
 
-    if (current.status === "ok" && current.value === normalized) {
-      return;
+    if (entered !== this.getGatewayUrl().entered.trim()) {
+      await workspace.getConfiguration(SECTION).update("gatewayUrl", entered, ConfigurationTarget.Global);
     }
-
-    await workspace.getConfiguration(SECTION).update("gatewayUrl", normalized, ConfigurationTarget.Global);
   }
 
   /**
@@ -105,16 +114,18 @@ export class ExtensionSettings {
   }
 
   /**
-   * Reports a change if the settings have another address now.
+   * Reports a change if the user has edited the address.
    */
   private compareGatewayUrl(): void {
+    const last = this.lastGatewayUrl;
     const url = this.getGatewayUrl();
 
     // VS Code's event can't tell this. If an entry such as `"ompChatProvider": 5` is
     // removed, it names only `ompChatProvider`.
-    if (!isDeepStrictEqual(url, this.lastGatewayUrl)) {
+    if (url.entered !== last.entered) {
       this.lastGatewayUrl = url;
-      this.gatewayUrlChanged.fire();
+      const isSame = url.status === "ok" && last.status === "ok" && url.value === last.value;
+      this.gatewayUrlChanged.fire(isSame ? "equivalent" : "different");
     }
   }
 }
