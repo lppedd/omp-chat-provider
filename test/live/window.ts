@@ -37,6 +37,13 @@ export type Window = Awaited<ReturnType<typeof startWindow>>;
 const DRIVER = join(import.meta.dirname, "driver");
 
 /**
+ * How long VS Code may take to answer, in milliseconds: 60 seconds.
+ * If it hangs, no answer ever comes. The time is that long because `prompts.ts` starts four
+ * VS Codes at once, which can be slow.
+ */
+const ANSWER_TIMEOUT = 60_000;
+
+/**
  * Installs the packaged extension into a new, empty profile and opens VS Code with it.
  * `run` runs a VS Code command and `page` controls the window. `page` changes after
  * `restart`, so don't keep it in a variable. Call `stop` at the end.
@@ -57,6 +64,8 @@ export async function startWindow(options: WindowOptions) {
   const cli = join(binary, "..", "resources", "app", "out", "cli.js");
   await promisify(execFile)(binary, [cli, ...directories, "--install-extension", vsix], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    timeout: ANSWER_TIMEOUT,
+    killSignal: "SIGKILL",
   });
 
   const launchOptions = {
@@ -125,7 +134,12 @@ async function launch(options: LaunchOptions) {
   child.stdout.on("data", (data) => (log += data));
   child.stderr.on("data", (data) => (log += data));
 
-  const exited = new Promise((resolve) => child.on("exit", resolve));
+  const exited = new Promise<void>((resolve) =>
+    child.on("exit", (code, signal) => {
+      log += `\nVS Code ended with ${signal ?? `code ${code}`}.\n`;
+      resolve();
+    }),
+  );
 
   const kill = async () => {
     try {
@@ -137,11 +151,15 @@ async function launch(options: LaunchOptions) {
 
   // What comes back depends on the command.
   const run = async (command: string, ...args: unknown[]): Promise<any> => {
-    const response = await fetch(`http://127.0.0.1:${driverPort}`, {
+    const answer = fetch(`http://127.0.0.1:${driverPort}`, {
       method: "POST",
       body: JSON.stringify({ command: command, args: args }),
-    });
-    const { result, error } = (await response.json()) as { result?: unknown; error?: string };
+    })
+      .then((response) => response.json() as Promise<{ result?: unknown; error?: string }>)
+      .catch((cause) => {
+        throw new Error(`${command}: VS Code can't be reached.`, { cause: cause });
+      });
+    const { result, error } = await deadline(command, answer, ANSWER_TIMEOUT);
 
     if (error) {
       throw new Error(`${command}: ${error}`);
@@ -153,14 +171,19 @@ async function launch(options: LaunchOptions) {
   try {
     await until(
       "the driver extension",
-      async () =>
-        run("models").then(
+      async () => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          throw new Error("VS Code ended while it was starting.");
+        }
+
+        return run("models").then(
           () => true,
           () => false,
-        ),
+        );
+      },
       60_000,
     );
-    const page = await connectPage(debugPort);
+    const page = await deadline("The connection to VS Code's window", connectPage(debugPort), ANSWER_TIMEOUT);
 
     const quit = async () => {
       await run("workbench.action.quit").catch(() => {});
@@ -176,8 +199,10 @@ async function launch(options: LaunchOptions) {
       log: () => log,
     };
   } catch (error) {
+    // Made before `kill`, after which the log says that VS Code was killed.
+    const failure = new Error(`${error instanceof Error ? error.message : String(error)}\n${log}`, { cause: error });
     await kill();
-    throw new Error(`${error instanceof Error ? error.message : String(error)}\n${log}`, { cause: error });
+    throw failure;
   }
 }
 
@@ -193,9 +218,10 @@ async function connectPage(port: number) {
 
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
-    socket.onerror = reject;
+    socket.onerror = () => reject(new Error("Can't connect to VS Code's window."));
   });
 
+  const closed = new Promise((resolve) => (socket.onclose = resolve));
   const pending = new Map<number, (message: { result?: any; error?: { message: string } }) => void>();
   let id = 0;
 
@@ -205,11 +231,17 @@ async function connectPage(port: number) {
     pending.delete(message.id);
   };
 
-  const send = (method: string, params: object = {}): Promise<any> =>
-    new Promise((resolve, reject) => {
+  const send = (method: string, params: object = {}): Promise<any> => {
+    const answered = new Promise((resolve, reject) => {
       pending.set(++id, (answer) => (answer.error ? reject(new Error(answer.error.message)) : resolve(answer.result)));
       socket.send(JSON.stringify({ id: id, method: method, params: params }));
     });
+    // An error made here, and not in `onclose`, tells which line of the test was waiting.
+    const lost = closed.then(() => {
+      throw new Error(`${method}: VS Code closed the connection to its window.`);
+    });
+    return deadline(method, Promise.race([answered, lost]), ANSWER_TIMEOUT);
+  };
 
   const evaluate = async (expression: string): Promise<any> =>
     (
@@ -282,4 +314,25 @@ export async function until<Result>(
   }
 
   throw new Error(`Timed out waiting for ${what}.`);
+}
+
+/**
+ * Waits for a promise, but not forever. Throws when the time is up.
+ */
+export async function deadline<Result>(
+  what: string,
+  promise: Promise<Result>,
+  timeout: number = 30_000,
+): Promise<Result> {
+  let timer: NodeJS.Timeout | undefined;
+  // An error made in `then`, and not in the timer, tells which line was waiting.
+  const expired = new Promise((resolve) => (timer = setTimeout(resolve, timeout))).then(() => {
+    throw new Error(`${what} did not finish.`);
+  });
+
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
