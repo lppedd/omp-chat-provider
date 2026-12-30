@@ -39,7 +39,7 @@ const MARKER_PREFIX = "omp-chat-provider";
 /**
  * Marks our own data, and the version of its format. Anything else in the same place is ignored.
  */
-const PAYLOAD_PREFIX = "omp1.";
+export const PAYLOAD_PREFIX = "omp1.";
 
 /**
  * The largest state that is unpacked. It protects against compressed data that would fill
