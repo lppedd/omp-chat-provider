@@ -60,6 +60,32 @@ describe("the connection to the gateway", () => {
       expect(changed).toHaveBeenCalledTimes(2);
     });
 
+    it("is reported only if the address is another one", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      const configuration = workspace.getConfiguration("ompChatProvider");
+      await configuration.update("removeCopilotMentions", true);
+      await configuration.update("gatewayUrl", `${OLD}/v1/`);
+      await configuration.update("gatewayUrl", undefined);
+      expect(changed).not.toHaveBeenCalled();
+      await configuration.update("gatewayUrl", 4000);
+      await configuration.update("gatewayUrl", 5000);
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it("is reported if an entry that hides the address is added or removed", async () => {
+      const changed = vi.fn();
+      endpoint.onDidChange(changed);
+      // VS Code doesn't name `ompChatProvider.gatewayUrl` then, as with a change of another setting.
+      const other = workspace.getConfiguration("chat");
+      settings.set("ompChatProvider", 5);
+      await other.update("utilityModel", "a");
+      expect(changed).toHaveBeenCalledTimes(1);
+      settings.delete("ompChatProvider");
+      await other.update("utilityModel", "b");
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
     it("is reported once if the address and the token are saved together, and not if they are the same", async () => {
       const tokens: Array<string | undefined> = [];
       endpoint.onDidChange(() => tokens.push(stored.get("omp.gatewayToken")));
@@ -106,6 +132,11 @@ describe("the connection to the gateway", () => {
       settings.set("ompChatProvider.gatewayUrl", value);
       expect(extensionSettings.getGatewayUrl()).toEqual({ status: "missing" });
       expect(refusal()).toMatchObject({ title: "No address of the OMP gateway is set." });
+    });
+
+    it("is missing if VS Code finds nothing, not even the default", () => {
+      settings.set("ompChatProvider", 5);
+      expect(extensionSettings.getGatewayUrl()).toEqual({ status: "missing" });
     });
 
     it.each([

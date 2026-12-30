@@ -296,6 +296,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.
+- **`ExtensionSettings` compares the address after every change of the settings**, and the extension connects again only if it is another one.
+  VS Code's event can't tell: if an entry such as `"ompChatProvider": 5` or `"ompChatProvider": { "gatewayUrl": "…" }` changes, it may name
+  only `ompChatProvider` (live).
 - **`GatewayConnection.refresh` is satisfied with a recent answer, and `reconnect` always asks the gateway.** After a failure, the
   connection tries again by itself. Only these automatic attempts make the next wait longer.
 - **`BackgroundTask` knows whether work is scheduled or running, and its owner decides when to do it.** `GatewayConnection` and `Quotas` have
