@@ -3,7 +3,7 @@ import type { ShownReply } from "./history.ts";
 import type { Harness } from "./host.ts";
 import type { ReplayState } from "./replay.ts";
 import type { ReplyStore } from "./replyStore.ts";
-import { comparableTrail, isReplyWithCalls, isUser, isUserWithTime, readHistory } from "./history.ts";
+import { comparableTrail, isByCopilot, isReplyWithCalls, isUser, isUserWithTime, readHistory } from "./history.ts";
 import { isMarker } from "./replay.ts";
 import { digest } from "./replyStore.ts";
 
@@ -28,14 +28,25 @@ interface MissingState {
 }
 
 /**
- * What `restoreStates` has found on disk, and which replies go without their thinking.
- * Both by the message of the reply.
- * A reply is in neither if it arrived with a marker, or if nothing was found, but VS Code
- * has returned at least a part of its thinking.
+ * What `restoreStates` has found out about the replies of a chat.
+ * A reply is in neither map if it arrived with a marker, if Copilot itself has written it, or
+ * if nothing was found, but VS Code has returned at least a part of its thinking.
  */
 export interface RestoredStates {
+  /**
+   * The states that were found on disk, by the message of the reply.
+   */
   readonly states: ReadonlyMap<LanguageModelChatRequestMessage, ReplayState>;
+
+  /**
+   * The replies that go to the model without their thinking, and why, by their message.
+   */
   readonly missing: ReadonlyMap<LanguageModelChatRequestMessage, MissingState>;
+
+  /**
+   * How many replies Copilot itself has written, so that they never had any thinking.
+   */
+  readonly byCopilot: number;
 }
 
 /**
@@ -96,6 +107,7 @@ export async function restoreStates(
   const alike = Map.groupBy(unmarked, (reply) => reply.file);
   const restored = new Map<LanguageModelChatRequestMessage, ReplayState>();
   const missing = new Map<LanguageModelChatRequestMessage, MissingState>();
+  let byCopilot = 0;
   await Promise.all(
     [...alike].map(async ([file, group]) => {
       const states = (await store.find(conversation, file)).map(comparable);
@@ -108,6 +120,10 @@ export async function restoreStates(
 
         if (state !== undefined) {
           restored.set(reply.message, state);
+        } else if (harness === "Copilot" && states.length === 0 && isByCopilot(reply.message, messages)) {
+          // Copilot added this tool call itself, so it never had any thinking.
+          // If a state were saved for it, a model would have written it after all.
+          byCopilot++;
         } else if (reply.ids.size === 0) {
           // If the reply had ids, VS Code would have returned its thinking, or a part of it.
           // The key isn't the whole trail, because VS Code can leave out the beginning of the
@@ -118,7 +134,7 @@ export async function restoreStates(
       }
     }),
   );
-  return { states: restored, missing: missing };
+  return { states: restored, missing: missing, byCopilot: byCopilot };
 }
 
 /**

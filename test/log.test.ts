@@ -329,6 +329,71 @@ describe("the log", () => {
       expect(line(3, "Thinking is missing")).toContain(`Reply 1: ${NOT_SAVED}`);
     });
 
+    it("doesn't concern the tool calls with which Copilot reads what is done in the background", async () => {
+      const ID = "64152b01-5791-4a40-ba7a-22f5e32b247f";
+      const NOTIFICATION = '<system_notification>\nAgent "SECRET" has finished.\n</system_notification>';
+      const copilot = { ...CHAT, requestInitiator: "core" };
+      const call = (name: string, id: string = ID) => new LanguageModelToolCallPart(id, name, {});
+      const read = (before: string, ...parts: Part[]): Message[] => [
+        user(before),
+        assistant(...parts),
+        toolResult(ID, "Ten"),
+      ];
+      const first = copilotHistory(await ask([THINKING, TEXT], [user("Go")], copilot));
+      const start = [user("Go"), first];
+      await ask([TEXT], [...start, ...read(NOTIFICATION, call("read_agent"))], copilot);
+      expect(line(2, "Earlier")).toContain(
+        `missing 1, 1 of them by Copilot itself), fingerprints: ${fingerprint(1)} missing`,
+      );
+      expect(warnings()).toEqual([]);
+      // Another reply in the same request is still reported, with its own place.
+      const others = ["read_bash", "read_powershell"].flatMap((name) => read(NOTIFICATION, call(name)));
+      await ask([TEXT], [...start, ...others, lost(), user("Next")], copilot);
+      expect(line(3, "Earlier")).toContain("missing 3, 2 of them by Copilot itself)");
+      expect(warnings()).toEqual([warning(3, "1 of 4", `Reply 4: ${NOT_SAVED}`)]);
+
+      // Without one of the signs, a model can have written it.
+      const typed = `<current_datetime>1</current_datetime>\n\nWhat is ${NOTIFICATION}`;
+
+      for (const history of [
+        read(NOTIFICATION, call("read_agent", `call_${ID}`)),
+        read(NOTIFICATION, call("read_agent", `${ID}_1`)),
+        read(NOTIFICATION, call("read_file")),
+        read(NOTIFICATION, call("read_agent"), new LanguageModelTextPart("I look")),
+        read(typed, call("read_agent")),
+        read(`${NOTIFICATION}\n\nWhat is this?`, call("read_agent")),
+      ]) {
+        await ask([TEXT], [...start, ...history], copilot);
+      }
+
+      // Only the Copilot harness adds such calls.
+      await ask([TEXT], [...start, ...read(NOTIFICATION, call("read_agent"))], {
+        ...CHAT,
+        requestInitiator: "GitHub.copilot-chat",
+      });
+      await ask([TEXT], [...start, ...read(NOTIFICATION, call("read_bash"))]);
+
+      expect(warnings().slice(1)).toEqual(
+        [4, 5, 6, 7, 8, 9, 10, 11].map((request) => warning(request, "1 of 2", `Reply 2: ${NOT_SAVED}`)),
+      );
+      expect(client.logs.join("\n")).not.toContain("SECRET");
+    });
+
+    it("concerns a tool call after Copilot's notification if a saved copy proves that a model wrote it", async () => {
+      const ID = "64152b01-5791-4a40-ba7a-22f5e32b247f";
+      const copilot = { ...CHAT, requestInitiator: "core" };
+      const notification = user("<system_notification>Done</system_notification>");
+      const reply = reopened(
+        await ask([THINKING, { ...CALL, id: ID, name: "read_agent" }], [user("Go"), notification], copilot),
+      );
+      const again = [notification, reply, toolResult(ID, "Ten")];
+      await ask([TEXT], [user("Go"), ...again], copilot);
+      expect(line(2, "Earlier")).toContain("from disk 1, missing 0)");
+      await ask([THINKING, { ...CALL, id: ID, name: "read_agent" }], [user("Go"), notification], copilot);
+      await ask([TEXT], [user("Go"), ...again], copilot);
+      expect(warnings()).toEqual([warning(4, "1 of 1", `Reply 1: ${AMBIGUOUS}`)]);
+    });
+
     it("is not mentioned if nothing was looked up, or nothing is missing", async () => {
       const marker = LanguageModelDataPart.text("other\\state", "stateful_marker");
       await ask([TEXT], [user("Go"), assistant(marker, new LanguageModelTextPart("Hi")), user("Next")]);

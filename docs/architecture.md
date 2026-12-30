@@ -399,9 +399,11 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   fewer of the earlier messages (live), so a reply is remembered only by itself and the user's message before it. Equal replies to equal
   messages therefore count as one, and a reply can cause a second warning if a summary that isn't recognized replaces the message before it.
 - **What isn't in this warning**: replies that aren't looked up, which are those with another provider's marker, and all in a request without a
-  `_conversationId`. Only the debug message with the fingerprints counts them as missing, and says why. A damaged marker of ours looks like one of
-  another provider. Replies of which VS Code has returned only a part, such as the thinking without the signatures of text, are counted as
-  returned.
+  `_conversationId`. Nor are those that the Copilot harness writes itself (`isByCopilot`): when a subagent or a command in the background is
+  done, it adds a `<system_notification>` as a message of the user, a call of `read_agent` or `read_bash`, and its result (live). No model wrote
+  this call, so it never had any thinking. Only the debug message with the fingerprints counts all these as missing, and says why. A damaged
+  marker of ours looks like one of another provider. Replies of which VS Code has returned only a part, such as the thinking without the
+  signatures of text, are counted as returned.
 
 ## Lists and input boxes
 

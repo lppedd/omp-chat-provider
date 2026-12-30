@@ -77,8 +77,9 @@ export class RequestLog {
    * that `reply` has logged for it, `none` if the reply had no hidden data, or `missing`.
    *
    * Some of the missing ones were not even looked up on disk: all if the request has no chat
-   * id, and else those with another provider's marker. The message says so.
-   * If some were looked up, but not found, `missingThinking` logs why.
+   * id, and else those with another provider's marker. And some never had any thinking,
+   * because Copilot itself has written them. The message says so.
+   * If others were looked up, but not found, `missingThinking` logs why.
    */
   history(
     messages: readonly LanguageModelChatRequestMessage[],
@@ -105,6 +106,8 @@ export class RequestLog {
           : foreign > 0
             ? `, ${foreign} of them from another provider`
             : "";
+      const byCopilot = restored?.byCopilot ?? 0;
+      const added = byCopilot > 0 ? `, ${byCopilot} of them by Copilot itself` : "";
       const sent = request.context.messages.flatMap((message) => {
         if (message.role !== "assistant") {
           return [];
@@ -112,7 +115,7 @@ export class RequestLog {
 
         return message["provider"] === FOREIGN_TURN.provider ? ["missing"] : [hiddenData(message.content.map(toEntry))];
       });
-      return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing.length}${reason}), fingerprints: ${sent.join(" ")}`;
+      return `Earlier replies: ${replies.length} (from VS Code ${returned.length}, from disk ${found.length}, missing ${missing.length}${reason}${added}), fingerprints: ${sent.join(" ")}`;
     });
 
     if (restored !== undefined && restored.missing.size > 0) {
