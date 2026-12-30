@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { Inject } from "@lppedd/di-wise-neo";
 import { IExtensionContext, ILog } from "../injectionTokens.ts";
 import { describeError } from "../log.ts";
-import { decodeState, encodeState } from "./replay.ts";
+import { decodeState, encodeState, PAYLOAD_PREFIX } from "./replay.ts";
 
 /**
  * How long the reasoning of an unused conversation is kept: 30 days.
@@ -114,11 +114,11 @@ export class ReplyStore {
 
   private async read(path: string): Promise<ReplayState[]> {
     try {
-      const lines = await readFile(path, "utf8");
-      return lines
-        .trimEnd()
-        .split("\n")
-        .flatMap((line) => decodeState(line) ?? []);
+      const text = await readFile(path, "utf8");
+      // Each state starts with the prefix, so the text is split there.
+      // The line breaks are less reliable: a state that was only partly written has none,
+      // such as after the disk was full.
+      return text.split(PAYLOAD_PREFIX).flatMap((state) => decodeState(PAYLOAD_PREFIX + state) ?? []);
     } catch (error) {
       this.warnUnlessMissing("Could not read the saved reasoning of a reply", error);
       return [];

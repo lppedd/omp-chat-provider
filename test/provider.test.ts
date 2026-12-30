@@ -867,8 +867,10 @@ describe("the chat provider", () => {
         const history = await answered("one", [ask("Go")]);
         const files = await readdir(storage, { recursive: true });
         const file = files.find((name) => name.endsWith(digest(["Done.", null])));
-        await appendFile(join(storage, file!), "omp1.torn\n");
-        expect(await signatures([...history, ask("Next")])).toEqual(["one"]);
+        // A state that was only partly written has no line break at its end.
+        await appendFile(join(storage, file!), "omp1.torn");
+        const both = await answered("two", [...history, ask("Again")]);
+        expect(await signatures([...both, ask("Next")])).toEqual(["one", "two"]);
       });
 
       it("are found if VS Code has trimmed the answer", async () => {
