@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The log no longer contains the path of your VS Code settings, and so your user name, if VS Code can't save them.
+
 ## 0.8.1
 
 - README updates.

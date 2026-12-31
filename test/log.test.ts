@@ -550,5 +550,29 @@ describe("the log", () => {
       ].join("\n");
       expect(describeError(error)).toBe("Broken\n    at Writer.handle (extension.cjs:12:3)\n    at extension.cjs:4:5");
     });
+
+    it("don't contain the paths in VS Code's own errors, in any language", () => {
+      const describeMessage = (message: string): string => {
+        const error = new Error(message);
+        error.stack = "";
+        return describeError(error);
+      };
+
+      // The settings can't be written, in English on Linux and in Czech on Windows.
+      expect(
+        describeMessage(
+          "Error while writing to User Settings. Unable to write file 'vscode-userdata:/home/Jane Ann O'Neil/User/settings.json' (NoPermissions (FileSystemError): Error: EPERM: operation not permitted, rename '/home/Jane Ann O'Neil/User/settings.json.vsctmp' -> '/home/Jane Ann O'Neil/User/settings.json')",
+        ),
+      ).toBe("Error while writing to User Settings. Unable to write file 'vscode-userdata:… (EPERM)");
+      expect(
+        describeMessage(
+          "Nelze zapisovat do souboru vscode-userdata:/c:/Users/Jane Ann Doe/User/settings.json (NoPermissions (FileSystemError): Error: EPERM: operation not permitted, open 'c:\\Users\\Jane Ann Doe\\User\\settings.json').",
+        ),
+      ).toBe("Nelze zapisovat do souboru vscode-userdata:… (EPERM)");
+      expect(describeMessage("Unable to read file '/home/jane/a.json'")).toBe("Unable to read file '…");
+
+      // A single slash isn't the path of a user's folder.
+      expect(describeMessage("No model anthropic/claude-test.")).toBe("No model anthropic/claude-test.");
+    });
   });
 });

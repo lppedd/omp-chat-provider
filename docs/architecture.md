@@ -381,7 +381,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **What is done again and again goes through `OutcomeLog`** (`src/log.ts`). Failures in a row are numbered and keep their level, however many there are.
   Only the news that everything is still fine becomes a debug message.
 - **Never log the text of a chat, thinking, names or input of tools, file paths or the token.** Errors go through `describeError`, which leaves out
-  the user's folders. Only the gateway's address, the error messages of providers and their reasons for dropping thinking are logged as they are.
+  the user's folders, also those in the messages of VS Code's own errors, such as when it can't write `settings.json` (live). These messages can be
+  translated, and the quotes around the paths then differ or are missing, so don't look for quotes to find a path. Only the gateway's address, the
+  error messages of providers and their reasons for dropping thinking are logged as they are.
 - **Fingerprints** (`src/chat/requestLog.ts`) show whether thinking returns unchanged. Each reply logs one, and every later request logs those of all
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
 - **`thinking blocks 3 (1 without text)` explains thinking that VS Code doesn't show** (`thinkingBlocks` in `src/chat/requestLog.ts`). The model did

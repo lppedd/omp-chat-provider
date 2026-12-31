@@ -62,6 +62,12 @@ export class OutcomeLog {
 }
 
 /**
+ * Everything from the first path in a text to the end of the last one, including the text
+ * between them. The path of a user's folder always has at least two slashes or backslashes.
+ */
+const PATHS = /[\\/].*[\\/]\S*/s;
+
+/**
  * Describes an error for the log, without the user's folders, whose names often contain
  * the name of the user.
  *
@@ -84,5 +90,21 @@ export function describeError(error: unknown): string {
       return place === undefined ? [] : [`\n    at ${name === undefined ? place : `${name} (${place})`}`];
     })
     .slice(0, 5);
-  return errorMessage(error) + frames.join("");
+  return withoutPaths(errorMessage(error)) + frames.join("");
+}
+
+/**
+ * Leaves the paths out of the message of an error, but keeps the code of its cause, such as
+ * `EPERM`.
+ *
+ * If VS Code can't write its settings, the paths are only in the message of its error, and
+ * in no field of their own. This message is in the language of VS Code. Depending on it, the
+ * paths have different quotes or none at all, so nothing tells where a path with spaces ends.
+ * That's why the text between the paths is left out too.
+ */
+function withoutPaths(message: string): string {
+  return message.replace(PATHS, (paths) => {
+    const code = /\bE[A-Z]+(?=: )/.exec(paths)?.[0];
+    return code === undefined ? "…" : `… (${code})`;
+  });
 }
