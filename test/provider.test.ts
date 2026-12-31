@@ -1593,6 +1593,92 @@ describe("the chat provider", () => {
       }
     });
 
+    describe("with a text that OMP has discarded", () => {
+      const LOOP = { type: "text", text: "Hm, wait. " };
+      const ANSWER = {
+        type: "text",
+        text: "The answer.",
+        textSignature: "phase",
+      };
+
+      /**
+       * The events of a reply whose attempts replace each other. Only the last one is kept.
+       */
+      const attempts = (...contents: Array<Array<Record<string, unknown>>>) =>
+        contents.flatMap((content, index) =>
+          index === contents.length - 1 ? replyEvents(content) : replyEvents(content).slice(0, -1),
+        );
+
+      it.each<[string, Array<Array<Record<string, unknown>>>]>([
+        [
+          "and then thinks again",
+          [
+            [THINKING, LOOP],
+            [REDACTED, ANSWER],
+          ],
+        ],
+        ["and then answers directly", [[THINKING, LOOP], [ANSWER]]],
+        ["and then answers and calls a tool", [[LOOP], [ANSWER, CALL]]],
+        [
+          "and then only calls a tool",
+          [
+            [THINKING, LOOP],
+            [THINKING, CALL],
+          ],
+        ],
+        ["and does so twice", [[THINKING, LOOP], [{ type: "text", text: "Again, " }], [THINKING, ANSWER]]],
+      ])("lack it if the model starts over %s", async (_, contents) => {
+        const content = contents.at(-1)!;
+
+        for (const toHistory of [localHistory, reopened]) {
+          gateway.replies = [{ events: attempts(...contents) }];
+          const answer = toHistory(await client.chat(model, [user("Go")], inChat("chat")));
+          expect(text(answer.content)).toMatch(/^Hm, wait\. /);
+          const [call] = calls(answer.content);
+          const next = call === undefined ? user("Next") : toolResult(call.callId, "x");
+          expect((await replayed([user("Go"), answer, next]))[0].content).toEqual(content);
+          await client.store.clear();
+        }
+      });
+
+      it("lack it if it was thinking, which is shown only once", async () => {
+        const content = [{ type: "thinking", thinking: LOOP.text }, ANSWER];
+        const events: any[] = replyEvents([LOOP]).slice(0, -1);
+        // OMP changes the message before it has sent this event.
+        events.at(-1).partial.content = [content[0]];
+        gateway.replies = [{ events: [...events, ...replyEvents(content)] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        expect(thinking.map((part) => part.value).join("")).toBe(LOOP.text);
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
+      });
+
+      it("keep all of it if VS Code has changed it", async () => {
+        gateway.replies = [{ events: attempts([LOOP], [THINKING, ANSWER]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const changed = assistant(new LanguageModelTextPart("Changed. "), ...content);
+        expect((await replayed([user("Go"), changed, user("Next")]))[0].content).toEqual([
+          THINKING,
+          { type: "text", text: "Changed. Hm, wait. The answer." },
+        ]);
+      });
+
+      it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
+        const events = attempts([LOOP], [THINKING, ANSWER]);
+
+        for (const [count, shown, content] of [
+          [2, "Hm, wait. The an", [THINKING, { ...ANSWER, text: "The an" }]],
+          [5, "Hm, wait. ", [LOOP]],
+        ] as const) {
+          gateway.replies = [{ events: events.slice(0, -1 - count), hang: true }];
+          await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+          const history = [user("Go"), assistant(...user(shown).content), user("Next")];
+          expect((await replayed(history))[0].content).toEqual(content);
+          await client.store.clear();
+        }
+      });
+    });
+
     it("are not saved if an error ended them", async () => {
       const error = {
         type: "error",
@@ -2074,6 +2160,26 @@ describe("the chat provider", () => {
       const parts = await client.chat(model, [user("x")]);
       expect(text(parts)).toBe("late");
       expect(calls(parts)).toMatchObject([{ callId: CALL.id, input: CALL.arguments }]);
+    });
+
+    it("shows each image once, also one in the place of a discarded one", async () => {
+      const image = (data: string) => ({ type: "image", data: data, mimeType: "image/png" });
+      const attempt = (data: string) => replyEvents([image(data), { type: "text", text: "Look." }]);
+      gateway.replies = [
+        {
+          events: [
+            ...attempt("Zmlyc3Q=").slice(0, -1),
+            ...replyEvents([{ type: "text", text: "No. " }]).slice(0, -1),
+            ...attempt("c2Vjb25k"),
+          ],
+        },
+      ];
+      const parts = await client.chat(model, [user("x")]);
+      const images = parts.filter((part) => part instanceof LanguageModelDataPart && part.mimeType === "image/png");
+      expect(images.map((part) => new TextDecoder().decode((part as LanguageModelDataPart).data))).toEqual([
+        "first",
+        "second",
+      ]);
     });
 
     it("waits for the whole input of a tool call, although the next one has begun", async () => {

@@ -39,11 +39,19 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * What was already passed on of each text or thinking block.
+   * What was already passed on of each text or thinking block, and the data of each image.
    */
   private readonly shown = new Map<number, string>();
 
-  private readonly reportedImages = new Set<number>();
+  /**
+   * The length of all text that was passed on, also of what OMP has discarded since.
+   */
+  private textLength = 0;
+
+  /**
+   * How much of that text OMP has discarded, see `forgetDiscarded`.
+   */
+  private discarded = 0;
 
   /**
    * Whether the last part was thinking that isn't empty, see `carry`.
@@ -115,6 +123,7 @@ export class ResponseWriter {
       chat: this.chat,
       turn: this.turn!,
       entries: entries,
+      discarded: this.discarded === 0 ? undefined : this.discarded,
     });
   }
 
@@ -129,6 +138,7 @@ export class ResponseWriter {
         break;
 
       case "block":
+        this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
         this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
         break;
 
@@ -161,6 +171,7 @@ export class ResponseWriter {
     this.shown.set(index, text);
 
     if (kind === "text") {
+      this.textLength += value.length;
       const started = this.entries.get(index)?.block;
       this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
       this.report(new LanguageModelTextPart(value));
@@ -188,7 +199,6 @@ export class ResponseWriter {
    */
   private finishBlocks(message: AssistantMessage, end: number): void {
     this.turn = replayTurn(message);
-    this.forgetDropped(message);
 
     for (const [index, block] of message.content.slice(0, end).entries()) {
       if (block.type === "text" || block.type === "thinking") {
@@ -215,18 +225,37 @@ export class ResponseWriter {
   }
 
   /**
-   * Forgets the blocks that OMP has dropped from the message.
+   * Forgets the blocks that OMP has discarded, although their text was already passed on:
    *
-   * With a ChatGPT login, it asks the model again within the same reply, for example if the
-   * model got stuck in the input of a tool call (source).
-   * What was thought before then doesn't belong to the reply.
+   * - It asks the model again within the same reply, for example if the model repeats itself,
+   *   or if the connection to ChatGPT breaks.
+   * - What it took for text turns out to be thinking.
+   *
+   * The new blocks take the places of the old ones (all live, OMP 19.8.14).
+   * So a block is discarded if its place has a block of another type now, or if a block
+   * starts there again. All blocks after it are discarded too.
+   * `started` is the place of the block that starts with this event, if one does.
+   *
+   * VS Code can't take back the text, so its length is noted. `inStateOrder` then leaves it
+   * out of later requests, as OMP does in its own history.
    */
-  private forgetDropped(message: AssistantMessage): void {
-    for (const [index, entry] of this.entries) {
-      if (message.content[index]?.type !== entry.block.type) {
-        this.entries.delete(index);
-        this.shown.delete(index);
+  private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
+    const replaced = [...this.entries.values()].filter(
+      (entry) => message.content[entry.index]?.type !== entry.block.type,
+    );
+    const first = Math.min(started, ...replaced.map((entry) => entry.index));
+
+    for (const blocks of [this.entries, this.shown]) {
+      for (const index of [...blocks.keys()].filter((key) => key >= first)) {
+        blocks.delete(index);
       }
+    }
+
+    // OMP never keeps a text and discards a later one (source).
+    // If it did, the length alone would not tell which one that was, so nothing is noted.
+    // The lengths then don't add up, and `inStateOrder` sends all of the text.
+    if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
+      this.discarded = this.textLength;
     }
   }
 
@@ -259,6 +288,7 @@ export class ResponseWriter {
     const message = note === undefined ? reply : withNote(reply, note);
     // This needs the reply as it came, because `shown` and `entries` go by the positions
     // of its blocks. Without the tool calls, the blocks after them have others.
+    this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
 
     if (note !== undefined) {
@@ -327,8 +357,8 @@ export class ResponseWriter {
   private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
 
-    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(index)) {
-      this.reportedImages.add(index);
+    if (data !== undefined && mimeType !== undefined && !this.shown.has(index)) {
+      this.shown.set(index, data);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
