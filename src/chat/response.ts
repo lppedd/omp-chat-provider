@@ -122,7 +122,7 @@ export class ResponseWriter {
       entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
 
       if (entries.length === 0) {
-        return this.discardedState;
+        return this.discardedState && this.withBlankText(this.discardedState);
       }
     }
 
@@ -133,6 +133,21 @@ export class ResponseWriter {
       entries: entries,
       discarded: this.discarded === 0 ? undefined : this.discarded,
     });
+  }
+
+  /**
+   * Adds the blank text with which the new answer has begun to the last text of a state.
+   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
+   */
+  private withBlankText(state: ReplayState): ReplayState {
+    const last = state.entries.at(-1)!;
+    const lengths = state.entries.map((entry) => Number(entry.block["length"] ?? 0));
+    const known = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
+    const length = Number(last.block["length"]) + this.textLength - known;
+    return {
+      ...state,
+      entries: [...state.entries.slice(0, -1), { ...last, block: { ...last.block, length: length } }],
+    };
   }
 
   /**
