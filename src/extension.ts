@@ -15,7 +15,7 @@ import { ExtensionSettings } from "./extension/settings.ts";
 import { UtilityModels } from "./extension/utilityModels.ts";
 import { Quotas } from "./quota/quotas.ts";
 import { StatusBar } from "./extension/statusBar.ts";
-import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "./injectionTokens.ts";
+import { IExtensionContext, IGatewayEndpoint, ILog } from "./injectionTokens.ts";
 import { Panel } from "./wizard/panel.ts";
 import { ManagementWizard } from "./wizard/managementWizard.ts";
 
@@ -57,8 +57,6 @@ export function activate(context: ExtensionContext): void {
     .register(UtilityModels)
     .register(GatewaySetup)
     .register(Quotas)
-    .register(INoticeSource, { useExisting: GatewayConnection })
-    .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider)
     .register(Panel)

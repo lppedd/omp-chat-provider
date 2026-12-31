@@ -13,7 +13,7 @@ import { ExtensionSettings } from "../../src/extension/settings.ts";
 import { UtilityModels } from "../../src/extension/utilityModels.ts";
 import { Quotas } from "../../src/quota/quotas.ts";
 import { StatusBar } from "../../src/extension/statusBar.ts";
-import { IExtensionContext, IGatewayEndpoint, ILog, INoticeSource } from "../../src/injectionTokens.ts";
+import { IExtensionContext, IGatewayEndpoint, ILog } from "../../src/injectionTokens.ts";
 
 /**
  * Connects the extension's components to a gateway, without VS Code. Tests use it to list
@@ -50,8 +50,6 @@ export function createClient(url: string, token: string | undefined, storage: st
     .register(ReplyStore)
     .register(UtilityModels)
     .register(Quotas)
-    .register(INoticeSource, { useExisting: GatewayConnection })
-    .register(INoticeSource, { useExisting: Quotas })
     .register(StatusBar)
     .register(OmpChatProvider);
   const connection = container.resolve(GatewayConnection);

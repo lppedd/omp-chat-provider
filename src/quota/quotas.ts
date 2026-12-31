@@ -2,7 +2,7 @@ import type { Disposable, LogOutputChannel } from "vscode";
 import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { AccountQuota } from "../gateway/protocol.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
-import { Inject } from "@lppedd/di-wise-neo";
+import { Alias, Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { BackgroundTask } from "../backgroundTask.ts";
 import { GatewayConnection } from "../extension/gatewayConnection.ts";
@@ -10,7 +10,7 @@ import { GatewayClient } from "../gateway/client.ts";
 import { QuotaAccessError } from "../gateway/errors.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage } from "../shared.ts";
-import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
+import { IGatewayEndpoint, ILog, INoticeSource } from "../injectionTokens.ts";
 
 /**
  * How long to wait after reading the quotas, unless the user asks: 5 minutes. OMP itself
@@ -33,6 +33,7 @@ const NOT_UPDATED = "The quotas could not be updated.";
  * notice about it goes away once it's no longer true. This doesn't apply if the gateway
  * doesn't let our token read them, because that rarely changes, and nothing is broken.
  */
+@Alias(INoticeSource)
 export class Quotas implements NoticeSource {
   private readonly changed = new EventEmitter<void>();
   private readonly subscription: Disposable;

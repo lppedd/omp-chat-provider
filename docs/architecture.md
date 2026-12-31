@@ -436,9 +436,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 ## Status bar and notices
 
 - **Notices** (`src/notices.ts`) tell the user what is wrong or good to know. A component that has something to tell implements `NoticeSource`, and
-  `src/extension.ts` registers it as `INoticeSource`. It keeps the state itself, so nobody has to remember to take a notice back. It stays silent
-  about consequences of a problem that another source reports. The tooltip shows all notices, the most serious first. Sources also write them to the
-  log, every time.
+  is registered as `INoticeSource`, for example with `@Alias` on its class. It keeps the state itself, so nobody has to remember to take a
+  notice back. It stays silent about consequences of a problem that another source reports. The tooltip shows all notices, the most serious
+  first. Sources also write them to the log, every time.
 - The status bar item shows only its glyph and name, on purpose: no numbers and no background colour. Only an error replaces the glyph, because then
   no model can be used. Anything more would annoy people who start their gateway only when they need it.
 - A click opens the menu, as it is and without reading the quotas. The tooltip has the quotas already, and **Show Quotas** in the menu reads them
