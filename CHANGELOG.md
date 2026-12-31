@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- In Local chats, the details of a model in the model picker show its prices as a table. It also has those for reading and writing the
+  provider's prompt cache, and the higher ones that some models have for requests with a lot of input. The text above the prices
+  no longer repeats context sizes that VS Code shows itself.
+- VS Code's **Language Models** page and the list for the utility models also show the usual prices for the prompt cache.
+
 ## 0.8.1
 
 - README updates.

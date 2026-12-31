@@ -2298,7 +2298,7 @@ describe("the chat provider", () => {
         maxOutputTokens: 64_000,
         maxContextWindowTokens: 200_000,
         capabilities: { imageInput: true, toolCalling: true },
-        pricing: "$3 in / $15 out per 1M tokens",
+        pricing: "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
         configurationSchema: {
           properties: { reasoningEffort: { enum: ["none", "low", "high", "max"], default: "high" } },
         },
@@ -2395,7 +2395,7 @@ describe("the chat provider", () => {
         },
       ]);
       expect(models[0]!.tooltip).toContain("100K input · 64K max output");
-      expect(models[1]!.tooltip).toContain("1M context · 64K max output");
+      expect(models[1]!.tooltip).toContain("\n\n64K max output");
     });
 
     it("doesn't take the reply out of the windows of a ChatGPT login, unless they include it", async () => {
@@ -2407,7 +2407,7 @@ describe("the chat provider", () => {
         maxTokens: 128_000,
       };
       const models = await list(
-        { ...row, name: "A", id: "a" },
+        { ...row, name: "A", id: "a", maxContextWindow: 272_000 },
         { ...row, name: "B", id: "b", maxContextWindow: 872_000 },
         { ...row, name: "C", id: "c", contextWindow: 1_000_000 },
         // The largest input, which OMP gives as the window with `extendedContext`.
@@ -2444,7 +2444,8 @@ describe("the chat provider", () => {
           maxContextWindowTokens: 1_050_000,
         },
       ]);
-      expect(models[1]!.tooltip).toContain("272K input · up to 872K · 128K max output");
+      expect(models[0]!.tooltip).toContain("\n\n272K input · 128K max output");
+      expect(models[1]!.tooltip).toContain("\n\n128K max output");
     });
 
     it("copes with missing limits, no thinking and no tools", async () => {
@@ -2463,7 +2464,112 @@ describe("the chat provider", () => {
         pricing: "Included in plan",
         maxInputTokens: 112_000,
       });
+      expect(bare!.tooltip).toMatch(/\n\nPrice: Included in plan$/);
       expect(bare).not.toHaveProperty("configurationSchema");
+    });
+
+    it("shows all prices that OMP knows", async () => {
+      const models = await list(
+        { ...MODEL, name: "A", id: "a" },
+        {
+          ...MODEL,
+          name: "B",
+          id: "b",
+          cost: {
+            input: 2,
+            output: 10,
+            cacheRead: 0.09999999999999999,
+            cacheWrite: 0.00145,
+          },
+        },
+        {
+          ...MODEL,
+          name: "C",
+          id: "c",
+          cost: { input: 2, output: 0 },
+        },
+        {
+          ...MODEL,
+          name: "D",
+          id: "d",
+          cost: {
+            ...MODEL.cost,
+            longContext: {
+              input: 6,
+              output: 22.5,
+              cacheRead: 0.6,
+              cacheWrite: 7.5,
+              inputThreshold: 272_000,
+            },
+          },
+        },
+        {
+          ...MODEL,
+          name: "E",
+          id: "e",
+          cost: {
+            ...MODEL.cost,
+            longContext: {
+              input: 6,
+              output: 22.5,
+              inputThreshold: 200_000,
+              inputThresholdInclusive: true,
+            },
+          },
+        },
+        {
+          ...MODEL,
+          name: "F",
+          id: "f",
+          cost: { ...MODEL.cost, longContext: { input: 6, output: 22.5 } },
+        },
+      );
+      const table = (entry: OmpModel) =>
+        entry
+          .tooltip!.split("\n\n")
+          .at(-1)!
+          .replaceAll("&nbsp;", "")
+          .split("\n")
+          .map((line) => line.slice(2, -2).split(" | "));
+      expect(table(models[0]!)).toEqual([
+        ["Per 1M tokens", "Price"],
+        [":--", "--:"],
+        ["Input", "$3"],
+        ["Output", "$15"],
+        ["Cache read", "$0.3"],
+        ["Cache write", "$3.75"],
+      ]);
+      expect(table(models[1]!).slice(2)).toEqual([
+        ["Input", "$2"],
+        ["Output", "$10"],
+        ["Cache read", "$0.1"],
+        ["Cache write", "$0.00145"],
+      ]);
+      expect(table(models[2]!).slice(2)).toEqual([
+        ["Input", "$2"],
+        ["Output", "–"],
+        ["Cache read", "–"],
+        ["Cache write", "–"],
+      ]);
+      expect(table(models[3]!)).toEqual([
+        ["Per 1M tokens", "Usual", "> 272K input"],
+        [":--", "--:", "--:"],
+        ["Input", "$3", "$6"],
+        ["Output", "$15", "$22.5"],
+        ["Cache read", "$0.3", "$0.6"],
+        ["Cache write", "$3.75", "$7.5"],
+      ]);
+      expect(table(models[4]!)[0]).toEqual(["Per 1M tokens", "Usual", "≥ 200K input"]);
+      expect(table(models[5]!)[0]).toEqual(["Per 1M tokens", "Price"]);
+      expect(models[0]!.tooltip).toContain("| Input | &nbsp;&nbsp;&nbsp;&nbsp;$3 |");
+      expect(models.map((model) => model.pricing)).toEqual([
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+        "$2 in / $10 out / $0.1 cache read / $0.00145 cache write per 1M tokens",
+        "$2 in per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+      ]);
     });
 
     it('leaves out "none" for models that must think', async () => {

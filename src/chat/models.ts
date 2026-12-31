@@ -1,4 +1,4 @@
-import type { GatewayModel } from "../gateway/protocol.ts";
+import type { GatewayModel, ModelCost, TokenCost } from "../gateway/protocol.ts";
 import type { ConfigurationProperty, HostModelInformation } from "./host.ts";
 import { shortNumber, withoutUndefined } from "../shared.ts";
 
@@ -201,7 +201,7 @@ function isInputWindow(model: GatewayModel, window: number): boolean {
     return window < CODEX_TOTAL_WINDOW;
   }
 
-  return model.api !== "cursor-agent" && window === model.cost?.longContextThreshold;
+  return model.api !== "cursor-agent" && window === model.cost?.longContext?.inputThreshold;
 }
 
 /**
@@ -243,15 +243,15 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
 
 /**
  * The text shown when pointing at a model in the picker. It describes limits, abilities
- * and price.
+ * and prices. VS Code reads it as Markdown.
  */
 function tooltip(model: GatewayModel, window: number, output: number, pricing: string | undefined): string {
+  const hasSizeChoice = (model.maxContextWindow ?? 0) > window;
   const facts = [
-    // VS Code itself shows the sum of input and output as the context.
-    `${shortNumber(window)} ${isInputWindow(model, window) ? "input" : "context"}`,
-    ...(model.maxContextWindow !== undefined && model.maxContextWindow > window
-      ? [`up to ${shortNumber(model.maxContextWindow)}`]
-      : []),
+    // VS Code shows the context itself: the sizes to choose from, or the sum of input and
+    // output. If the window is for the input alone, that sum is larger than the window, so
+    // only this text tells how much input the model takes.
+    ...(isInputWindow(model, window) && !hasSizeChoice ? [`${shortNumber(window)} input`] : []),
     `${shortNumber(model.maxTokens ?? output)} max output`,
     ...(model.imageInput ? ["Vision"] : []),
     ...(model.supportsTools ? ["Tools"] : []),
@@ -262,7 +262,7 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
     ...(model.description === undefined ? [] : [model.description]),
     `${model.provider}/${model.id} via OMP`,
     facts.join(" · "),
-    ...(pricing === undefined ? [] : [`Price: ${pricing}`]),
+    ...(hasPrices(model.cost) ? [priceTable(model.cost)] : pricing === undefined ? [] : [`Price: ${pricing}`]),
   ].join("\n\n");
 }
 
@@ -272,8 +272,8 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
 function formatPricing(model: GatewayModel): string | undefined {
   const { cost, pricingStatus } = model;
 
-  if (cost !== undefined && (cost.input > 0 || cost.output > 0)) {
-    return `$${formatPrice(cost.input)} in / $${formatPrice(cost.output)} out per 1M tokens`;
+  if (hasPrices(cost)) {
+    return usualPrices(cost);
   }
 
   switch (pricingStatus) {
@@ -289,8 +289,95 @@ function formatPricing(model: GatewayModel): string | undefined {
   }
 }
 
+/**
+ * Whether there is anything to show. If the prices for input and output are zero,
+ * `pricingStatus` says why.
+ */
+function hasPrices(cost: ModelCost | undefined): cost is ModelCost {
+  return cost !== undefined && (cost.input > 0 || cost.output > 0);
+}
+
+/**
+ * The usual prices of a model in one line, for lists that can't show a table:
+ *
+ * ```
+ * $10 in / $50 out / $1 cache read / $12.5 cache write per 1M tokens
+ * ```
+ *
+ * The higher ones for requests with a lot of input are left out, as VS Code does in its
+ * list for Copilot's own models. So are prices of 0, because that can also mean that OMP
+ * doesn't know them.
+ */
+function usualPrices(cost: ModelCost): string {
+  const prices = [
+    [cost.input, "in"],
+    [cost.output, "out"],
+    [cost.cacheRead, "cache read"],
+    [cost.cacheWrite, "cache write"],
+  ] as const;
+  const known = prices.filter(([price]) => price > 0).map(([price, name]) => `${formatPrice(price)} ${name}`);
+  return `${known.join(" / ")} per 1M tokens`;
+}
+
+/**
+ * A Markdown table with all prices of a model, and a column for each set of them:
+ *
+ * ```
+ * Per 1M tokens    Usual    > 272K input
+ * Input              $10             $20
+ * Output             $50             $75
+ * Cache read          $1              $2
+ * Cache write      $12.5             $25
+ * ```
+ *
+ * It shows what OMP sends, without checking which set applies to the context sizes that
+ * the user can choose.
+ *
+ * VS Code has a table for prices too, but we can't use it. It labels all prices as Copilot
+ * credits, while these are dollars, and only appears if the user's Copilot account is
+ * billed by credits.
+ */
+function priceTable(cost: ModelCost): string {
+  const { longContext } = cost;
+  const columns: Array<{ readonly title: string; readonly prices: TokenCost }> =
+    longContext === undefined
+      ? [{ title: "Price", prices: cost }]
+      : [
+          { title: "Usual", prices: cost },
+          {
+            title: `${longContext.inputThresholdInclusive ? "≥" : ">"} ${shortNumber(longContext.inputThreshold)} input`,
+            prices: longContext,
+          },
+        ];
+  // VS Code puts hardly any space between the columns. Markdown removes normal spaces at
+  // the start of a cell, but keeps non-breaking ones.
+  const row = (label: string, cell: (column: (typeof columns)[number]) => string) =>
+    `| ${[label, ...columns.map((column) => `&nbsp;&nbsp;&nbsp;&nbsp;${cell(column)}`)].join(" | ")} |`;
+  const priceRow = (label: string, key: keyof TokenCost) => row(label, (column) => tablePrice(column.prices[key]));
+  return [
+    row("Per 1M tokens", (column) => column.title),
+    `| :-- |${" --: |".repeat(columns.length)}`,
+    priceRow("Input", "input"),
+    priceRow("Output", "output"),
+    priceRow("Cache read", "cacheRead"),
+    priceRow("Cache write", "cacheWrite"),
+  ].join("\n");
+}
+
+/**
+ * A price in the table. For 0 it is a dash, because that can also mean that OMP doesn't
+ * know the price.
+ */
+function tablePrice(value: number): string {
+  return value > 0 ? formatPrice(value) : "–";
+}
+
+/**
+ * Writes a price with at most 6 decimals. This rounds away the errors of calculations,
+ * such as in 0.09999999999999999, and digits that don't matter.
+ */
 function formatPrice(value: number): string {
-  return String(Number(value.toFixed(4)));
+  return `$${Number(value.toFixed(6))}`;
 }
 
 /**
