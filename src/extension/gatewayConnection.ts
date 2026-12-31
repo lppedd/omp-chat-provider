@@ -2,7 +2,7 @@ import type { Disposable, LogOutputChannel } from "vscode";
 import type { Discovery } from "../gateway/client.ts";
 import type { GatewayEndpoint } from "../gateway/endpoint.ts";
 import type { Notice, NoticeSource } from "../notices.ts";
-import { Inject } from "@lppedd/di-wise-neo";
+import { Alias, Inject } from "@lppedd/di-wise-neo";
 import { EventEmitter } from "vscode";
 import { BackgroundTask } from "../backgroundTask.ts";
 import { GatewayClient } from "../gateway/client.ts";
@@ -10,7 +10,7 @@ import { GatewayError, GatewayTokenError, GatewayUrlError, isConnectionError } f
 import { TESTED_GATEWAY_MAJOR } from "../gateway/protocol.ts";
 import { describeError, OutcomeLog } from "../log.ts";
 import { errorMessage, withoutUndefined } from "../shared.ts";
-import { IGatewayEndpoint, ILog } from "../injectionTokens.ts";
+import { IGatewayEndpoint, ILog, INoticeSource } from "../injectionTokens.ts";
 
 /**
  * How long the last answer counts as current: 15 seconds.
@@ -42,6 +42,7 @@ export type ConnectionState = "connecting" | "connected" | "failed";
  * good for 15 seconds. If the gateway can't be reached, the last answer stays, and it is
  * tried again after a wait, which grows as long as the gateway is away.
  */
+@Alias(INoticeSource)
 export class GatewayConnection implements NoticeSource {
   private readonly stateChanged = new EventEmitter<ConnectionState>();
   private readonly noticesChanged = new EventEmitter<void>();
