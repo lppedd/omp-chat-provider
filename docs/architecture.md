@@ -138,8 +138,8 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the
   reply. All of the text still goes back if this can't be cut off safely or there is nothing else to send: if VS Code has changed the text,
-  if OMP has kept a text before the discarded one, if the state is missing, or if the user stopped the reply before the new answer had any text.
-  In the last case, it goes back with its own thinking and signatures (`discardedState`).
+  if OMP has kept a text before the discarded one, if the state is missing, if only thinking or images are left of the reply, or if the user
+  stopped the reply before the new answer had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`).
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
   marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing
@@ -197,7 +197,7 @@ such reply on. How likely a case is, is our guess.
   that follow it directly, such as several "Go on" and "Done." (live). The unused copy fits them as well as their own does, because the request
   shows nothing before them. This also happens if the message was edited, or got another answer the second time (tried with the mock gateway).
   An answer that was stopped after its last word can have the same effect in Ask mode, because VS Code can leave it out of the chat although we
-  have saved it (live).
+  have saved it (live). So can one that was stopped after OMP had discarded it, but before the new one had any text (tried with the mock gateway).
 - **In Ask mode, equal answers to equal messages, if only one of them followed a tool call** (Local). For example, the model answers "Fix it" with
   "Done.", without a tool. The user sends the message again, and now the model uses a tool and says "Done." (live). The other answer can also be in
   a fork of the chat (live).

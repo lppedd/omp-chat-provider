@@ -59,8 +59,8 @@ export class ResponseWriter {
   private discarded = 0;
 
   /**
-   * The state before OMP discarded the last text. It is needed if the user stops the reply
-   * before the new answer has any text, because the discarded one is then all that VS Code has.
+   * The last state that had a text. It is needed if OMP discards that text, and the user stops
+   * the reply before the new answer has any, because VS Code then has only the discarded one.
    */
   private discardedState: ReplayState | undefined;
 
@@ -149,10 +149,8 @@ export class ResponseWriter {
     const lengths = state.entries.map((entry) => Number(entry.block["length"] ?? 0));
     const known = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
     const length = Number(last.block["length"]) + this.textLength - known;
-    return {
-      ...state,
-      entries: [...state.entries.slice(0, -1), { ...last, block: { ...last.block, length: length } }],
-    };
+    const extended = { ...last, block: { ...last.block, length: length } };
+    return { ...state, entries: state.entries.with(-1, extended) };
   }
 
   /**
@@ -271,14 +269,13 @@ export class ResponseWriter {
   private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
     this.discardedState = this.state;
 
-    const isDiscarded = (index: number): boolean => {
+    for (const index of [...this.entries.keys(), ...this.shown.keys()]) {
       const type = this.entries.get(index)?.block.type;
-      return index >= started || (type !== undefined && type !== message.content[index]?.type);
-    };
 
-    for (const index of [...this.entries.keys(), ...this.shown.keys()].filter(isDiscarded)) {
-      this.entries.delete(index);
-      this.shown.delete(index);
+      if (index >= started || (type !== undefined && type !== message.content[index]?.type)) {
+        this.entries.delete(index);
+        this.shown.delete(index);
+      }
     }
 
     // The length only tells which text was discarded if all text before that was too.

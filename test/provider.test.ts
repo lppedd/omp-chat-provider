@@ -1618,6 +1618,7 @@ describe("the chat provider", () => {
           ],
         ],
         ["and then answers directly", [[THINKING, LOOP], [ANSWER]]],
+        ["with redacted thinking in it", [[LOOP, REDACTED, LOOP], [ANSWER]]],
         ["and then has redacted thinking first", [[LOOP], [REDACTED, ANSWER]]],
         ["and then answers and calls a tool", [[LOOP], [ANSWER, CALL]]],
         [
@@ -1652,6 +1653,26 @@ describe("the chat provider", () => {
         const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
         expect(thinking.map((part) => part.value).join("")).toBe(LOOP.text);
         expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
+      });
+
+      it("lack it if the message is already empty when the text ends", async () => {
+        const [start, ...events] = replyEvents([LOOP]).slice(0, -1) as Array<{ partial: object }>;
+        const end = {
+          ...events.pop()!,
+          partial: { ...start!.partial, content: [] },
+        };
+        gateway.replies = [{ events: [start, ...events, end, ...replyEvents([ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual([ANSWER]);
+      });
+
+      it("keep only the last one if the user stopped the third answer before its first word", async () => {
+        const second = { ...ANSWER, text: "Two. " };
+        const events = attempts([LOOP], [second], [{ ...ANSWER, text: "\n\nHi" }]).slice(0, -3);
+        gateway.replies = [{ events: events, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user("Hm, wait. Two. \n\n").content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([{ ...second, text: "Two. \n\n" }]);
       });
 
       it("keep it if nothing else is left to send", async () => {

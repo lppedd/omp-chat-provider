@@ -108,31 +108,25 @@ export function parseStreamEvent(data: string): StreamEvent {
     case "text_start":
     case "thinking_start":
     case "toolcall_start":
-      return {
-        type: "block",
-        contentIndex: contentIndex(event),
-        ended: false,
-        message: assistantMessage(event["partial"]),
-      };
-
     case "text_end":
     case "thinking_end":
     case "toolcall_end":
     case "image_end": {
       const index = contentIndex(event);
       const message = assistantMessage(event["partial"]);
+      const ended = event["type"].endsWith("_end");
 
       // The message can be newer than the event. If OMP has just found out that a text is
       // thinking, `text_end` already comes with the thinking, whose own events follow.
       // Without this check, the thinking would be shown twice (live, OMP 19.8.14).
-      if (event["type"] !== `${message.content[index]?.type.toLowerCase()}_end`) {
+      if (ended && event["type"] !== `${message.content[index]?.type.toLowerCase()}_end`) {
         return { type: "ignored" };
       }
 
       return {
         type: "block",
         contentIndex: index,
-        ended: true,
+        ended: ended,
         message: message,
       };
     }
