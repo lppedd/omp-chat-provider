@@ -11,7 +11,8 @@
 - If an answer starts over, for example because the model repeated itself or the connection to ChatGPT broke, the model no longer gets the
   abandoned beginning with your next messages. You still see it in the chat. The same goes for thinking that a model writes as normal text. It still
   appears as text first, but then only once as thinking, not twice.
-- Fixed answers that could appear twice when the model's thinking had no visible text. This was seen with models of Devin through CLIProxyAPI.
+- Fixed empty "Finished thinking" lines, for example if a model of OpenAI thought a second time without a visible text (Copilot chats), or with
+  models of Devin through CLIProxyAPI (all chats). Answers of Devin's models could also appear twice.
 
 ## 0.8.1
 

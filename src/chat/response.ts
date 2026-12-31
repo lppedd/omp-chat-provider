@@ -193,7 +193,11 @@ export class ResponseWriter {
    * Passes on a part. All parts of the reply go through here.
    */
   private report(part: LanguageModelResponsePart): void {
-    this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    // An empty list doesn't end the thinking before it, see `carry`.
+    if (!isThinkingPart(part) || !Array.isArray(part.value)) {
+      this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    }
+
     this.send(part);
   }
 
@@ -213,7 +217,10 @@ export class ResponseWriter {
       const started = this.entries.get(index)?.block;
       this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
       this.report(new LanguageModelTextPart(value));
-    } else {
+    } else if (this.endsWithThinking || value.trim() !== "") {
+      // Without thinking right before them, VS Code would show line breaks as an empty group
+      // (live, VS Code 1.151.1). OMP adds two when it learns that a part of the thinking is
+      // complete, and that can be after the answer.
       this.reportThinking(value, index);
     }
   }
@@ -437,12 +444,14 @@ export class ResponseWriter {
       // chats, and the heading of the next block starts on a new line.
       // If there is no thinking before it, the blank line would appear as an empty group.
       const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
+      // In Copilot chats, even an empty text appears as an empty group if the reply already had
+      // other thinking or another state. An empty list doesn't (live, VS Code 1.151.1).
       // If this place belonged to another block before `followMoves`, that block's state has
       // already been sent with it. In Copilot chats, this state would replace the other one
       // (live), so it gets a negative place, which no other block has.
       const place = this.leftPlaces.has(index) ? -1 - index : index;
       this.reportThinking(
-        value,
+        this.harness === "Copilot" ? [] : value,
         place,
         thinkingMetadata({
           reply: this.reply,
@@ -457,7 +466,7 @@ export class ResponseWriter {
    * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
    * start with `rs`, and joins neighboring parts with the same id.
    */
-  private reportThinking(value: string, index: number, metadata?: Record<string, unknown>): void {
+  private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
     const part = thinkingPart(value, `rs_omp_${this.reply}_${index}`, metadata);
 
     if (part !== undefined) {

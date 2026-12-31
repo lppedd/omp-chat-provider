@@ -191,7 +191,7 @@ describe("the chat provider", () => {
 
     it.each([
       ["a blank line in the Local harness, but only after other thinking", "github.copilot-chat", "\n\n"],
-      ["an empty part in the Copilot harness", "core", ""],
+      ["an empty list in the Copilot harness", "core", []],
       ["an empty part for other extensions", "someone.else", ""],
     ])("ends a block of thinking with %s", async (_name, initiator, end) => {
       const signed = { ...CALL, thoughtSignature: "gemini-sig" };
@@ -205,12 +205,13 @@ describe("the chat provider", () => {
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
       // One for each block except the text. The start of the tool call has ended the thinking.
-      expect(ends).toEqual(["", end, end, end, "", end, "", ""]);
+      const alone = Array.isArray(end) ? end : "";
+      expect(ends).toEqual([alone, end, end, end, alone, end, alone, alone]);
     });
 
     it.each([
       ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
-      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
+      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", []]],
     ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
       // The second call has no thinking right before it, so nothing more is sent for it.
       const events = replyEvents([THINKING, CALL, { ...CALL, id: "call_2" }]);
@@ -219,6 +220,58 @@ describe("the chat provider", () => {
       const options = { tools: [TOOL], requestInitiator: initiators[harness] };
       const parts = await client.chat(model, [user("Go")], options, stopSoon());
       expect(parts.map((part) => (part as LanguageModelThinkingPart).value)).toEqual(expected);
+    });
+
+    for (const [harness, toHistory] of Object.entries(history)) {
+      it(`shows no line breaks as thinking after the answer, but sends them back, in the ${harness} harness`, async () => {
+        const answer = { type: "text", text: "Reading." };
+
+        for (const start of ["Look first.", "\n"]) {
+          const thinking = { ...THINKING, thinking: `${start}\n\n` };
+          const events: any[] = replyEvents([{ type: "thinking", thinking: start }, answer]);
+          const partial = { ...events.at(-1).message, content: [thinking, answer] };
+          const late = [
+            {
+              type: "thinking_delta",
+              contentIndex: 0,
+              delta: "\n\n",
+              partial: partial,
+            },
+            { type: "thinking_end", contentIndex: 0, partial: partial },
+            { type: "done", message: partial },
+          ];
+          // The end of the thinking comes only after that of the answer.
+          const early = events.slice(0, -1).filter((event) => event.type !== "thinking_end");
+          gateway.replies = [{ events: [...early, ...late] }, textReply("Next")];
+          const options = { requestInitiator: initiators[harness] };
+          const parts = await client.chat(model, [user("Go")], options);
+          const values = parts.map((part) => (part instanceof LanguageModelThinkingPart ? String(part.value) : ""));
+          // VS Code would show each of these as an empty group.
+          const alone = values.filter((value, index) => /^\s+$/.test(value) && !values[index - 1]);
+          expect(alone).toEqual([]);
+          await client.chat(model, [user("Go"), toHistory(parts), user("Next")], options);
+          expect(sent().at(-1).context.messages[1].content).toEqual([thinking, answer]);
+        }
+      });
+    }
+
+    it("shows no line breaks as thinking right after a state in the Copilot harness", async () => {
+      const content = [THINKING, { type: "text", text: "Reading." }, { ...THINKING, thinking: "" }];
+      const late = { type: "thinking_delta", contentIndex: 0, delta: "\n\n" };
+      gateway.replies = [{ events: replyEvents(content).toSpliced(-1, 0, late) }];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
+      expect(parts.map((part) => (part as LanguageModelThinkingPart).value)).not.toContain("\n\n");
+    });
+
+    it("keeps line breaks between two thoughts in the Copilot harness", async () => {
+      const [blank, next] = [
+        { ...THINKING, thinking: "\n\n" },
+        { ...THINKING, thinking: "Then go." },
+      ];
+      const content = [THINKING, blank, next, { type: "text", text: "Going." }];
+      gateway.replies = [{ events: replyEvents(content) }];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
+      expect(shownThinking(parts)).toBe("Look first. \n\nThen go.");
     });
 
     for (const [harness, toHistory] of Object.entries(history)) {

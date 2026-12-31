@@ -168,8 +168,8 @@ describe("the log", () => {
       expect(await blocks()).toBe("0");
       expect(await blocks(THINKING, THINKING)).toBe("2");
       expect(await blocks(empty)).toBe("1 (1 without text)");
-      expect(await blocks(blank)).toBe("1");
-      expect(await blocks(THINKING, empty, blank, redacted)).toBe("4 (2 without text)");
+      expect(await blocks(blank)).toBe("1 (1 without text)");
+      expect(await blocks(THINKING, empty, blank, redacted)).toBe("4 (3 without text)");
       expect(client.logs.join("\n")).not.toContain("SECRET");
     });
 

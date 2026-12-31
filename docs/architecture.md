@@ -79,6 +79,13 @@ explains much of what follows.
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without any, the blank line would appear as an empty group (live). This includes the part of a block that
   has no text at all, as OpenAI's models can send.
+- **In Copilot chats, the text of that part is an empty list, not an empty string.** With a string, Copilot shows an empty group if the reply
+  already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they are empty (live).
+  This also concerns the states of tool calls.
+- **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
+  group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
+  end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the
+  model if they are part of the finished reply.
 - **When a tool call starts, an empty part ends the thinking in Local chats.** The call itself is only passed on when the reply is complete.
   Until then, VS Code would show the thinking as still going on, as it does in Copilot chats (both live).
 - **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
@@ -408,8 +415,7 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
 - **`thinking blocks 3 (1 without text)` explains thinking that VS Code doesn't show** (`thinkingBlocks` in `src/chat/requestLog.ts`). The model did
   think, but the block usually has only hidden data for the next request, such as OpenAI's encrypted reasoning without a summary, or Claude's
-  redacted thinking. In Local chats, such a block leaves no trace (live, with a scripted model). A block with only line breaks doesn't count,
-  because VS Code can show it, as an empty group.
+  redacted thinking. In Local chats, such a block leaves no trace (live, with a scripted model). A block with only line breaks counts too.
 - **If the provider reports that it has dropped thinking, the debug message of the reply says so** (`droppedThinking` in
   `src/chat/requestLog.ts`), as `dropped thinking 3 (prefix_mismatch 2, model_mismatch 1)`. It counts the blocks that the model didn't get for this
   reply, with the provider's own names for the reasons. Only `unknown` is ours, for a block without a reason.
