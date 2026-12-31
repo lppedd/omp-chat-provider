@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { HttpRequest } from "./http.ts";
-import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest } from "./protocol.ts";
+import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest, TokenPrices } from "./protocol.ts";
 import { text } from "node:stream/consumers";
 import {
   finiteNumber,
@@ -359,24 +359,43 @@ function parseModel(row: unknown): GatewayModel | string {
 
 /**
  * Reads the prices of a model. Without prices for input and output the cost counts as unknown.
- * The cache prices are optional.
  */
 function parseCost(value: unknown): ModelCost | undefined {
+  const prices = parsePrices(value);
+
+  if (!isRecord(value) || prices === undefined) {
+    return undefined;
+  }
+
+  const longContext = isRecord(value["longContext"]) ? value["longContext"] : {};
+  const longContextPrices = parsePrices(longContext);
+  const inputThreshold = positiveInteger(longContext["inputThreshold"]);
+  return withoutUndefined({
+    ...prices,
+    longContext:
+      longContextPrices === undefined || inputThreshold === undefined
+        ? undefined
+        : { ...longContextPrices, inputThreshold: inputThreshold },
+  });
+}
+
+/**
+ * Reads one set of prices. The cache prices are optional.
+ */
+function parsePrices(value: unknown): TokenPrices | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
 
   const [input, output] = [finiteNumber(value["input"]), finiteNumber(value["output"])];
-  const longContext = isRecord(value["longContext"]) ? value["longContext"] : {};
   return input === undefined || output === undefined
     ? undefined
-    : withoutUndefined({
+    : {
         input: input,
         output: output,
         cacheRead: finiteNumber(value["cacheRead"]) ?? 0,
         cacheWrite: finiteNumber(value["cacheWrite"]) ?? 0,
-        longContextThreshold: positiveInteger(longContext["inputThreshold"]),
-      });
+      };
 }
 
 /**

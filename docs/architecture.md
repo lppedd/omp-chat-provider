@@ -256,6 +256,10 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   `modelFamily` removes the maker and region that Bedrock and others put in front. MiniMax, Kimi, GLM 4.6 and GLM 4.7 are also found behind them
   (source). Venice writes `gpt-56` for GPT-5.6, which therefore gets the prompt for GPT-6, as other GPT models do that VS Code doesn't know (live).
   Copilot Chat decides more by the family, such as whether it accepts a PDF (live). The Copilot harness ignores the family (live).
+- **The prices in a model's description are our own table** (`priceTable` in `src/chat/models.ts`), as OMP sends them, without checking whether
+  they are right. OMP's prices that depend on the time aren't shown. The model picker of Local chats shows the description, that of Copilot
+  chats doesn't (live). VS Code has a table for prices too, "Pricing details", but it calls all prices "Credits per 1M tokens", and only
+  appears once VS Code has stored that the Copilot account is billed by credits (live, stored by hand in a test profile).
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).
 - **VS Code has two utility models, and neither stands in for the other.** `chat.utilitySmallModel` does nearly all jobs, in both harnesses:

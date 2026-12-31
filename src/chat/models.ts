@@ -1,4 +1,4 @@
-import type { GatewayModel } from "../gateway/protocol.ts";
+import type { GatewayModel, ModelCost, TokenPrices } from "../gateway/protocol.ts";
 import type { ConfigurationProperty, HostModelInformation } from "./host.ts";
 import { shortNumber, withoutUndefined } from "../shared.ts";
 
@@ -201,7 +201,7 @@ function isInputWindow(model: GatewayModel, window: number): boolean {
     return window < CODEX_TOTAL_WINDOW;
   }
 
-  return model.api !== "cursor-agent" && window === model.cost?.longContextThreshold;
+  return model.api !== "cursor-agent" && window === model.cost?.longContext?.inputThreshold;
 }
 
 /**
@@ -243,7 +243,7 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
 
 /**
  * The text shown when pointing at a model in the picker. It describes limits, abilities
- * and price.
+ * and price. VS Code reads it as Markdown.
  */
 function tooltip(model: GatewayModel, window: number, output: number, pricing: string | undefined): string {
   const facts = [
@@ -262,7 +262,7 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
     ...(model.description === undefined ? [] : [model.description]),
     `${model.provider}/${model.id} via OMP`,
     facts.join(" · "),
-    ...(pricing === undefined ? [] : [`Price: ${pricing}`]),
+    ...(hasPrices(model.cost) ? [priceTable(model.cost)] : pricing === undefined ? [] : [`Price: ${pricing}`]),
   ].join("\n\n");
 }
 
@@ -272,7 +272,7 @@ function tooltip(model: GatewayModel, window: number, output: number, pricing: s
 function formatPricing(model: GatewayModel): string | undefined {
   const { cost, pricingStatus } = model;
 
-  if (cost !== undefined && (cost.input > 0 || cost.output > 0)) {
+  if (hasPrices(cost)) {
     return `$${formatPrice(cost.input)} in / $${formatPrice(cost.output)} out per 1M tokens`;
   }
 
@@ -287,6 +287,73 @@ function formatPricing(model: GatewayModel): string | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * Whether there is anything to show. If the prices for input and output are zero,
+ * `pricingStatus` says why.
+ */
+function hasPrices(cost: ModelCost | undefined): cost is ModelCost {
+  return cost !== undefined && (cost.input > 0 || cost.output > 0);
+}
+
+/**
+ * A Markdown table with all prices of a model, and a column for each set of them:
+ *
+ * ```
+ * Per 1M tokens    Usual    > 272K input
+ * Input              $10             $20
+ * Output             $50             $75
+ * Cache read          $1              $2
+ * Cache write      $12.5             $25
+ * ```
+ *
+ * It shows what OMP sends, without checking which set applies to the context sizes that
+ * the user can choose.
+ *
+ * VS Code has a table for prices too, but we can't use it. It labels all prices as Copilot
+ * credits, while these are dollars, and only appears with a Copilot plan that has credits.
+ */
+function priceTable(cost: ModelCost): string {
+  const { longContext } = cost;
+  const columns: Array<{ readonly title: string; readonly prices: TokenPrices }> =
+    longContext === undefined
+      ? [{ title: "Price", prices: cost }]
+      : [
+          { title: "Usual", prices: cost },
+          {
+            title: `> ${shortNumber(longContext.inputThreshold)} input`,
+            prices: longContext,
+          },
+        ];
+  // VS Code puts hardly any space between the columns. Markdown would remove real spaces
+  // at the start of a cell, but keeps these.
+  const row = (label: string, cells: string[]) =>
+    `| ${[label, ...cells.map((cell) => `&nbsp;&nbsp;&nbsp;&nbsp;${cell}`)].join(" | ")} |`;
+  const priceRow = (label: string, key: keyof TokenPrices) =>
+    row(
+      label,
+      columns.map((column) => tablePrice(column.prices[key])),
+    );
+  return [
+    row(
+      "Per 1M tokens",
+      columns.map((column) => column.title),
+    ),
+    `| :-- |${" --: |".repeat(columns.length)}`,
+    priceRow("Input", "input"),
+    priceRow("Output", "output"),
+    priceRow("Cache read", "cacheRead"),
+    priceRow("Cache write", "cacheWrite"),
+  ].join("\n");
+}
+
+/**
+ * A price in the table. For 0 it is a dash, because that can also mean that OMP doesn't
+ * know the price.
+ */
+function tablePrice(value: number): string {
+  return value > 0 ? `$${formatPrice(value)}` : "–";
 }
 
 function formatPrice(value: number): string {

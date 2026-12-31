@@ -54,7 +54,7 @@ For each model, you can see how much context it takes, how long its answers can 
 models also let you choose how much effort they put into thinking, and some offer a larger context.
 
 <p align="center">
-  <img src="docs/images/modelDetails.png" width="333" alt="The details of GPT-6.2 Sol: limits, abilities and price, with a choice of thinking effort and context size">
+  <img src="docs/images/modelDetails.png" width="333" alt="The details of GPT-5.6 Luna: limits, abilities and prices, with a choice of thinking effort and context size">
 </p>
 
 ### Check your quotas and connection in the status bar

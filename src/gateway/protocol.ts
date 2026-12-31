@@ -119,7 +119,7 @@ export interface GatewayModel {
 /**
  * Prices in US dollars per million tokens.
  */
-export interface ModelCost {
+export interface TokenPrices {
   readonly input: number;
   readonly output: number;
 
@@ -133,12 +133,27 @@ export interface ModelCost {
    * The price of storing input in that cache. 0 can also mean that OMP doesn't know it.
    */
   readonly cacheWrite: number;
+}
 
+/**
+ * The prices of a model.
+ */
+export interface ModelCost extends TokenPrices {
   /**
-   * How many tokens of input a request can have before all of it is charged at a higher
-   * price. Missing if the price doesn't depend on that.
+   * The prices of requests with a lot of input. Missing if the price doesn't depend on that.
    */
-  readonly longContextThreshold?: number;
+  readonly longContext?: LongContextPrices;
+}
+
+/**
+ * The prices of requests with more input than `inputThreshold`.
+ * They apply to the whole request, not only to the tokens above the threshold.
+ */
+export interface LongContextPrices extends TokenPrices {
+  /**
+   * In tokens, including those that come from the prompt cache.
+   */
+  readonly inputThreshold: number;
 }
 
 /**
