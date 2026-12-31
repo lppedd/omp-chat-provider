@@ -303,6 +303,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **`maxContextWindowTokens` must be the sum of input and output.** The Copilot harness keeps the input within what the output leaves of it, and doesn't
   even send a request if that is nothing (live). So VS Code shows 200K for Claude Haiku 5.5, of which 100K are for the input.
 - Model ids are `provider/id`, the only form the gateway resolves unambiguously.
+- **If several models have the same name, the provider or the id is added to it** (`distinctName` in `src/chat/models.ts`). The rows of the
+  model picker don't show our `detail`, which has the provider (live). Our description has it too, but Copilot chats don't show that. The
+  picker cuts off long names, so an id may not be readable to its end (live).
 - **The Local harness picks its system prompt by a model's `family`** (live). It recognizes Claude, GPT and Grok only at the start of the name, so
   `modelFamily` removes the maker and region that Bedrock and others put in front. MiniMax, Kimi, GLM 4.6 and GLM 4.7 are also found behind them
   (source). Venice writes `gpt-56` for GPT-5.6, which therefore gets the prompt for GPT-6, as other GPT models do that VS Code doesn't know (live).

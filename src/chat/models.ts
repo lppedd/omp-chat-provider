@@ -76,25 +76,52 @@ interface TokenLimits {
 }
 
 /**
- * Converts OMP's catalog into models for VS Code, sorted by name. If a provider has
- * several models with the same name, their ids are added to tell them apart.
+ * Converts OMP's catalog into models for VS Code, sorted by name. No two of them have the
+ * same name, see `distinctName`.
  */
 export function toOmpModels(models: readonly GatewayModel[]): OmpModel[] {
   const sameName = Map.groupBy(models, nameKey);
   return models
-    .map((model) => toOmpModel(model, sameName.get(nameKey(model))!.length > 1))
+    .map((model) => toOmpModel(model, distinctName(model, sameName.get(nameKey(model))!)))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /**
- * Models with the same key would look the same in the model picker.
+ * Models with the same key look the same in the model picker, or nearly so: some providers
+ * write a name with other capital letters, or with hyphens instead of spaces.
  */
 function nameKey(model: GatewayModel): string {
-  return `${model.provider}/${model.name}`.toLowerCase();
+  return model.name.toLowerCase().replace(/[\s-]+/g, " ");
 }
 
 /**
- * Describes one model to VS Code.
+ * The name of a model. If others have the same one, what tells them apart is added:
+ *
+ * - The provider, if other providers have the name too.
+ * - The model's id, if its own provider has the name more than once.
+ *
+ * ```
+ * Kimi K3 (moonshot)
+ * Kimi K3 (kimi-k3-max, cursor)
+ * ```
+ *
+ * It has to be in the name, because the rows of the model picker don't show `detail`.
+ *
+ * `sameName` has all models with this name, including the model itself.
+ */
+function distinctName(model: GatewayModel, sameName: readonly GatewayModel[]): string {
+  const ofProvider = sameName.filter((other) => other.provider === model.provider);
+  // The picker cuts off long names, so the id comes first. After the provider, it would
+  // often be cut off, and the models of one provider would look the same again.
+  const additions = [
+    ...(ofProvider.length > 1 ? [model.id] : []),
+    ...(ofProvider.length < sameName.length ? [model.provider] : []),
+  ];
+  return additions.length === 0 ? model.name : `${model.name} (${additions.join(", ")})`;
+}
+
+/**
+ * Describes one model to VS Code, with the name that the user sees.
  *
  * VS Code wants separate limits for input and output, while OMP gives one context window,
  * see `tokenLimits`. `maxContextWindowTokens` must be the sum of both, because the Copilot
@@ -109,7 +136,7 @@ function nameKey(model: GatewayModel): string {
  * keeps the conversation within `contextSize`, which counts only the input, so nothing
  * here reads it. `reasoningEffort` arrives with each request, see `buildRequest`.
  */
-function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
+function toOmpModel(model: GatewayModel, name: string): OmpModel {
   const gatewayId = `${model.provider}/${model.id}`;
   const window = model.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
   const largestWindow = Math.max(window, model.maxContextWindow ?? 0);
@@ -147,7 +174,7 @@ function toOmpModel(model: GatewayModel, ambiguousName: boolean): OmpModel {
     id: gatewayId,
     gatewayId: gatewayId,
     api: model.api,
-    name: ambiguousName ? `${model.name} (${model.id})` : model.name,
+    name: name,
     family: modelFamily(model.id),
     version: model.id,
     detail: model.provider,
