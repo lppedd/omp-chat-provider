@@ -92,12 +92,6 @@ export interface ReplayEntry {
 }
 
 /**
- * The type of an entry's block in a thinking part, if it only says that the earlier block with
- * the same index is gone. OMP has discarded it or moved it to another place.
- */
-export const DISCARDED = "discarded";
-
-/**
  * Everything about a reply that VS Code's history would lose. Together with the visible
  * history, it is enough to rebuild the message that OMP sent.
  */
@@ -120,10 +114,16 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, the block that is attached to it, and sometimes entries which say
-   * that earlier blocks are gone, see `DISCARDED`.
+   * In a thinking part, only the block that is attached to it.
    */
   readonly entries: ReplayEntry[];
+
+  /**
+   * Only in a thinking part: the places of all blocks up to then that have a state, without
+   * those that OMP has discarded or moved. The last one counts, see `inPartOrder`.
+   * Missing in replies of version 0.8.1 and older.
+   */
+  readonly places?: readonly number[];
 
   /**
    * The length of the text at the start of the reply that OMP has discarded, but that VS
@@ -247,6 +247,7 @@ function isReplayState(value: unknown): value is ReplayState {
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
     ["number", "undefined"].includes(typeof value["discarded"]) &&
+    (value["places"] === undefined || Array.isArray(value["places"])) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&

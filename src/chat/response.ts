@@ -10,7 +10,7 @@ import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
 import { isThinkingPart, thinkingPart } from "./host.ts";
-import { DISCARDED, isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
+import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
  * Shown when the output limit was reached in the middle of a tool call. Without it, the
@@ -77,15 +77,9 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * How often the block at a place was forgotten, see `forget` and `reportThinking`.
+   * How many blocks OMP has discarded, see `reportThinking`.
    */
-  private readonly forgotten = new Map<number, number>();
-
-  /**
-   * The places of forgotten blocks whose state was already passed on, and has not been
-   * replaced by that of another block. See `carry`.
-   */
-  private readonly obsoleteStates = new Set<number>();
+  private discardedBlocks = 0;
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -298,7 +292,9 @@ export class ResponseWriter {
       const type = this.entries.get(index)?.block.type;
 
       if (index >= started || (type !== undefined && type !== message.content[index]?.type)) {
-        this.forget(index);
+        this.entries.delete(index);
+        this.shown.delete(index);
+        this.discardedBlocks++;
       }
     }
 
@@ -311,100 +307,47 @@ export class ResponseWriter {
   }
 
   /**
-   * Forgets the block at a place, because OMP has discarded it or moved it to another one.
-   */
-  private forget(index: number): void {
-    const entry = this.entries.get(index);
-
-    if (entry !== undefined && isOpaque(entry.block)) {
-      this.obsoleteStates.add(index);
-    }
-
-    this.entries.delete(index);
-    this.shown.delete(index);
-    this.forgotten.set(index, (this.forgotten.get(index) ?? 0) + 1);
-  }
-
-  /**
-   * Follows the blocks that OMP has moved in the finished reply, so that they are not taken
-   * for new ones and shown again.
+   * Finds the blocks that were already shown in the finished reply, so that they are not
+   * shown again if OMP has moved them.
    *
    * OMP leaves out thinking without a text until it is complete. If the answer has
    * started by then, the thinking first comes after it, and only the finished reply has it
    * at its real place, before the answer (live, OMP 19.9.1).
    *
-   * Each block is looked up by itself, so one that has changed doesn't make the others
-   * appear again. If a block isn't found, it keeps its place, and `forgetDiscarded` finds
-   * out whether OMP has discarded it. It is only forgotten here if another block has its
-   * place now.
-   *
-   * The state of a moved block is passed on again, for its new place. Without the saved
-   * copy, the thinking then goes back in the right order.
+   * It starts with the last block, because the discarded blocks of a reply that OMP has
+   * started over are the first ones. Otherwise, one of them could be taken for a new block
+   * with the same text.
    */
   private followMoves(message: AssistantMessage): void {
-    const places = new Map<number, number>();
-    const taken = new Set<number>();
-    const known = [...new Set([...this.entries.keys(), ...this.shown.keys()])].sort((a, b) => a - b);
+    // Text has an entry as soon as it is shown, thinking only once it is complete.
+    const blocks = [...this.shown].map(([index, text]) => ({
+      index: index,
+      type: this.entries.get(index)?.block.type ?? "thinking",
+      text: text,
+    }));
+    this.shown.clear();
 
-    // Blocks that are exactly the same come first. Otherwise, one that OMP has discarded
-    // could take the place of another block with the same text.
-    for (const exact of [true, false]) {
-      for (const index of known.filter((candidate) => !places.has(candidate))) {
-        const place = message.content.findIndex((block, at) => !taken.has(at) && this.isSameBlock(block, index, exact));
+    for (const { index, type, text } of blocks.reverse()) {
+      // The line breaks that OMP adds to thinking can be in `shown` twice.
+      // The gateway writes an event only when it sends it, so the message in the event can be
+      // newer than the event itself. `finishBlocks` then shows the line breaks from the
+      // message, and `show` does it again when their own event arrives.
+      const found = message.content.findLastIndex(
+        (block, at) => block.type === type && !this.shown.has(at) && String(block[type]).trimEnd() === text.trimEnd(),
+      );
+      // A block that isn't found has changed, or OMP has discarded it.
+      const place = found === -1 ? index : found;
 
-        if (place !== -1) {
-          places.set(index, place);
-          taken.add(place);
+      if (message.content[place]?.type === type) {
+        this.shown.set(place, text);
+
+        // `forgetDiscarded` would take the block for a new one if the entry at its place had
+        // another type. `finishBlocks` completes the entry.
+        if (this.entries.get(place)?.block.type !== type) {
+          this.entries.set(place, { index: place, block: { type: type } });
         }
       }
     }
-
-    const moved = known
-      .filter((index) => places.get(index) !== index && (places.has(index) || taken.has(index)))
-      .map((index) => ({
-        from: index,
-        to: places.get(index),
-        text: this.shown.get(index),
-        block: this.entries.get(index)?.block,
-      }));
-
-    // All are forgotten first, because one can have the old place of another.
-    moved.forEach((move) => this.forget(move.from));
-
-    for (const { to, text, block } of moved) {
-      if (to !== undefined && text !== undefined) {
-        this.shown.set(to, text);
-      }
-
-      // Without an entry, `carry` takes the block for a new one and passes on its state.
-      if (to !== undefined && block !== undefined && !isOpaque(block)) {
-        this.entries.set(to, { index: to, block: block });
-      }
-    }
-  }
-
-  /**
-   * Whether `block` is the one that was at `index` before the reply was finished.
-   *
-   * If `exact` is false, only the texts are compared, because the signature of thinking can
-   * change, or arrive only with the finished reply.
-   */
-  private isSameBlock(block: WireBlock, index: number, exact: boolean): boolean {
-    const entry = this.entries.get(index);
-    const text = this.shown.get(index);
-
-    if (exact) {
-      // The entry of a text only has its length.
-      return isDeepStrictEqual(toEntry(block, index), entry) && (block.type !== "text" || block["text"] === text);
-    }
-
-    // Text has an entry as soon as it is shown, thinking only once it is complete.
-    const type = entry?.block.type ?? "thinking";
-    // The line breaks that OMP adds to thinking can be in `shown` twice.
-    // The gateway writes an event only when it sends it, so the message in the event can be
-    // newer than the event itself. `finishBlocks` then shows the line breaks from the
-    // message, and `show` does it again when their own event arrives.
-    return text !== undefined && block.type === type && String(block[type]).trimEnd() === text.trimEnd();
   }
 
   /**
@@ -479,20 +422,17 @@ export class ResponseWriter {
       // In Copilot chats, even an empty text appears as an empty group if the reply already had
       // other thinking or another state. An empty list doesn't (live, VS Code 1.151.1).
       const text = this.harness === "Copilot" ? [] : value;
-      // VS Code can't take back the states of forgotten blocks, and without the saved copy,
-      // `inPartOrder` would send these blocks to the model.
-      // The state of this block replaces an earlier one for the same place. For the other
-      // places, it says that their blocks are gone.
-      this.obsoleteStates.delete(index);
-      const gone = [...this.obsoleteStates].map((place) => ({ index: place, block: { type: DISCARDED } }));
-      this.obsoleteStates.clear();
+      // VS Code can't take back the states of blocks that OMP has discarded or moved, so each
+      // state tells which places still have one.
+      const places = [...this.entries.values()].filter((other) => isOpaque(other.block)).map((other) => other.index);
       this.reportThinking(
         text,
         index,
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
-          entries: [entry, ...gone],
+          entries: [entry],
+          places: places,
         }),
       );
     }
@@ -501,11 +441,11 @@ export class ResponseWriter {
   /**
    * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
    * start with `rs`, and joins neighboring parts with the same id.
-   * So if a block was forgotten, the next one at its place gets another id. Otherwise,
-   * Copilot would show the new thinking right after the last word of the old one.
+   * So once a block was discarded, the next ones get other ids. Otherwise, Copilot would
+   * show the new thinking right after the last word of the old one at the same place.
    */
   private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${index}_${this.forgotten.get(index) ?? 0}`;
+    const id = `rs_omp_${this.reply}_${index}_${this.discardedBlocks}`;
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {

@@ -13,7 +13,7 @@ import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { addCodexItems } from "./codexHistory.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
-import { comparableCallId, DISCARDED, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
+import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -312,7 +312,7 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
  * There, the parts keep their order, and each block that must be preserved is attached to
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
- * That version can also say that the block is gone, see `DISCARDED`.
+ * The last state of a reply tells which of its blocks still exist, see `places`.
  *
  * A state can also belong to a tool call, such as Gemini's signature. It is then merged
  * into that call instead of becoming a block of its own.
@@ -330,6 +330,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       .filter((block) => block.type === "toolCall")
       .map((block) => [comparableCallId(String(block["id"])), block]),
   );
+  const places = new Map(known.map((state) => [state.reply, state.places]));
   const placed = new Set<string>();
   const content: WireBlock[] = [];
 
@@ -340,7 +341,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
 
-      if (!placed.has(key) && block.type !== "toolCall" && block.type !== DISCARDED) {
+      if (!placed.has(key) && block.type !== "toolCall" && places.get(state!.reply)?.includes(index) !== false) {
         content.push(block);
       }
 
