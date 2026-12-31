@@ -2,7 +2,7 @@ import type { LanguageModelChatRequestMessage, ProvideLanguageModelChatResponseO
 import type { StreamRequest } from "../gateway/protocol.ts";
 import type { OmpModel } from "./models.ts";
 import type { ReplayState } from "./replay.ts";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { LanguageModelChatMessageRole, LanguageModelChatToolMode } from "vscode";
 import { nonEmptyString, positiveInteger, withoutUndefined } from "../shared.ts";
 import { isSeparateSummary } from "./compaction.ts";
@@ -11,6 +11,7 @@ import { withoutCopilotMentions } from "./copilotMentions.ts";
 import { type Harness, type HostRequestOptions, harnessOf } from "./host.ts";
 import { NO_THINKING } from "./models.ts";
 import { markerState } from "./replay.ts";
+import { digest } from "./replyStore.ts";
 
 /**
  * Builds the request for `POST /v1/pi/stream` from what VS Code passes to the provider.
@@ -138,8 +139,5 @@ export function localChatName(messages: readonly LanguageModelChatRequestMessage
 function sessionId(model: OmpModel, context: ReturnType<typeof convertMessages>, name: string | undefined): string {
   const firstMessage = context.messages[0];
   const identity = name ?? JSON.stringify([context.systemPrompt, firstMessage?.role, firstMessage?.content]);
-  return createHash("sha256")
-    .update(JSON.stringify(["omp-chat-provider", model.gatewayId, identity]))
-    .digest("hex")
-    .slice(0, 32);
+  return digest(["omp-chat-provider", model.gatewayId, identity]).slice(0, 32);
 }

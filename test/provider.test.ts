@@ -582,6 +582,16 @@ describe("the chat provider", () => {
       });
     });
 
+    it("have names that never change, and so has the session at OMP", async () => {
+      // With other names, a new version wouldn't find the thinking that is already saved.
+      // With another session, open chats could lose their prompt cache.
+      await reply([THINKING, ...DONE]);
+      const folder = "dff0bd1de0982319b8f746e57331349f38930dc3";
+      const files = await readdir(join(storage, "replies"), { recursive: true });
+      expect(files.sort()).toEqual([folder, join(folder, "8395e5e2f931aa4018009b696896098c2968451e")]);
+      expect(sent().at(-1).options.sessionId).toBe("b9c72ba186cf0718305dc1fd3f588565");
+    });
+
     it("tell apart equal answers by the messages before them, unless a request was repeated", async () => {
       const first = [user("Go"), await reply([THINKING, ...DONE]), user("Go")];
       const second = [{ ...THINKING, thinkingSignature: "sig-2" }, ...DONE];

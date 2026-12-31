@@ -16,6 +16,7 @@ const options = {
   sourcemap: minify ? false : "linked",
   // The log shows the names of functions when an unexpected error occurs,
   // and the container shows those of classes.
+  // The errors of the gateway are also named after their classes, see `GatewayError`.
   keepNames: true,
 };
 

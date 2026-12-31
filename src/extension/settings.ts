@@ -8,12 +8,12 @@ import { ConfigurationTarget, EventEmitter, InputBoxValidationSeverity, workspac
 const SECTION = "ompChatProvider";
 
 /**
- * What the user has entered for a setting.
+ * What the user has entered as the gateway's address.
  */
-export type Setting<Value> = {
+type GatewayUrlSetting = {
   /**
    * The entry itself, as text, or an empty text if it is missing.
-   * Show it only in the box for the setting, because a wrong one may contain a password.
+   * Show it only in the box for the address, because a wrong one may contain a password.
    */
   readonly entered: string;
 } & (
@@ -21,9 +21,9 @@ export type Setting<Value> = {
       readonly status: "ok";
 
       /**
-       * What the extension uses, such as an address without its `/v1`.
+       * What the extension uses: the address without a slash or `/v1` at the end.
        */
-      readonly value: Value;
+      readonly value: string;
     }
   | { readonly status: "missing" }
   | {
@@ -65,7 +65,7 @@ export class ExtensionSettings {
    * If the entry is empty or wrong, the default is not used,
    * because the user would not notice that it is another gateway.
    */
-  getGatewayUrl(): Setting<string> {
+  getGatewayUrl(): GatewayUrlSetting {
     // VS Code finds nothing, not even the default, if the settings have something other than
     // an object under `ompChatProvider`, such as a number.
     const entry = workspace.getConfiguration(SECTION).get<unknown>("gatewayUrl") ?? "";
