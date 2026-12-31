@@ -1593,6 +1593,209 @@ describe("the chat provider", () => {
       }
     });
 
+    describe("with a text that OMP has discarded", () => {
+      const LOOP = { type: "text", text: "Hm, wait. " };
+      const ANSWER = {
+        type: "text",
+        text: "The answer.",
+        textSignature: "phase",
+      };
+
+      /**
+       * The events of a reply whose attempts replace each other. Only the last one is kept.
+       */
+      const attempts = (...contents: Array<Array<Record<string, unknown>>>) =>
+        contents.flatMap((content, index) =>
+          index === contents.length - 1 ? replyEvents(content) : replyEvents(content).slice(0, -1),
+        );
+
+      it.each<[string, Array<Array<Record<string, unknown>>>]>([
+        [
+          "and then thinks again",
+          [
+            [THINKING, LOOP],
+            [REDACTED, ANSWER],
+          ],
+        ],
+        ["and then answers directly", [[THINKING, LOOP], [ANSWER]]],
+        ["after redacted thinking between two texts", [[LOOP, REDACTED, LOOP], [ANSWER]]],
+        ["and then has redacted thinking first", [[LOOP], [REDACTED, ANSWER]]],
+        ["and then answers and calls a tool", [[LOOP], [ANSWER, CALL]]],
+        [
+          "and then only calls a tool",
+          [
+            [THINKING, LOOP],
+            [THINKING, CALL],
+          ],
+        ],
+        ["and does so twice", [[THINKING, LOOP], [{ type: "text", text: "Again, " }], [THINKING, ANSWER]]],
+      ])("lack it if the model starts over %s", async (_, contents) => {
+        const content = contents.at(-1)!;
+
+        for (const toHistory of [localHistory, reopened]) {
+          gateway.replies = [{ events: attempts(...contents) }];
+          const answer = toHistory(await client.chat(model, [user("Go")], inChat("chat")));
+          expect(text(answer.content)).toMatch(/^Hm, wait\. /);
+          const [call] = calls(answer.content);
+          const next = call === undefined ? user("Next") : toolResult(call.callId, "x");
+          expect((await replayed([user("Go"), answer, next]))[0].content).toEqual(content);
+          await client.store.clear();
+        }
+      });
+
+      it("lack it if it was thinking, which is shown only once", async () => {
+        const content = [{ type: "thinking", thinking: LOOP.text }, ANSWER];
+        const events: any[] = replyEvents([LOOP]).slice(0, -1);
+        // OMP changes the message before it has sent this event.
+        events.at(-1).partial.content = [content[0]];
+        gateway.replies = [{ events: [...events, ...replyEvents(content)] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        expect(thinking.map((part) => part.value).join("")).toBe(LOOP.text);
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
+      });
+
+      it("lack it if the message is already empty when the text ends", async () => {
+        const [start, ...events] = replyEvents([LOOP]).slice(0, -1) as Array<{ partial: object }>;
+        const end = {
+          ...events.pop()!,
+          partial: { ...start!.partial, content: [] },
+        };
+        gateway.replies = [{ events: [start, ...events, end, ...replyEvents([ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual([ANSWER]);
+      });
+
+      it("keep only the last one if the user stopped the third answer before its first word", async () => {
+        const second = { ...ANSWER, text: "Two. " };
+        const events = attempts([LOOP], [second], [{ ...ANSWER, text: "\n\nHi" }]).slice(0, -3);
+        gateway.replies = [{ events: events, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user("Hm, wait. Two. \n\n").content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([{ ...second, text: "Two. \n\n" }]);
+      });
+
+      it("keep it if nothing else is left to send", async () => {
+        const image = { type: "image", data: "cG5n", mimeType: "image/png" };
+
+        for (const [answer, kept] of [
+          [[THINKING, CALL], [THINKING]],
+          [[CALL], []],
+          [[THINKING, { type: "text", text: "\n\n" }], [THINKING]],
+          [[image], []],
+        ]) {
+          gateway.replies = [{ events: attempts([LOOP], answer!) }];
+          const { content } = localHistory(await client.chat(model, [user("Go")]));
+          const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+          expect((await replayed([user("Go"), assistant(...withoutCall), user("Next")]))[0].content).toEqual([
+            ...kept!,
+            { type: "text", text: text(content) },
+          ]);
+        }
+      });
+
+      it("show all of the thinking that takes the place of an image", async () => {
+        const image = { type: "image", data: "cG5n", mimeType: "image/png" };
+        const kept = replyEvents([THINKING, ANSWER]).slice(4);
+        gateway.replies = [{ events: [...replyEvents([image, THINKING]).slice(0, -2), ...kept] }];
+        const parts = await client.chat(model, [user("Go")]);
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        expect(thinking.map((part) => part.value)).toContain(THINKING.thinking);
+        expect(thinking.map((part) => part.value)).not.toContain(THINKING.thinking.slice(image.data.length));
+      });
+
+      it("keep all of it if VS Code has changed it", async () => {
+        gateway.replies = [{ events: attempts([LOOP], [THINKING, ANSWER]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const changed = assistant(new LanguageModelTextPart("Changed. "), ...content);
+        expect((await replayed([user("Go"), changed, user("Next")]))[0].content).toEqual([
+          THINKING,
+          { type: "text", text: "Changed. Hm, wait. The answer." },
+        ]);
+      });
+
+      it("keep all of it if OMP has moved thinking between two texts", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const done = replyEvents([first, THINKING, second]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([first, second]).slice(0, -1), done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([
+          THINKING,
+          { type: "text", text: text(content) },
+        ]);
+      });
+
+      it("show nothing again that is still at its place if OMP moves thinking to the start", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const done = replyEvents([THINKING, first, second]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([first, THINKING, second]).slice(0, -1), done] }];
+        expect(text(await client.chat(model, [user("Go")]))).toBe("One. Two.One. ");
+      });
+
+      it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
+        const discarded = [THINKING, { ...LOOP, textSignature: "gemini" }];
+        const cut = { ...ANSWER, text: "The an" };
+        const late = { ...ANSWER, text: "\n\nHi" };
+
+        // `count` is how many events before the last one are missing.
+        for (const [answer, count, shown, content] of [
+          [[REDACTED, ANSWER], 2, "Hm, wait. The an", [REDACTED, cut]],
+          [[THINKING, ANSWER], 2, "Hm, wait. The an", [THINKING, cut]],
+          [[THINKING, ANSWER], 3, "Hm, wait. ", discarded],
+          [[THINKING, ANSWER], 5, "Hm, wait. ", discarded],
+          [[REDACTED, ANSWER], 3, "Hm, wait. ", discarded],
+          [[ANSWER], 3, "Hm, wait. ", discarded],
+          [[late], 2, "Hm, wait. \n\n", [THINKING, { ...discarded[1], text: "Hm, wait. \n\n" }]],
+        ] as const) {
+          const events = attempts(discarded, [...answer]);
+          gateway.replies = [{ events: events.slice(0, -1 - count), hang: true }];
+          await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+          const history = [user("Go"), assistant(...user(shown).content), user("Next")];
+          expect((await replayed(history))[0].content).toEqual(content);
+          await client.store.clear();
+        }
+      });
+
+      it("lack unfinished thinking if the user stopped the text that replaced it", async () => {
+        const events = [...replyEvents([THINKING]).slice(0, -2), ...replyEvents([ANSWER]).slice(0, -2)];
+        gateway.replies = [{ events: events, hang: true }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user(text(parts)).content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([{ ...ANSWER, text: text(parts) }]);
+      });
+    });
+
+    it("are found if the same answer was discarded and stopped before", async () => {
+      const old = { ...THINKING, thinking: "Old. " };
+      const stopped = [...replyEvents([old, ...DONE]).slice(0, -1), ...replyEvents([THINKING, ...DONE]).slice(0, 2)];
+      const done = () => assistant(...user("Done.").content);
+
+      for (const [history, thinking] of [
+        [[user("Go")], [[THINKING, ...DONE]]],
+        [
+          [user("Go"), done(), user("Go")],
+          [
+            [old, ...DONE],
+            [THINKING, ...DONE],
+          ],
+        ],
+      ] as const) {
+        gateway.replies = [{ events: stopped, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        gateway.replies = [{ events: replyEvents([THINKING, ...DONE]) }];
+        await client.chat(model, history, inChat("chat"));
+        const messages = await replayed([...history, done(), user("Next")]);
+        expect(messages.map((message: any) => message.content)).toEqual(thinking);
+        await client.store.clear();
+      }
+    });
+
     it("are not saved if an error ended them", async () => {
       const error = {
         type: "error",
@@ -1648,6 +1851,20 @@ describe("the chat provider", () => {
           THINKING,
           { type: "text", text: "1234", textSignature: textSignature },
         ]);
+      });
+
+      it("get back a signature that came only when their last text ended", async () => {
+        const unsigned = signed("The answer.");
+        const answer = [THINKING, { ...unsigned[1], textSignature: "gemini" }];
+        const end = replyEvents(answer).at(-2);
+        gateway.replies = [
+          {
+            events: [...replyEvents(unsigned).slice(0, -2), end],
+            hang: true,
+          },
+        ];
+        await client.chat(model, question, inChat("chat"), stopSoon());
+        expect(await replayedAs("The answer.")).toEqual(answer);
       });
 
       // OMP leaves out blank text for Claude, and a message must not consist of thinking alone.
@@ -2074,6 +2291,22 @@ describe("the chat provider", () => {
       const parts = await client.chat(model, [user("x")]);
       expect(text(parts)).toBe("late");
       expect(calls(parts)).toMatchObject([{ callId: CALL.id, input: CALL.arguments }]);
+    });
+
+    it("shows each image once, also one in the place of a discarded one", async () => {
+      const image = (data: string) => ({ type: "image", data: data, mimeType: "image/png" });
+      const attempt = (data: string) => replyEvents([image(data), { type: "text", text: "Look." }]);
+      gateway.replies = [
+        {
+          events: [...attempt("Zmlyc3Q=").slice(0, -1), ...attempt("c2Vjb25k")],
+        },
+      ];
+      const parts = await client.chat(model, [user("x")]);
+      const images = parts.filter((part) => part instanceof LanguageModelDataPart && part.mimeType === "image/png");
+      expect(images.map((part) => new TextDecoder().decode((part as LanguageModelDataPart).data))).toEqual([
+        "first",
+        "second",
+      ]);
     });
 
     it("waits for the whole input of a tool call, although the next one has begun", async () => {

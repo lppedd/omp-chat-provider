@@ -43,7 +43,27 @@ export class ResponseWriter {
    */
   private readonly shown = new Map<number, string>();
 
-  private readonly reportedImages = new Set<number>();
+  /**
+   * The place and data of each image that was passed on.
+   */
+  private readonly reportedImages = new Set<string>();
+
+  /**
+   * The length of all text that was passed on, also of what OMP has discarded since.
+   */
+  private textLength = 0;
+
+  /**
+   * How much of that text OMP has discarded, see `forgetDiscarded`.
+   */
+  private discarded = 0;
+
+  /**
+   * The last state that had a text.
+   * It is needed if OMP discards that text, and the user stops the reply before the new
+   * answer has any, because VS Code then has only the discarded one.
+   */
+  private discardedState: ReplayState | undefined;
 
   /**
    * Whether the last part was thinking that isn't empty, see `carry`.
@@ -91,6 +111,8 @@ export class ResponseWriter {
    * What the marker carries. While the reply is still arriving, it is what must be saved if
    * the user stops it now, or `undefined` if it has no text, because VS Code then has nothing
    * of the reply in its history.
+   * If OMP has started the reply over, but the new answer has no text yet, it is still
+   * the state of the discarded text.
    *
    * The thinking of a stopped reply is as valid as before, as long as it is complete. OMP
    * sends it back too when the user stops a reply in its own terminal (source).
@@ -106,7 +128,7 @@ export class ResponseWriter {
       entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
 
       if (entries.length === 0) {
-        return undefined;
+        return this.discardedState && this.abandonedState(this.discardedState);
       }
     }
 
@@ -115,7 +137,27 @@ export class ResponseWriter {
       chat: this.chat,
       turn: this.turn!,
       entries: entries,
+      discarded: this.discarded === 0 ? undefined : this.discarded,
     });
+  }
+
+  /**
+   * What `state` becomes if OMP has discarded its text and the new answer has none yet.
+   *
+   * If the new answer has begun with blank text, this is added to the last text.
+   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
+   */
+  private abandonedState(state: ReplayState): ReplayState {
+    const last = state.entries.at(-1)!;
+    const lengths = state.entries.slice(0, -1).map((entry) => Number(entry.block["length"] ?? 0));
+    const start = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
+    const length = this.textLength - start;
+    const extended = { ...last, block: { ...last.block, length: length } };
+    return {
+      ...state,
+      entries: state.entries.with(-1, extended),
+      abandoned: true,
+    };
   }
 
   /**
@@ -129,6 +171,7 @@ export class ResponseWriter {
         break;
 
       case "block":
+        this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
         this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
         break;
 
@@ -161,6 +204,7 @@ export class ResponseWriter {
     this.shown.set(index, text);
 
     if (kind === "text") {
+      this.textLength += value.length;
       const started = this.entries.get(index)?.block;
       this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
       this.report(new LanguageModelTextPart(value));
@@ -188,7 +232,6 @@ export class ResponseWriter {
    */
   private finishBlocks(message: AssistantMessage, end: number): void {
     this.turn = replayTurn(message);
-    this.forgetDropped(message);
 
     for (const [index, block] of message.content.slice(0, end).entries()) {
       if (block.type === "text" || block.type === "thinking") {
@@ -215,18 +258,40 @@ export class ResponseWriter {
   }
 
   /**
-   * Forgets the blocks that OMP has dropped from the message.
+   * Forgets the blocks that OMP has discarded, although their text was already passed on:
    *
-   * With a ChatGPT login, it asks the model again within the same reply, for example if the
-   * model got stuck in the input of a tool call (source).
-   * What was thought before then doesn't belong to the reply.
+   * - It asks the model again within the same reply, for example if the model repeats
+   *   itself, or if the connection to ChatGPT breaks.
+   * - What it took for text turns out to be thinking.
+   *
+   * The new blocks take the places of the old ones (all live, OMP 19.8.14).
+   * So if a block starts, the old one at its place and all after it are discarded.
+   * At other events, only a block whose place now has one of another type is discarded.
+   * The others can still be the same, for example if OMP has only moved thinking before a text.
+   * `started` is the place of the block that starts with this event, if one does.
+   *
+   * VS Code can't take back the text, so its length is noted.
+   * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
    */
-  private forgetDropped(message: AssistantMessage): void {
-    for (const [index, entry] of this.entries) {
-      if (message.content[index]?.type !== entry.block.type) {
+  private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
+    this.discardedState = this.state;
+
+    for (const index of [...this.entries.keys(), ...this.shown.keys()]) {
+      const type = this.entries.get(index)?.block.type;
+
+      if (index >= started || (type !== undefined && type !== message.content[index]?.type)) {
         this.entries.delete(index);
         this.shown.delete(index);
       }
+    }
+
+    // The length only tells which text was discarded if all text before that was too.
+    // If a text is kept, nothing is noted. The lengths then don't add up, and
+    // `inStateOrder` sends all of the text.
+    // That is rare: OMP moves thinking before a text that it has already sent, if the
+    // thinking belongs there, but nothing of it had arrived when the text began (source).
+    if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
+      this.discarded = this.textLength;
     }
   }
 
@@ -259,6 +324,7 @@ export class ResponseWriter {
     const message = note === undefined ? reply : withNote(reply, note);
     // This needs the reply as it came, because `shown` and `entries` go by the positions
     // of its blocks. Without the tool calls, the blocks after them have others.
+    this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
 
     if (note !== undefined) {
@@ -323,12 +389,14 @@ export class ResponseWriter {
 
   /**
    * Passes on an image that the model created, but only once.
+   * Another one in its place is new.
    */
   private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
+    const key = `${index} ${data}`;
 
-    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(index)) {
-      this.reportedImages.add(index);
+    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(key)) {
+      this.reportedImages.add(key);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }

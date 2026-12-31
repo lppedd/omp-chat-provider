@@ -119,6 +119,18 @@ export interface ReplayState {
   readonly entries: ReplayEntry[];
 
   /**
+   * The length of the text at the start of the reply that OMP has discarded, but that VS
+   * Code still shows. `entries` doesn't have it. Missing if there is none.
+   */
+  readonly discarded?: number;
+
+  /**
+   * Whether OMP has discarded all of the text, and the user stopped the reply before the
+   * new answer had any. `fit` then prefers another reply that looks the same.
+   */
+  readonly abandoned?: true;
+
+  /**
    * Only on disk: short hashes of the messages up to this reply, which is the last one. They
    * tell replies apart that look the same, such as two that say "Done.". Copilot starts what
    * the user writes with the time, to the millisecond, and keeps it when it reopens a chat
@@ -227,6 +239,7 @@ function isReplayState(value: unknown): value is ReplayState {
     isRecord(value) &&
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
+    ["number", "undefined"].includes(typeof value["discarded"]) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&

@@ -97,6 +97,9 @@ the same, balances or shared limits. Also OMP's record of a chat's tools for Ope
 writes it for the official addresses, which the scripted API doesn't have. And the `status` of tool calls with a ChatGPT login, for the same
 reason. It was tried by hand with a scripted ChatGPT behind a proxy, in both harnesses of a real VS Code.
 
+Text that OMP has discarded, because the model repeated itself, a text turned out to be thinking or the connection to ChatGPT broke. It was
+tried by hand with the real gateway and scripted providers, in both harnesses of a real VS Code.
+
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.
 

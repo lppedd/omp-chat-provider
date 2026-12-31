@@ -8,6 +8,9 @@
 - VS Code's **Language Models** page and the list for the utility models also show the usual prices for the prompt cache.
 - The quotas now show the year of a date that isn't in the current year. Before, "expires Dec 25, 20:45" could mean today or a year from
   now, for example for credits that you can use for 12 months.
+- If an answer starts over, for example because the model repeated itself or the connection to ChatGPT broke, the model no longer gets the
+  abandoned beginning with your next messages. You still see it in the chat. The same goes for thinking that a model writes as normal text. It still
+  appears as text first, but then only once as thinking, not twice.
 
 ## 0.8.1
 
