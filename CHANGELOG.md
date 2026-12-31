@@ -6,6 +6,8 @@
   provider's prompt cache, and the higher ones that some models have for requests with a lot of input. The text above the prices
   no longer repeats context sizes that VS Code shows itself.
 - VS Code's **Language Models** page and the list for the utility models also show the usual prices for the prompt cache.
+- The quotas now show the year of a date that isn't in the current year. Before, "expires Dec 25, 20:45" could mean today or a year from
+  now, for example for credits that you can use for 12 months.
 
 ## 0.8.1
 

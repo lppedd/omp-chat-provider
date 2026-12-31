@@ -470,6 +470,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   different things: the tooltip leaves out OMP's notes, and draws other bars.
 - Times always have the date, as in "Dec 25, 20:45", because VS Code doesn't say when it opens the tooltip, so a text can still be there the next
   day. For the same reason, reset times are moments, not countdowns.
+- **A time that isn't in the current year also has its year**, as in "Dec 25 '27, 20:45". Otherwise, a date a year away would look like today's.
+  OMP sends such dates for add-on credits of Kiro, which expire after 12 months (live, with a scripted Kiro). The year has only two digits, because
+  long times can make the name of a limit wrap in the tooltip (live).
 - Times use a 24-hour clock and English names, whatever the computer's language, like the rest of the texts. The time zone is shown once, because in
   a remote window it is the remote computer's.
 - **The glyph is drawn in whole units on a square of 16 × 16**, because VS Code shows it 16 pixels high. All edges are then sharp at a display scale
