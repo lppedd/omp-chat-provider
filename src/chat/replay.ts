@@ -119,14 +119,14 @@ export interface ReplayState {
   readonly entries: ReplayEntry[];
 
   /**
-   * The length of the text at the start of the reply that OMP has discarded, but that
-   * VS Code still shows. `entries` doesn't have it. Missing if there is none.
+   * The length of the text at the start of the reply that OMP has discarded, but that VS
+   * Code still shows. `entries` doesn't have it. Missing if there is none.
    */
   readonly discarded?: number;
 
   /**
-   * Whether OMP has discarded all of the text, and the user stopped the reply before the new
-   * answer had any. `fit` then prefers another reply that looks the same.
+   * Whether OMP has discarded all of the text, and the user stopped the reply before the
+   * new answer had any. `fit` then prefers another reply that looks the same.
    */
   readonly abandoned?: true;
 

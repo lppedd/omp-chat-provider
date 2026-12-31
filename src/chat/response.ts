@@ -59,8 +59,9 @@ export class ResponseWriter {
   private discarded = 0;
 
   /**
-   * The last state that had a text. It is needed if OMP discards that text, and the user stops
-   * the reply before the new answer has any, because VS Code then has only the discarded one.
+   * The last state that had a text.
+   * It is needed if OMP discards that text, and the user stops the reply before the new
+   * answer has any, because VS Code then has only the discarded one.
    */
   private discardedState: ReplayState | undefined;
 
@@ -110,8 +111,8 @@ export class ResponseWriter {
    * What the marker carries. While the reply is still arriving, it is what must be saved if
    * the user stops it now, or `undefined` if it has no text, because VS Code then has nothing
    * of the reply in its history.
-   * If OMP has started the reply over, but the new answer has no text yet, it is still the
-   * state of the discarded text.
+   * If OMP has started the reply over, but the new answer has no text yet, it is still
+   * the state of the discarded text.
    *
    * The thinking of a stopped reply is as valid as before, as long as it is complete. OMP
    * sends it back too when the user stops a reply in its own terminal (source).
@@ -143,8 +144,8 @@ export class ResponseWriter {
   /**
    * What `state` becomes if OMP has discarded its text and the new answer has none yet.
    *
-   * If the new answer has begun with blank text, this is added to the last text. VS Code has
-   * both in one piece, and `inStateOrder` only cuts it if all lengths add up.
+   * If the new answer has begun with blank text, this is added to the last text.
+   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
    */
   private abandonedState(state: ReplayState): ReplayState {
     const last = state.entries.at(-1)!;
@@ -259,18 +260,18 @@ export class ResponseWriter {
   /**
    * Forgets the blocks that OMP has discarded, although their text was already passed on:
    *
-   * - It asks the model again within the same reply, for example if the model repeats itself,
-   *   or if the connection to ChatGPT breaks.
+   * - It asks the model again within the same reply, for example if the model repeats
+   *   itself, or if the connection to ChatGPT breaks.
    * - What it took for text turns out to be thinking.
    *
    * The new blocks take the places of the old ones (all live, OMP 19.8.14).
    * So if a block starts, the old one at its place and all after it are discarded.
-   * At other events, only a block whose place now has one of another type is. The others can
-   * still be the same, for example if OMP has only moved thinking before a text.
+   * At other events, only a block whose place now has one of another type is discarded.
+   * The others can still be the same, for example if OMP has only moved thinking before a text.
    * `started` is the place of the block that starts with this event, if one does.
    *
-   * VS Code can't take back the text, so its length is noted. `inStateOrder` then leaves it
-   * out of later requests, as OMP does in its own history.
+   * VS Code can't take back the text, so its length is noted.
+   * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
    */
   private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
     this.discardedState = this.state;
@@ -285,10 +286,10 @@ export class ResponseWriter {
     }
 
     // The length only tells which text was discarded if all text before that was too.
-    // If a text is kept, nothing is noted. The lengths then don't add up, and `inStateOrder`
-    // sends all of the text.
-    // That is rare: OMP moves thinking before a text that it has already sent, if the thinking
-    // belongs there, but nothing of it had arrived when the text began (source).
+    // If a text is kept, nothing is noted. The lengths then don't add up, and
+    // `inStateOrder` sends all of the text.
+    // That is rare: OMP moves thinking before a text that it has already sent, if the
+    // thinking belongs there, but nothing of it had arrived when the text began (source).
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }
@@ -387,7 +388,8 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on an image that the model created, but only once. Another one in its place is new.
+   * Passes on an image that the model created, but only once.
+   * Another one in its place is new.
    */
   private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];

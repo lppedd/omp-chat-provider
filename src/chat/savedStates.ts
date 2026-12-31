@@ -224,8 +224,9 @@ function matchStates(
  * The text of an answer isn't enough by itself, because another provider can have given the
  * same one. Tool calls are, because their ids are nearly always unique.
  *
- * An abandoned reply counts a little less. If the user sends the message again and gets the same
- * answer, both states fit equally well, but VS Code has usually kept only the new answer.
+ * An abandoned reply counts a little less.
+ * If the user sends the message again and gets the same answer, both states fit equally
+ * well, but VS Code has usually kept only the new answer.
  */
 function fit(reply: ShownReply, state: ReplayState, carried: ReadonlySet<string>): number {
   if (reply.ids.size > 0 || carried.has(state.reply)) {

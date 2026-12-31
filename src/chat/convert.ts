@@ -253,10 +253,11 @@ export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
  * first one, the message could end with thinking, which Claude doesn't accept.
  * Tool calls that the state doesn't know are added at the end.
  *
- * Text that OMP has discarded is left out, because the model should not read it again. If
- * VS Code has edited the text, nothing tells where the discarded part ends, so it stays.
- * It also stays if the reply has no other text and no tool call, because then nothing or only
- * thinking would be left. For example, VS Code can leave out a call that has no result.
+ * Text that OMP has discarded is left out, because the model should not read it again.
+ * If VS Code has edited the text, nothing tells where the discarded part ends, so it stays.
+ * It also stays if the reply has no other text and no tool call, because then nothing or
+ * only thinking would be left.
+ * For example, VS Code can leave out a call that has no result.
  */
 function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; content: WireBlock[] } {
   const blocks = state.entries.map((entry) => entry.block);
