@@ -1763,6 +1763,31 @@ describe("the chat provider", () => {
       });
     });
 
+    it("are found if the same answer was discarded and stopped before", async () => {
+      const old = { ...THINKING, thinking: "Old. " };
+      const stopped = [...replyEvents([old, ...DONE]).slice(0, -1), ...replyEvents([THINKING, ...DONE]).slice(0, 2)];
+      const done = () => assistant(...user("Done.").content);
+
+      for (const [history, thinking] of [
+        [[user("Go")], [[THINKING, ...DONE]]],
+        [
+          [user("Go"), done(), user("Go")],
+          [
+            [old, ...DONE],
+            [THINKING, ...DONE],
+          ],
+        ],
+      ] as const) {
+        gateway.replies = [{ events: stopped, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        gateway.replies = [{ events: replyEvents([THINKING, ...DONE]) }];
+        await client.chat(model, history, inChat("chat"));
+        const messages = await replayed([...history, done(), user("Next")]);
+        expect(messages.map((message: any) => message.content)).toEqual(thinking);
+        await client.store.clear();
+      }
+    });
+
     it("are not saved if an error ended them", async () => {
       const error = {
         type: "error",

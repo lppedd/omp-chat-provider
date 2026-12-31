@@ -127,7 +127,7 @@ export class ResponseWriter {
       entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
 
       if (entries.length === 0) {
-        return this.discardedState && this.withBlankText(this.discardedState);
+        return this.discardedState && this.abandonedState(this.discardedState);
       }
     }
 
@@ -141,16 +141,22 @@ export class ResponseWriter {
   }
 
   /**
-   * Adds the blank text with which the new answer has begun to the last text of a state.
-   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
+   * What `state` becomes if OMP has discarded its text and the new answer has none yet.
+   *
+   * If the new answer has begun with blank text, this is added to the last text. VS Code has
+   * both in one piece, and `inStateOrder` only cuts it if all lengths add up.
    */
-  private withBlankText(state: ReplayState): ReplayState {
+  private abandonedState(state: ReplayState): ReplayState {
     const last = state.entries.at(-1)!;
     const lengths = state.entries.map((entry) => Number(entry.block["length"] ?? 0));
     const known = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
     const length = Number(last.block["length"]) + this.textLength - known;
     const extended = { ...last, block: { ...last.block, length: length } };
-    return { ...state, entries: state.entries.with(-1, extended) };
+    return {
+      ...state,
+      entries: state.entries.with(-1, extended),
+      abandoned: true,
+    };
   }
 
   /**

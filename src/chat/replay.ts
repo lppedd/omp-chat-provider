@@ -125,6 +125,12 @@ export interface ReplayState {
   readonly discarded?: number;
 
   /**
+   * Whether OMP has discarded all of the text, and the user stopped the reply before the new
+   * answer had any. `fit` then prefers another reply that looks the same.
+   */
+  readonly abandoned?: true;
+
+  /**
    * Only on disk: short hashes of the messages up to this reply, which is the last one. They
    * tell replies apart that look the same, such as two that say "Done.". Copilot starts what
    * the user writes with the time, to the millisecond, and keeps it when it reopens a chat
