@@ -30,7 +30,13 @@
   <img src="docs/images/modelPicker.png" width="528" alt="The chat panel with the model picker open, showing models from DeepSeek, Google and OpenAI">
 </p>
 
+> [!NOTE]
 > This is an independent project. It is not made or supported by the authors of OMP.
+
+> [!WARNING]
+> **Use entirely at your own risk and discretion.**  
+> This extension forwards chats to the OMP gateway, which routes them to your AI subscription accounts, for example over OAuth.
+> Accessing subscriptions outside their official apps may violate provider terms and could result in account suspension or permanent ban.
 
 ## Features
 
