@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { HttpRequest } from "./http.ts";
-import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest, TokenPrices } from "./protocol.ts";
+import type { GatewayModel, ModelCost, QuotaReport, StreamEvent, StreamRequest, TokenCost } from "./protocol.ts";
 import { text } from "node:stream/consumers";
 import {
   finiteNumber,
@@ -386,7 +386,7 @@ function parseCost(value: unknown): ModelCost | undefined {
 /**
  * Reads one set of prices. The cache prices are optional.
  */
-function parsePrices(value: unknown): TokenPrices | undefined {
+function parsePrices(value: unknown): TokenCost | undefined {
   if (!isRecord(value)) {
     return undefined;
   }

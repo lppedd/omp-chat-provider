@@ -1,4 +1,4 @@
-import type { GatewayModel, ModelCost, TokenPrices } from "../gateway/protocol.ts";
+import type { GatewayModel, ModelCost, TokenCost } from "../gateway/protocol.ts";
 import type { ConfigurationProperty, HostModelInformation } from "./host.ts";
 import { shortNumber, withoutUndefined } from "../shared.ts";
 
@@ -339,7 +339,7 @@ function usualPrices(cost: ModelCost): string {
  */
 function priceTable(cost: ModelCost): string {
   const { longContext } = cost;
-  const columns: Array<{ readonly title: string; readonly prices: TokenPrices }> =
+  const columns: Array<{ readonly title: string; readonly prices: TokenCost }> =
     longContext === undefined
       ? [{ title: "Price", prices: cost }]
       : [
@@ -353,7 +353,7 @@ function priceTable(cost: ModelCost): string {
   // the start of a cell, but keeps non-breaking ones.
   const row = (label: string, cell: (column: (typeof columns)[number]) => string) =>
     `| ${[label, ...columns.map((column) => `&nbsp;&nbsp;&nbsp;&nbsp;${cell(column)}`)].join(" | ")} |`;
-  const priceRow = (label: string, key: keyof TokenPrices) => row(label, (column) => tablePrice(column.prices[key]));
+  const priceRow = (label: string, key: keyof TokenCost) => row(label, (column) => tablePrice(column.prices[key]));
   return [
     row("Per 1M tokens", (column) => column.title),
     `| :-- |${" --: |".repeat(columns.length)}`,
