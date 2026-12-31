@@ -32,15 +32,15 @@ export class Commands {
 
   register(): void {
     const { wizard, gatewaySetup } = this;
-    this.add(CommandId.Manage, async () => wizard.manage());
-    this.add(CommandId.Configure, async () => wizard.configure());
-    this.add(CommandId.SetToken, async () => wizard.setToken());
+    this.add(CommandId.Manage, async () => wizard.openMenu());
+    this.add(CommandId.Configure, async () => wizard.openConnectionSetup());
+    this.add(CommandId.SetToken, async () => wizard.openTokenSetup());
     this.add(CommandId.RefreshModels, async () => gatewaySetup.refresh());
     this.add(CommandId.RetryConnection, async () => gatewaySetup.refresh());
-    this.add(CommandId.ShowQuotas, async () => wizard.showQuotas());
-    this.add(CommandId.SetUtilityModels, async () => wizard.setUtilityModels());
+    this.add(CommandId.ShowQuotas, async () => wizard.openQuotas());
+    this.add(CommandId.SetUtilityModels, async () => wizard.openUtilityModelSetup());
     this.add(CommandId.ClearToken, async () => gatewaySetup.clearToken());
-    this.add(CommandId.CheckThinking, async () => wizard.checkThinking());
+    this.add(CommandId.CheckThinking, async () => wizard.openSavedThinking());
     this.add(CommandId.ShowLogs, async () => this.log.show());
     this.registrations.push(this.connection.onDidChangeState(() => this.updatePalette()));
 

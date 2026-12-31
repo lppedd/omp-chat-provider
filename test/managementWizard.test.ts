@@ -235,6 +235,18 @@ describe("the commands", () => {
     expect([...registered.keys()].sort()).toEqual(listed.sort());
   });
 
+  it.each([
+    [CommandId.Manage, "OMP Chat Provider"],
+    [CommandId.Configure, "OMP Gateway URL"],
+    [CommandId.SetToken, "OMP Gateway Token"],
+    [CommandId.ShowQuotas, "OMP Quotas"],
+    [CommandId.SetUtilityModels, "Set Utility Models"],
+    [CommandId.CheckThinking, "Check Saved Thinking"],
+  ])("start at their own step without a Back arrow: %s", async (command, title) => {
+    const { steps } = await run(command);
+    expect(steps).toEqual([title]);
+  });
+
   it("come back to the menu from every entry that asks something", async () => {
     const entries = ["Configure", "Set Gateway Token", "Show Quotas", "Check Saved Thinking", "Set Utility Models"];
     const { steps, shown } = await run(

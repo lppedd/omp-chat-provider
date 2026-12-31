@@ -192,28 +192,28 @@ export class ManagementWizard {
   /**
    * Shows the menu, which leads to everything else.
    */
-  async manage(): Promise<void> {
+  async openMenu(): Promise<void> {
     await this.run({ step: Step.Menu });
   }
 
   /**
    * Asks for the address and the token. If the user cancels either, nothing changes.
    */
-  async configure(): Promise<void> {
+  async openConnectionSetup(): Promise<void> {
     await this.run({ step: Step.Url });
   }
 
   /**
    * Asks only for the token.
    */
-  async setToken(): Promise<void> {
+  async openTokenSetup(): Promise<void> {
     await this.run({ step: Step.Token });
   }
 
   /**
    * Shows the quotas of all accounts.
    */
-  async showQuotas(): Promise<void> {
+  async openQuotas(): Promise<void> {
     await this.run({ step: Step.Quotas });
   }
 
@@ -221,14 +221,14 @@ export class ManagementWizard {
    * Asks which utility model to set, then for the model and, if it has several, a thinking
    * effort.
    */
-  async setUtilityModels(): Promise<void> {
+  async openUtilityModelSetup(): Promise<void> {
     await this.run({ step: Step.Utility });
   }
 
   /**
    * Shows how much thinking is saved, and offers to delete it.
    */
-  async checkThinking(): Promise<void> {
+  async openSavedThinking(): Promise<void> {
     await this.run({ step: Step.Thinking });
   }
 
@@ -239,12 +239,12 @@ export class ManagementWizard {
     let state: State | undefined = first;
 
     while (state !== undefined) {
-      const next: Next = await this.show(state);
+      const next: Next = await this.showStep(state);
       state = next === BACK ? state.back : next;
     }
   }
 
-  private async show(state: State): Promise<Next> {
+  private async showStep(state: State): Promise<Next> {
     switch (state.step) {
       case Step.Menu:
         return this.showMenu(state);
@@ -253,15 +253,15 @@ export class ManagementWizard {
       case Step.Token:
         return this.askToken(state);
       case Step.Quotas:
-        return this.showQuotaList(state);
+        return this.showQuotas(state);
       case Step.Utility:
-        return this.askUtility(state);
+        return this.askUtilitySetting(state);
       case Step.Model:
         return this.askModel(state);
       case Step.Effort:
         return this.askEffort(state);
       case Step.Thinking:
-        return this.askAboutThinking(state);
+        return this.showSavedThinking(state);
     }
   }
 
@@ -341,7 +341,7 @@ export class ManagementWizard {
    * Shows the quotas with more details than the tooltip of the item in the status bar.
    * The rows are only there to be read, so picking one just closes the list.
    */
-  private async showQuotaList(state: QuotasState): Promise<Next> {
+  private async showQuotas(state: QuotasState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "OMP Quotas",
       placeholder: `Limits of the accounts behind your OMP gateway (all times ${timeZone()})`,
@@ -355,7 +355,7 @@ export class ManagementWizard {
   /**
    * Asks which of VS Code's two utility models to set, and shows what they are now.
    */
-  private async askUtility(state: UtilityState): Promise<Next> {
+  private async askUtilitySetting(state: UtilityState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "Set Utility Models",
       placeholder: "Besides your chat model, VS Code uses two more for smaller jobs. Pick the one to set.",
@@ -451,7 +451,7 @@ export class ManagementWizard {
    * The list can't be filtered. Otherwise VS Code would highlight the best match for what
    * is typed, which can be the row that deletes.
    */
-  private async askAboutThinking(state: ThinkingState): Promise<Next> {
+  private async showSavedThinking(state: ThinkingState): Promise<Next> {
     const picked = await this.panel.pick({
       title: "Check Saved Thinking",
       placeholder: "This is only a copy of the models' thinking. Your chats stay in VS Code.",

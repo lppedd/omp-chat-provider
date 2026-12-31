@@ -325,7 +325,7 @@ describe("the connection to the gateway", () => {
       reconnect.mockClear();
       const user = scriptedUser();
       user.answers.push(...answers);
-      await createWizard().configure();
+      await createWizard().openConnectionSetup();
       return user;
     };
 
@@ -355,7 +355,7 @@ describe("the connection to the gateway", () => {
       settings.set("ompChatProvider.gatewayUrl", 4000);
       const user = scriptedUser();
       user.answers.push(NEW, "secret");
-      await createWizard().setToken();
+      await createWizard().openTokenSetup();
       expect(user.values).toEqual(["4000", ""]);
       expect(await endpoint.getToken(NEW)).toBe("secret");
     });
@@ -372,7 +372,7 @@ describe("the connection to the gateway", () => {
       settings.set("ompChatProvider.gatewayUrl", `${OLD}/v1`);
       const user = scriptedUser();
       user.answers.push("secret");
-      await createWizard().setToken();
+      await createWizard().openTokenSetup();
       expect(settings.get("ompChatProvider.gatewayUrl")).toBe(`${OLD}/v1`);
       expect(await endpoint.getToken(OLD)).toBe("secret");
     });
@@ -395,7 +395,7 @@ describe("the connection to the gateway", () => {
       expect(log.error).toHaveBeenCalledOnce();
 
       const { shown } = scriptedUser();
-      await createWizard(connection).manage();
+      await createWizard(connection).openMenu();
       expect(shown[0]!.placeholder).toBe(
         "Error: The address of the OMP gateway in the settings is not valid. Enter a valid URL.",
       );
