@@ -1618,6 +1618,7 @@ describe("the chat provider", () => {
           ],
         ],
         ["and then answers directly", [[THINKING, LOOP], [ANSWER]]],
+        ["and then has redacted thinking first", [[LOOP], [REDACTED, ANSWER]]],
         ["and then answers and calls a tool", [[LOOP], [ANSWER, CALL]]],
         [
           "and then only calls a tool",
@@ -1663,9 +1664,24 @@ describe("the chat provider", () => {
         ]);
       });
 
+      it("keep all of it if OMP has kept a text before it", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const done = replyEvents([first, THINKING, second]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([first, second]).slice(0, -1), done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([
+          THINKING,
+          { type: "text", text: text(content) },
+        ]);
+      });
+
       it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
         const events = attempts([LOOP], [THINKING, ANSWER]);
 
+        // `count` is how many events before the last one are missing.
         for (const [count, shown, content] of [
           [2, "Hm, wait. The an", [THINKING, { ...ANSWER, text: "The an" }]],
           [5, "Hm, wait. ", [LOOP]],
@@ -1734,6 +1750,20 @@ describe("the chat provider", () => {
           THINKING,
           { type: "text", text: "1234", textSignature: textSignature },
         ]);
+      });
+
+      it("get back a signature that came only when their last text ended", async () => {
+        const unsigned = signed("The answer.");
+        const answer = [THINKING, { ...unsigned[1], textSignature: "gemini" }];
+        const end = replyEvents(answer).at(-2);
+        gateway.replies = [
+          {
+            events: [...replyEvents(unsigned).slice(0, -2), end],
+            hang: true,
+          },
+        ];
+        await client.chat(model, question, inChat("chat"), stopSoon());
+        expect(await replayedAs("The answer.")).toEqual(answer);
       });
 
       // OMP leaves out blank text for Claude, and a message must not consist of thinking alone.
@@ -2167,11 +2197,7 @@ describe("the chat provider", () => {
       const attempt = (data: string) => replyEvents([image(data), { type: "text", text: "Look." }]);
       gateway.replies = [
         {
-          events: [
-            ...attempt("Zmlyc3Q=").slice(0, -1),
-            ...replyEvents([{ type: "text", text: "No. " }]).slice(0, -1),
-            ...attempt("c2Vjb25k"),
-          ],
+          events: [...attempt("Zmlyc3Q=").slice(0, -1), ...attempt("c2Vjb25k")],
         },
       ];
       const parts = await client.chat(model, [user("x")]);

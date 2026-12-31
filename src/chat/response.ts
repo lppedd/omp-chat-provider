@@ -99,6 +99,8 @@ export class ResponseWriter {
    * What the marker carries. While the reply is still arriving, it is what must be saved if
    * the user stops it now, or `undefined` if it has no text, because VS Code then has nothing
    * of the reply in its history.
+   * If OMP has started the reply over, but the new answer has no text yet, VS Code still has
+   * the discarded one. It then goes back without any thinking.
    *
    * The thinking of a stopped reply is as valid as before, as long as it is complete. OMP
    * sends it back too when the user stops a reply in its own terminal (source).
@@ -251,9 +253,11 @@ export class ResponseWriter {
       }
     }
 
-    // OMP never keeps a text and discards a later one (source).
-    // If it did, the length alone would not tell which one that was, so nothing is noted.
-    // The lengths then don't add up, and `inStateOrder` sends all of the text.
+    // The length only tells which text was discarded if all text before that was too.
+    // If a text is kept, nothing is noted. The lengths then don't add up, and `inStateOrder`
+    // sends all of the text.
+    // That is rare. For example, OMP can move thinking before a text that it has already
+    // sent, if both arrived at the same time (source).
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }
@@ -352,12 +356,12 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on an image that the model created, but only once.
+   * Passes on an image that the model created, but only once. Another one in its place is new.
    */
   private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
 
-    if (data !== undefined && mimeType !== undefined && !this.shown.has(index)) {
+    if (data !== undefined && mimeType !== undefined && this.shown.get(index) !== data) {
       this.shown.set(index, data);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
