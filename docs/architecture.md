@@ -138,11 +138,14 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
-- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if the state is missing, or if
-  OMP has moved thinking to a place before a text while another text has kept its place (source). It also does if there is nothing else to
-  send: if only thinking or images are left of the reply, or if the user stopped it before the new answer had any text. In the last case, it goes
-  back with its own thinking and signatures (`discardedState`). If the same message then gets the same answer again, the saved copy of the
-  new one comes first (`fit`), because VS Code often keeps nothing of the stopped one.
+- **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking
+  without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
+  before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and
+  CLIProxyAPI 8.1.43 with a scripted Devin). Each block is looked up by itself, so one that has changed doesn't make the others appear again.
+- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
+  also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
+  had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same
+  answer again, the saved copy of the new one comes first (`fit`), because VS Code often keeps nothing of the stopped one.
 - **If the model repeats itself in a text, it also loses what it wrote before the repetition**, as in OMP's own history (source). OMP asks it for a
   complete answer, so this mostly matters if it only calls a tool then (live).
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the

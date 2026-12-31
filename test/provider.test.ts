@@ -18,7 +18,17 @@ import { digest } from "../src/chat/replyStore.ts";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
-import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
+import {
+  assistant,
+  calls,
+  copilotHistory,
+  localHistory,
+  shownThinking,
+  system,
+  text,
+  toolResult,
+  user,
+} from "./support/harness.ts";
 import { QUOTES } from "./support/quotes.ts";
 // The stable types have no thinking part yet.
 import {
@@ -1722,20 +1732,131 @@ describe("the chat provider", () => {
         const done = replyEvents([first, THINKING, second]).at(-1);
         gateway.replies = [{ events: [...replyEvents([first, second]).slice(0, -1), done] }];
         const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect(text(content)).toBe("One. Two.");
         expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([
+          first,
           THINKING,
-          { type: "text", text: text(content) },
+          second,
         ]);
       });
 
-      it("show nothing again that is still at its place if OMP moves thinking to the start", async () => {
+      it("show nothing again if OMP moves thinking to the start", async () => {
         const [first, second] = [
           { type: "text", text: "One. " },
           { type: "text", text: "Two." },
         ];
         const done = replyEvents([THINKING, first, second]).at(-1);
         gateway.replies = [{ events: [...replyEvents([first, THINKING, second]).slice(0, -1), done] }];
-        expect(text(await client.chat(model, [user("Go")]))).toBe("One. Two.One. ");
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe("One. Two.");
+        expect(shownThinking(parts)).toBe(THINKING.thinking);
+      });
+
+      it("show the answer only once if thinking has moved and other thinking has changed", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER, { ...THINKING, thinking: "Changed." }]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, THINKING, hidden]).with(-1, done) }];
+        expect(text(await client.chat(model, [user("Go")]))).toBe(ANSWER.text);
+      });
+
+      it("show nothing again if thinking has moved and a message was newer than its event", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const visible = { ...THINKING, thinking: "Look first.\n\n" };
+        // The message of an earlier event already had these line breaks.
+        const late = { type: "thinking_delta", contentIndex: 1, delta: "\n\n" };
+        const done = replyEvents([hidden, ANSWER, visible]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, visible, hidden]).toSpliced(-1, 1, late, done) }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts).trim()).toBe("Look first.");
+      });
+
+      it("show nothing again if thinking has moved that begins like other thinking", async () => {
+        const [short, long] = [
+          { type: "thinking", thinking: "Look" },
+          { type: "thinking", thinking: "Look first" },
+        ];
+        const done = replyEvents([long, ANSWER, short]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, short, long]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts)).toBe("LookLook first");
+      });
+
+      it("keep moved thinking in Copilot chats if a tool call has its place now, even without a saved copy", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const signed = { ...CALL, thoughtSignature: "gemini-sig" };
+        const done = replyEvents([hidden, ANSWER, signed]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, signed, hidden]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        // VS Code got the thinking after the answer, so that is where it is without the copy.
+        expect(reply.content).toEqual([{ type: "text", text: ANSWER.text }, hidden, signed]);
+      });
+
+      it("keep all moved thinking in Copilot chats if some of it is blank, even without a saved copy", async () => {
+        const [first, blank, last] = [
+          {
+            type: "thinking",
+            thinking: "",
+            thinkingSignature: "sig-1",
+          },
+          {
+            type: "thinking",
+            thinking: "\n\n",
+            thinkingSignature: "sig-2",
+          },
+          {
+            type: "thinking",
+            thinking: "",
+            thinkingSignature: "sig-3",
+          },
+        ];
+        const signed = { ...CALL, thoughtSignature: "gemini-sig" };
+        const done = replyEvents([signed, first, last, blank]).at(-1);
+        gateway.replies = [{ events: replyEvents([signed, first, blank, last]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual([first, blank, last, signed]);
+      });
+
+      it("show thinking only once if it is the same as in the discarded beginning", async () => {
+        const start = { type: "thinking", thinking: "Look" };
+        const discarded = {
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta: THINKING.thinking,
+        };
+        // OMP keeps the start of the discarded thinking, and sends no events for it.
+        const all: any[] = replyEvents([start, ANSWER, THINKING]);
+        const events = all.filter((event) => event.contentIndex !== 0);
+        gateway.replies = [{ events: events.toSpliced(1, 0, discarded) }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts)).toBe(THINKING.thinking.repeat(2));
+      });
+
+      it("show nothing again if thinking without a text ends after the answer", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+
+        for (const [toHistory, calls] of [
+          [localHistory, []],
+          [localHistory, [CALL]],
+          [copilotHistory, []],
+          [copilotHistory, [CALL]],
+        ] as const) {
+          const content = [hidden, ANSWER, ...calls];
+          // Only the finished reply has the thinking at its real place.
+          const events = replyEvents([ANSWER, ...calls, hidden]).with(-1, replyEvents(content).at(-1));
+          gateway.replies = [{ events: events }];
+          const parts = await client.chat(model, [user("Go")], inChat("chat"));
+          expect(text(parts)).toBe(ANSWER.text);
+          const next = calls.length > 0 ? toolResult(CALL.id, "x") : user("Next");
+          expect((await replayed([user("Go"), toHistory(parts), next]))[0].content).toEqual(content);
+          await client.store.clear();
+        }
       });
 
       it("lack it if the user stopped the new answer, but not if there was none yet", async () => {

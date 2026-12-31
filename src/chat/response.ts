@@ -77,6 +77,11 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
+   * The places that blocks had before `followMoves` gave them others, see `carry`.
+   */
+  private readonly leftPlaces = new Set<number>();
+
+  /**
    * Where the reply comes from. OMP says it before the first text.
    */
   private turn: ReplayTurn | undefined;
@@ -267,7 +272,7 @@ export class ResponseWriter {
    * The new blocks take the places of the old ones (all live, OMP 19.8.14).
    * So if a block starts, the old one at its place and all after it are discarded.
    * At other events, only a block whose place now has one of another type is discarded.
-   * The others can still be the same, for example if OMP has only moved thinking before a text.
+   * The others can still be the same.
    * `started` is the place of the block that starts with this event, if one does.
    *
    * VS Code can't take back the text, so its length is noted.
@@ -287,12 +292,80 @@ export class ResponseWriter {
 
     // The length only tells which text was discarded if all text before that was too.
     // If a text is kept, nothing is noted. The lengths then don't add up, and
-    // `inStateOrder` sends all of the text.
-    // That is rare: OMP moves thinking before a text that it has already sent, if the
-    // thinking belongs there, but nothing of it had arrived when the text began (source).
+    // `inStateOrder` sends all of the text. We know of no case in which OMP does this.
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }
+  }
+
+  /**
+   * Follows the blocks that OMP has moved in the finished reply, so that they are not taken
+   * for new ones and shown again.
+   *
+   * OMP leaves out thinking without a text until it is complete. If the answer has
+   * started by then, the thinking first comes after it, and only the finished reply has it
+   * at its real place, before the answer (live, OMP 19.9.1).
+   *
+   * Each block is looked up by itself, so one that has changed doesn't make the others
+   * appear again. If a block isn't found, it keeps its place, and `forgetDiscarded` finds
+   * out whether OMP has discarded it. It is only forgotten here if another block has its
+   * place now.
+   */
+  private followMoves(message: AssistantMessage): void {
+    const places = new Map<number, number>();
+    const taken = new Set<number>();
+    const known = [...new Set([...this.entries.keys(), ...this.shown.keys()])].sort((a, b) => a - b);
+
+    // Blocks that are exactly the same come first. Otherwise, one that OMP has discarded
+    // could take the place of another block with the same text.
+    for (const exact of [true, false]) {
+      for (const index of known.filter((candidate) => !places.has(candidate))) {
+        const place = message.content.findIndex((block, at) => !taken.has(at) && this.isSameBlock(block, index, exact));
+
+        if (place !== -1) {
+          places.set(index, place);
+          taken.add(place);
+
+          if (place !== index) {
+            this.leftPlaces.add(index);
+          }
+        }
+      }
+    }
+
+    const move = <T>(blocks: Map<number, T>): void => {
+      const moved = [...blocks].filter(([index]) => places.has(index) || !taken.has(index));
+      blocks.clear();
+      moved.forEach(([index, value]) => blocks.set(places.get(index) ?? index, value));
+    };
+
+    move(this.shown);
+    move(this.entries);
+    this.entries.forEach((entry, index) => this.entries.set(index, { ...entry, index: index }));
+  }
+
+  /**
+   * Whether `block` is the one that was at `index` before the reply was finished.
+   *
+   * If `exact` is false, only the texts are compared, because the signature of thinking can
+   * change, or arrive only with the finished reply.
+   */
+  private isSameBlock(block: WireBlock, index: number, exact: boolean): boolean {
+    const entry = this.entries.get(index);
+    const text = this.shown.get(index);
+
+    if (exact) {
+      // The entry of a text only has its length.
+      return isDeepStrictEqual(toEntry(block, index), entry) && (block.type !== "text" || block["text"] === text);
+    }
+
+    // Text has an entry as soon as it is shown, thinking only once it is complete.
+    const type = entry?.block.type ?? "thinking";
+    // The line breaks that OMP adds to thinking can be in `shown` twice.
+    // The gateway writes an event only when it sends it, so the message in the event can be
+    // newer than the event itself. `finishBlocks` then shows the line breaks from the
+    // message, and `show` does it again when their own event arrives.
+    return text !== undefined && block.type === type && String(block[type]).trimEnd() === text.trimEnd();
   }
 
   /**
@@ -324,6 +397,7 @@ export class ResponseWriter {
     const message = note === undefined ? reply : withNote(reply, note);
     // This needs the reply as it came, because `shown` and `entries` go by the positions
     // of its blocks. Without the tool calls, the blocks after them have others.
+    this.followMoves(reply);
     this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
 
@@ -363,13 +437,17 @@ export class ResponseWriter {
       // chats, and the heading of the next block starts on a new line.
       // If there is no thinking before it, the blank line would appear as an empty group.
       const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
+      // If this place belonged to another block before `followMoves`, that block's state has
+      // already been sent with it. In Copilot chats, this state would replace the other one
+      // (live), so it gets a negative place, which no other block has.
+      const place = this.leftPlaces.has(index) ? -1 - index : index;
       this.reportThinking(
         value,
-        index,
+        place,
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
-          entries: [entry],
+          entries: [{ ...entry, index: place }],
         }),
       );
     }
