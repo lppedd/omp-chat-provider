@@ -1618,7 +1618,7 @@ describe("the chat provider", () => {
           ],
         ],
         ["and then answers directly", [[THINKING, LOOP], [ANSWER]]],
-        ["with redacted thinking in it", [[LOOP, REDACTED, LOOP], [ANSWER]]],
+        ["after redacted thinking between two texts", [[LOOP, REDACTED, LOOP], [ANSWER]]],
         ["and then has redacted thinking first", [[LOOP], [REDACTED, ANSWER]]],
         ["and then answers and calls a tool", [[LOOP], [ANSWER, CALL]]],
         [
@@ -1762,7 +1762,7 @@ describe("the chat provider", () => {
         }
       });
 
-      it("are right if the user stopped a text that replaced unfinished thinking", async () => {
+      it("lack unfinished thinking if the user stopped the text that replaced it", async () => {
         const events = [...replyEvents([THINKING]).slice(0, -2), ...replyEvents([ANSWER]).slice(0, -2)];
         gateway.replies = [{ events: events, hang: true }];
         const parts = await client.chat(model, [user("Go")], inChat("chat"), stopSoon());

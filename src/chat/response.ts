@@ -288,7 +288,7 @@ export class ResponseWriter {
     // If a text is kept, nothing is noted. The lengths then don't add up, and `inStateOrder`
     // sends all of the text.
     // That is rare: OMP moves thinking before a text that it has already sent, if the thinking
-    // ended only after the text had begun (source).
+    // belongs there, but nothing of it had arrived when the text began (source).
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }
