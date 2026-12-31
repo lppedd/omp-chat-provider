@@ -50,7 +50,8 @@ export class GatewayError extends Error {
     options: GatewayErrorOptions = {},
   ) {
     super(options.detail === undefined ? title : `${title} ${options.detail}`);
-    this.name = "GatewayError";
+    // The name of the class that is created, such as `GatewayUrlError`.
+    this.name = new.target.name;
     this.detail = options.detail;
     this.status = options.status;
     this.retryAfterMs = options.retryAfterMs;
@@ -69,7 +70,6 @@ export class GatewayUrlError extends GatewayError {
         : "The address of the OMP gateway in the settings is not valid.",
       { detail: reason ?? 'Run "OMP Chat Provider: Configure Gateway Connection" to enter it.' },
     );
-    this.name = "GatewayUrlError";
   }
 }
 
@@ -83,7 +83,6 @@ export class GatewayTokenError extends GatewayError {
       detail: 'Run "OMP Chat Provider: Set Gateway Token" and paste the output of `omp auth-gateway token`.',
       status: 401,
     });
-    this.name = "GatewayTokenError";
   }
 }
 
@@ -99,7 +98,6 @@ export class QuotaAccessError extends GatewayError {
       detail: "Chats work as usual. To see quotas, use the gateway's main token.",
       status: 403,
     });
-    this.name = "QuotaAccessError";
   }
 }
 
@@ -138,7 +136,6 @@ export class GatewayUnreachableError extends GatewayError {
     super(`Cannot reach the OMP gateway at ${url}.`, {
       detail: `Is \`omp auth-gateway serve\` running? (${networkReason(cause)})`,
     });
-    this.name = "GatewayUnreachableError";
   }
 }
 
@@ -151,7 +148,6 @@ export class GatewayConnectionLostError extends GatewayError {
     super("The connection to the OMP gateway ended before the reply was complete.", {
       detail: cause === undefined ? undefined : `(${networkReason(cause)})`,
     });
-    this.name = "GatewayConnectionLostError";
   }
 }
 
@@ -162,7 +158,6 @@ export class GatewayConnectionLostError extends GatewayError {
 export class GatewayProtocolError extends GatewayError {
   constructor(title: string, detail?: string) {
     super(title, { detail: detail });
-    this.name = "GatewayProtocolError";
   }
 }
 
