@@ -199,6 +199,7 @@ export class ReplyStore {
 
 /**
  * A short name for any value, safe to use as a file name.
+ * It must never change, or the thinking that is already saved could not be found anymore.
  */
 export function digest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 40);
