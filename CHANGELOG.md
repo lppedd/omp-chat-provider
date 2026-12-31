@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- If OMP reports no quotas, the tooltip and **Show Quotas** now say to check that `omp auth-broker serve` is running. Without it, all quotas
+  disappear, although chats can go on for a while.
+
 ## 0.8.1
 
 - README updates.

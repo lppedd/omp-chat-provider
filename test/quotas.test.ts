@@ -465,12 +465,12 @@ describe("quotas and the status bar", () => {
       await connect();
       expect(rows()).toEqual([
         ["OMP reports no quotas for your accounts"],
-        ["Run <code>omp usage</code> in a terminal to see what OMP knows about them."],
+        ["Check that <code>omp auth-broker serve</code> is running, or run <code>omp usage</code> for details."],
         [expect.stringMatching(/^Updated [A-Z][a-z]{2} \d+, \d\d:\d\d \(GMT\+[12]\)$/)],
       ]);
       expect((await list())[0]).toMatchObject({
         label: "OMP reports no quotas for your accounts",
-        detail: 'Run "omp usage" in a terminal to see what OMP knows about them.',
+        detail: 'Check that "omp auth-broker serve" is running, or run "omp usage" for details.',
       });
     });
 

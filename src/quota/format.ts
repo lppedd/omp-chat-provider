@@ -9,10 +9,13 @@ const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD"
 
 /**
  * What the tooltip and the list show instead of quotas if there are none.
+ *
+ * The gateway also says that there are none if it can't reach OMP's broker (live, OMP 19.8.14).
+ * Its answer is the same in both cases, so the hint covers both.
  */
 export const NO_QUOTAS = {
   title: "OMP reports no quotas for your accounts",
-  hint: "Run `omp usage` in a terminal to see what OMP knows about them.",
+  hint: "Check that `omp auth-broker serve` is running, or run `omp usage` for details.",
 };
 
 /**

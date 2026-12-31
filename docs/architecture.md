@@ -369,6 +369,12 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   list (live). They get the organization's name, or the beginning of its id if OMP doesn't know the name, and a number if that isn't enough.
   Claude's `accountId` is no help, because it is the same in all organizations of a user (source). The numbers follow the order of the
   gateway's answer, as in `omp usage`, so they can shift if OMP leaves an account out.
+- **If the gateway can't reach the broker, it reports an empty list instead of an error** (live). So the last numbers disappear, and the
+  text that replaces them says to check the broker. We don't guess that an empty list is a failure, because the list is also empty if OMP
+  can't read the quotas of any provider in use, once the user has logged out, and when a rate limit ends: for a provider without quotas, OMP
+  reports an account only while it is limited (all live). A guess would then warn about nothing. It also wouldn't help in a new window,
+  which has no earlier numbers to compare with (live). If OMP answers with an error one day, the last numbers stay, with a warning, as after
+  any other failure (tried with a scripted 502).
 - Saved resets are only shown, because the gateway has no route to use one. That takes `omp usage reset`.
 
 ## Log

@@ -201,8 +201,11 @@ Once the gateway is running again, the extension connects by itself within 5 min
 
 ### A quota is missing
 
-Run `omp usage` in a terminal to see what OMP knows. It can't read the quotas of every provider, and it leaves out accounts whose login has
-expired.
+If all quotas are missing, check that `omp auth-broker serve` is still running. Chats can go on for a while without it, but quotas can't. After
+you have started it again, wait 15 seconds, then click the status bar item and choose **Show Quotas**.
+
+If it is running, or if only some quotas are missing, run `omp usage` in a terminal to see what OMP knows. It can't read the quotas of every
+provider, and it leaves out accounts whose login has expired.
 
 Quotas also need the gateway's main token, not one from `omp auth-gateway serve --clients`.
 
