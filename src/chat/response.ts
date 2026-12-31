@@ -234,23 +234,23 @@ export class ResponseWriter {
    * - What it took for text turns out to be thinking.
    *
    * The new blocks take the places of the old ones (all live, OMP 19.8.14).
-   * So a block is discarded if its place has a block of another type now, or if a block
-   * starts there again. All blocks after it are discarded too.
+   * So if a block starts, the old one at its place and all after it are discarded.
+   * Without such an event, this is only sure of a block whose place has one of another type.
+   * If OMP has moved thinking before a text, the blocks after the two are still the same.
    * `started` is the place of the block that starts with this event, if one does.
    *
    * VS Code can't take back the text, so its length is noted. `inStateOrder` then leaves it
    * out of later requests, as OMP does in its own history.
    */
   private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
-    const replaced = [...this.entries.values()].filter(
-      (entry) => message.content[entry.index]?.type !== entry.block.type,
-    );
-    const first = Math.min(started, ...replaced.map((entry) => entry.index));
+    const isDiscarded = (index: number): boolean => {
+      const type = this.entries.get(index)?.block.type;
+      return index >= started || (type !== undefined && type !== message.content[index]?.type);
+    };
 
-    for (const blocks of [this.entries, this.shown]) {
-      for (const index of [...blocks.keys()].filter((key) => key >= first)) {
-        blocks.delete(index);
-      }
+    for (const index of [...this.entries.keys(), ...this.shown.keys()].filter(isDiscarded)) {
+      this.entries.delete(index);
+      this.shown.delete(index);
     }
 
     // The length only tells which text was discarded if all text before that was too.

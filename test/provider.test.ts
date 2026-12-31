@@ -1678,6 +1678,16 @@ describe("the chat provider", () => {
         ]);
       });
 
+      it("show nothing again that is still at its place if OMP moves thinking to the start", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const done = replyEvents([THINKING, first, second]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([first, THINKING, second]).slice(0, -1), done] }];
+        expect(text(await client.chat(model, [user("Go")]))).toBe("One. Two.One. ");
+      });
+
       it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
         const events = attempts([LOOP], [THINKING, ANSWER]);
 
