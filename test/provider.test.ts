@@ -1654,6 +1654,25 @@ describe("the chat provider", () => {
         expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
       });
 
+      it("keep it if nothing else is left to send", async () => {
+        const image = { type: "image", data: "cG5n", mimeType: "image/png" };
+
+        for (const [answer, kept] of [
+          [[THINKING, CALL], [THINKING]],
+          [[CALL], []],
+          [[THINKING, { type: "text", text: "\n\n" }], [THINKING]],
+          [[image], []],
+        ]) {
+          gateway.replies = [{ events: attempts([LOOP], answer!) }];
+          const { content } = localHistory(await client.chat(model, [user("Go")]));
+          const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+          expect((await replayed([user("Go"), assistant(...withoutCall), user("Next")]))[0].content).toEqual([
+            ...kept!,
+            { type: "text", text: text(content) },
+          ]);
+        }
+      });
+
       it("keep all of it if VS Code has changed it", async () => {
         gateway.replies = [{ events: attempts([LOOP], [THINKING, ANSWER]) }];
         const { content } = localHistory(await client.chat(model, [user("Go")]));
