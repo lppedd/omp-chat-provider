@@ -1872,7 +1872,29 @@ describe("the chat provider", () => {
         const parts = await client.chat(model, [user("Go")], inChat("chat"));
         await client.store.clear();
         const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
-        expect(reply.content).toEqual([first, blank, last, signed]);
+        expect(reply.content).toEqual([first, last, blank, signed]);
+      });
+
+      it("lack the discarded thinking in Copilot chats, even without a saved copy", async () => {
+        const old = { ...THINKING, thinkingSignature: "sig-old" };
+        const late = { ...THINKING, thinkingSignature: "sig-late" };
+        const next = { ...THINKING, thinkingSignature: "sig-next" };
+        const discarded = replyEvents([old, { type: "text", text: "Old." }, late]).slice(0, -1);
+        gateway.replies = [{ events: [...discarded, ...replyEvents([next, ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
+        expect(reply.content.filter((block: any) => block.type === "thinking")).toEqual([next]);
+      });
+
+      it("have another id for new thinking than for the discarded one at the same place", async () => {
+        const discarded = replyEvents([{ type: "thinking", thinking: "Let me" }]).slice(0, -1);
+        const next = { ...THINKING, thinking: "Look first." };
+        gateway.replies = [{ events: [...discarded, ...replyEvents([next, ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        const ids = Map.groupBy(thinking, (part) => part.id);
+        expect([...ids.values()].map((group) => shownThinking(group))).toEqual(["Let me", "Look first."]);
       });
 
       it("show thinking only once if it is the same as in the discarded beginning", async () => {

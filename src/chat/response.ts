@@ -10,7 +10,7 @@ import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
 import { isThinkingPart, thinkingPart } from "./host.ts";
-import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
+import { DISCARDED, isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
  * Shown when the output limit was reached in the middle of a tool call. Without it, the
@@ -77,9 +77,15 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * The places that blocks had before `followMoves` gave them others, see `carry`.
+   * How often the block at a place was forgotten, see `forget` and `reportThinking`.
    */
-  private readonly leftPlaces = new Set<number>();
+  private readonly forgotten = new Map<number, number>();
+
+  /**
+   * The places of forgotten blocks whose state was already passed on, and has not been
+   * replaced by that of another block. See `carry`.
+   */
+  private readonly obsoleteStates = new Set<number>();
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -292,8 +298,7 @@ export class ResponseWriter {
       const type = this.entries.get(index)?.block.type;
 
       if (index >= started || (type !== undefined && type !== message.content[index]?.type)) {
-        this.entries.delete(index);
-        this.shown.delete(index);
+        this.forget(index);
       }
     }
 
@@ -303,6 +308,21 @@ export class ResponseWriter {
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }
+  }
+
+  /**
+   * Forgets the block at a place, because OMP has discarded it or moved it to another one.
+   */
+  private forget(index: number): void {
+    const entry = this.entries.get(index);
+
+    if (entry !== undefined && isOpaque(entry.block)) {
+      this.obsoleteStates.add(index);
+    }
+
+    this.entries.delete(index);
+    this.shown.delete(index);
+    this.forgotten.set(index, (this.forgotten.get(index) ?? 0) + 1);
   }
 
   /**
@@ -317,6 +337,9 @@ export class ResponseWriter {
    * appear again. If a block isn't found, it keeps its place, and `forgetDiscarded` finds
    * out whether OMP has discarded it. It is only forgotten here if another block has its
    * place now.
+   *
+   * The state of a moved block is passed on again, for its new place. Without the saved
+   * copy, the thinking then goes back in the right order.
    */
   private followMoves(message: AssistantMessage): void {
     const places = new Map<number, number>();
@@ -332,23 +355,32 @@ export class ResponseWriter {
         if (place !== -1) {
           places.set(index, place);
           taken.add(place);
-
-          if (place !== index) {
-            this.leftPlaces.add(index);
-          }
         }
       }
     }
 
-    const move = <T>(blocks: Map<number, T>): void => {
-      const moved = [...blocks].filter(([index]) => places.has(index) || !taken.has(index));
-      blocks.clear();
-      moved.forEach(([index, value]) => blocks.set(places.get(index) ?? index, value));
-    };
+    const moved = known
+      .filter((index) => places.get(index) !== index && (places.has(index) || taken.has(index)))
+      .map((index) => ({
+        from: index,
+        to: places.get(index),
+        text: this.shown.get(index),
+        block: this.entries.get(index)?.block,
+      }));
 
-    move(this.shown);
-    move(this.entries);
-    this.entries.forEach((entry, index) => this.entries.set(index, { ...entry, index: index }));
+    // All are forgotten first, because one can have the old place of another.
+    moved.forEach((move) => this.forget(move.from));
+
+    for (const { to, text, block } of moved) {
+      if (to !== undefined && text !== undefined) {
+        this.shown.set(to, text);
+      }
+
+      // Without an entry, `carry` takes the block for a new one and passes on its state.
+      if (to !== undefined && block !== undefined && !isOpaque(block)) {
+        this.entries.set(to, { index: to, block: block });
+      }
+    }
   }
 
   /**
@@ -446,17 +478,21 @@ export class ResponseWriter {
       const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
       // In Copilot chats, even an empty text appears as an empty group if the reply already had
       // other thinking or another state. An empty list doesn't (live, VS Code 1.151.1).
-      // If this place belonged to another block before `followMoves`, that block's state has
-      // already been sent with it. In Copilot chats, this state would replace the other one
-      // (live), so it gets a negative place, which no other block has.
-      const place = this.leftPlaces.has(index) ? -1 - index : index;
+      const text = this.harness === "Copilot" ? [] : value;
+      // VS Code can't take back the states of forgotten blocks, and without the saved copy,
+      // `inPartOrder` would send these blocks to the model.
+      // The state of this block replaces an earlier one for the same place. For the other
+      // places, it says that their blocks are gone.
+      this.obsoleteStates.delete(index);
+      const gone = [...this.obsoleteStates].map((place) => ({ index: place, block: { type: DISCARDED } }));
+      this.obsoleteStates.clear();
       this.reportThinking(
-        this.harness === "Copilot" ? [] : value,
-        place,
+        text,
+        index,
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
-          entries: [{ ...entry, index: place }],
+          entries: [entry, ...gone],
         }),
       );
     }
@@ -465,9 +501,12 @@ export class ResponseWriter {
   /**
    * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
    * start with `rs`, and joins neighboring parts with the same id.
+   * So if a block was forgotten, the next one at its place gets another id. Otherwise,
+   * Copilot would show the new thinking right after the last word of the old one.
    */
   private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
-    const part = thinkingPart(value, `rs_omp_${this.reply}_${index}`, metadata);
+    const id = `rs_omp_${this.reply}_${index}_${this.forgotten.get(index) ?? 0}`;
+    const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
       this.report(part);

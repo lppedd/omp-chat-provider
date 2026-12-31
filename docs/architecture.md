@@ -74,7 +74,8 @@ explains much of what follows.
 - The marker prefix is `omp-chat-provider`, never a model id: the Agent Host would read an id as a `previous_response_id` and leave out
   earlier history. A history that starts at a lone marker is refused rather than answered without context.
 - Thinking part ids start with `rs_`, because the Agent Host only keeps such ids, and are unique per block, because it merges neighbours with
-  equal ids.
+  equal ids. This includes blocks that OMP has discarded: the next one at the same place gets another id. Otherwise, Copilot shows both as one
+  text, as in "Let meHm" (live).
 - **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without any, the blank line would appear as an empty group (live). This includes the part of a block that
@@ -145,10 +146,15 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
+- **In Copilot chats, discarded thinking doesn't go back either if the saved copy is missing** (`DISCARDED` in `src/chat/replay.ts`). VS Code can't
+  take back its state, so the next state says that it is gone (live). It only goes back if no state follows, for example if the new answer has no
+  thinking. The discarded text always goes back then.
 - **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking
   without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
   before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and
   CLIProxyAPI 8.1.43 with a scripted Devin). Each block is looked up by itself, so one that has changed doesn't make the others appear again.
+  The states of moved thinking are passed on again for the new places, because in Copilot chats, the state of a tool call could otherwise replace
+  them (live, without the saved copy).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
   also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
   had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same

@@ -92,6 +92,12 @@ export interface ReplayEntry {
 }
 
 /**
+ * The type of an entry's block in a thinking part, if it only says that the earlier block with
+ * the same index is gone. OMP has discarded it or moved it to another place.
+ */
+export const DISCARDED = "discarded";
+
+/**
  * Everything about a reply that VS Code's history would lose. Together with the visible
  * history, it is enough to rebuild the message that OMP sent.
  */
@@ -114,7 +120,8 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, only the block that is attached to it.
+   * In a thinking part, the block that is attached to it, and sometimes entries which say
+   * that earlier blocks are gone, see `DISCARDED`.
    */
   readonly entries: ReplayEntry[];
 
