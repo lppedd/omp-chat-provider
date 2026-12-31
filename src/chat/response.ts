@@ -333,7 +333,12 @@ export class ResponseWriter {
       // newer than the event itself. `finishBlocks` then shows the line breaks from the
       // message, and `show` does it again when their own event arrives.
       const found = message.content.findLastIndex(
-        (block, at) => block.type === type && !this.shown.has(at) && String(block[type]).trimEnd() === text.trimEnd(),
+        (block, at) =>
+          block.type === type &&
+          // A block without any text can't have been shown.
+          block[type] !== "" &&
+          !this.shown.has(at) &&
+          String(block[type]).trimEnd() === text.trimEnd(),
       );
       // A block that isn't found has changed, or OMP has discarded it.
       const place = found === -1 ? index : found;

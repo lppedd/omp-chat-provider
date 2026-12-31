@@ -1913,6 +1913,14 @@ describe("the chat provider", () => {
         expect(shownThinking(parts)).toBe(THINKING.thinking.repeat(2));
       });
 
+      it("show no line breaks again if other thinking has no text", async () => {
+        const blank = { ...THINKING, thinking: "\n\n" };
+        const hidden = { ...THINKING, thinking: "" };
+        gateway.replies = [{ events: replyEvents([blank, THINKING, hidden, CALL]) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect(shownThinking(parts)).toBe(THINKING.thinking);
+      });
+
       it("show nothing again if thinking without a text ends after the answer", async () => {
         const hidden = { ...THINKING, thinking: "" };
 
