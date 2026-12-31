@@ -1714,7 +1714,7 @@ describe("the chat provider", () => {
         ]);
       });
 
-      it("keep all of it if OMP has kept a text before it", async () => {
+      it("keep all of it if OMP has moved thinking between two texts", async () => {
         const [first, second] = [
           { type: "text", text: "One. " },
           { type: "text", text: "Two." },
@@ -1760,6 +1760,14 @@ describe("the chat provider", () => {
           expect((await replayed(history))[0].content).toEqual(content);
           await client.store.clear();
         }
+      });
+
+      it("are right if the user stopped a text that replaced unfinished thinking", async () => {
+        const events = [...replyEvents([THINKING]).slice(0, -2), ...replyEvents([ANSWER]).slice(0, -2)];
+        gateway.replies = [{ events: events, hang: true }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user(text(parts)).content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([{ ...ANSWER, text: text(parts) }]);
       });
     });
 

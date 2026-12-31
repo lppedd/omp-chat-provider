@@ -148,9 +148,9 @@ export class ResponseWriter {
    */
   private abandonedState(state: ReplayState): ReplayState {
     const last = state.entries.at(-1)!;
-    const lengths = state.entries.map((entry) => Number(entry.block["length"] ?? 0));
-    const known = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
-    const length = Number(last.block["length"]) + this.textLength - known;
+    const lengths = state.entries.slice(0, -1).map((entry) => Number(entry.block["length"] ?? 0));
+    const start = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
+    const length = this.textLength - start;
     const extended = { ...last, block: { ...last.block, length: length } };
     return {
       ...state,
@@ -265,8 +265,8 @@ export class ResponseWriter {
    *
    * The new blocks take the places of the old ones (all live, OMP 19.8.14).
    * So if a block starts, the old one at its place and all after it are discarded.
-   * Without such an event, this is only sure of a block whose place has one of another type.
-   * If OMP has moved thinking before a text, the blocks after the two are still the same.
+   * At other events, only a block whose place now has one of another type is. The others can
+   * still be the same, for example if OMP has only moved thinking before a text.
    * `started` is the place of the block that starts with this event, if one does.
    *
    * VS Code can't take back the text, so its length is noted. `inStateOrder` then leaves it
@@ -287,8 +287,8 @@ export class ResponseWriter {
     // The length only tells which text was discarded if all text before that was too.
     // If a text is kept, nothing is noted. The lengths then don't add up, and `inStateOrder`
     // sends all of the text.
-    // That is rare. For example, OMP can move thinking before a text that it has already
-    // sent, if both arrived at the same time (source).
+    // That is rare: OMP moves thinking before a text that it has already sent, if the thinking
+    // ended only after the text had begun (source).
     if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
       this.discarded = this.textLength;
     }

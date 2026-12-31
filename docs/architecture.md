@@ -136,13 +136,15 @@ explains much of what follows.
   whose reply is still in the chat with its marker is never used for another one, even if it is filed under another name now.
 - **Text that OMP has discarded isn't sent back** (`forgetDiscarded` in `src/chat/response.ts`). OMP can replace what it has already sent of a
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
-  can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the
-  reply. All of the text still goes back if this can't be cut off safely or there is nothing else to send: if VS Code has changed the text,
-  if OMP has kept a text before the discarded one, if the state is missing, if only thinking or images are left of the reply, or if the user
-  stopped the reply before the new answer had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`).
-  If the same message then gets the same answer again, the saved copy of the new one comes first (`fit`), because VS Code often keeps nothing
-  of the stopped one.
+  can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
+- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if the state is missing, or if
+  OMP has moved thinking to a place before a text while another text has kept its place (source). It also does if there is nothing else to
+  send: if only thinking or images are left of the reply, or if the user stopped it before the new answer had any text. In the last case, it goes
+  back with its own thinking and signatures (`discardedState`). If the same message then gets the same answer again, the saved copy of the
+  new one comes first (`fit`), because VS Code often keeps nothing of the stopped one.
+- **If the model repeats itself in a text, it also loses what it wrote before the repetition**, as in OMP's own history (source). OMP asks it for a
+  complete answer, so this mostly matters if it only calls a tool then (live).
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
   marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing
   at all (live). Nothing is usual, because Copilot Chat holds back the last word until a space follows it, to look for file names (source): of
