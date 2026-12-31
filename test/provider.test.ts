@@ -2395,7 +2395,7 @@ describe("the chat provider", () => {
         },
       ]);
       expect(models[0]!.tooltip).toContain("100K input · 64K max output");
-      expect(models[1]!.tooltip).toContain("1M context · 64K max output");
+      expect(models[1]!.tooltip).toContain("\n\n64K max output");
     });
 
     it("doesn't take the reply out of the windows of a ChatGPT login, unless they include it", async () => {
@@ -2444,7 +2444,7 @@ describe("the chat provider", () => {
           maxContextWindowTokens: 1_050_000,
         },
       ]);
-      expect(models[1]!.tooltip).toContain("272K input · up to 872K · 128K max output");
+      expect(models[1]!.tooltip).toContain("\n\n128K max output");
     });
 
     it("copes with missing limits, no thinking and no tools", async () => {

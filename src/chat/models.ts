@@ -246,12 +246,12 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
  * and price. VS Code reads it as Markdown.
  */
 function tooltip(model: GatewayModel, window: number, output: number, pricing: string | undefined): string {
+  const hasSizeChoice = (model.maxContextWindow ?? 0) > window;
   const facts = [
-    // VS Code itself shows the sum of input and output as the context.
-    `${shortNumber(window)} ${isInputWindow(model, window) ? "input" : "context"}`,
-    ...(model.maxContextWindow !== undefined && model.maxContextWindow > window
-      ? [`up to ${shortNumber(model.maxContextWindow)}`]
-      : []),
+    // VS Code shows the context itself: the sizes to choose from, or the sum of input and
+    // output. If the window is for the input alone, that sum is larger than the window, so
+    // only this text tells how much input the model takes.
+    ...(isInputWindow(model, window) && !hasSizeChoice ? [`${shortNumber(window)} input`] : []),
     `${shortNumber(model.maxTokens ?? output)} max output`,
     ...(model.imageInput ? ["Vision"] : []),
     ...(model.supportsTools ? ["Tools"] : []),
