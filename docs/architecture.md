@@ -257,11 +257,13 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   (source). Venice writes `gpt-56` for GPT-5.6, which therefore gets the prompt for GPT-6, as other GPT models do that VS Code doesn't know (live).
   Copilot Chat decides more by the family, such as whether it accepts a PDF (live). The Copilot harness ignores the family (live).
 - **The prices in a model's description are our own table** (`priceTable` in `src/chat/models.ts`), as OMP sends them, without checking whether
-  they are right. OMP's prices that depend on the time aren't shown. VS Code's page "Language Models" and our own list can't show a table,
-  so they only have the usual prices in one line (`usualPrices`). For Copilot's own models, that page also shows the usual prices, next to the
-  largest context size (source). The model picker of Local chats shows the description, that of Copilot
+  they are right. OMP's prices that depend on the time aren't shown. The model picker of Local chats shows the description, that of Copilot
   chats doesn't (live). VS Code has a table for prices too, "Pricing details", but it calls all prices "Credits per 1M tokens", and only
   appears once VS Code has stored that the Copilot account is billed by credits (live, stored by hand in a test profile).
+- **VS Code's page "Language Models" and our own list can't show a table**, so they only have the usual prices, in one line (`usualPrices`). VS Code
+  shows the same prices there for Copilot's own models, if the account is billed by credits (source). With such an account, the model picker
+  also has this line, as "Cost", although our table is right above it (live, with the same test profile). We can't prevent that, because the
+  page takes the line from the same field, `pricing`.
 - **Don't rename the vendor**, `omp-chat-provider`. VS Code saves it with every chat and setting that names a model. Copilot chats that used a model
   of the old name can't be opened anymore, not even to select another model (live).
 - **VS Code has two utility models, and neither stands in for the other.** `chat.utilitySmallModel` does nearly all jobs, in both harnesses:

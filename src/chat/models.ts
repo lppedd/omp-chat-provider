@@ -243,7 +243,7 @@ function pickDefaultEffort(model: GatewayModel, efforts: readonly string[]): str
 
 /**
  * The text shown when pointing at a model in the picker. It describes limits, abilities
- * and price. VS Code reads it as Markdown.
+ * and prices. VS Code reads it as Markdown.
  */
 function tooltip(model: GatewayModel, window: number, output: number, pricing: string | undefined): string {
   const hasSizeChoice = (model.maxContextWindow ?? 0) > window;
@@ -315,7 +315,7 @@ function usualPrices(cost: ModelCost): string {
     [cost.cacheRead, "cache read"],
     [cost.cacheWrite, "cache write"],
   ] as const;
-  const known = prices.filter(([price]) => price > 0).map(([price, name]) => `$${formatPrice(price)} ${name}`);
+  const known = prices.filter(([price]) => price > 0).map(([price, name]) => `${formatPrice(price)} ${name}`);
   return `${known.join(" / ")} per 1M tokens`;
 }
 
@@ -334,7 +334,8 @@ function usualPrices(cost: ModelCost): string {
  * the user can choose.
  *
  * VS Code has a table for prices too, but we can't use it. It labels all prices as Copilot
- * credits, while these are dollars, and only appears with a Copilot plan that has credits.
+ * credits, while these are dollars, and only appears if the user's Copilot account is
+ * billed by credits.
  */
 function priceTable(cost: ModelCost): string {
   const { longContext } = cost;
@@ -344,24 +345,17 @@ function priceTable(cost: ModelCost): string {
       : [
           { title: "Usual", prices: cost },
           {
-            title: `> ${shortNumber(longContext.inputThreshold)} input`,
+            title: `${longContext.inputThresholdInclusive ? "≥" : ">"} ${shortNumber(longContext.inputThreshold)} input`,
             prices: longContext,
           },
         ];
-  // VS Code puts hardly any space between the columns. Markdown would remove real spaces
-  // at the start of a cell, but keeps these.
-  const row = (label: string, cells: string[]) =>
-    `| ${[label, ...cells.map((cell) => `&nbsp;&nbsp;&nbsp;&nbsp;${cell}`)].join(" | ")} |`;
-  const priceRow = (label: string, key: keyof TokenPrices) =>
-    row(
-      label,
-      columns.map((column) => tablePrice(column.prices[key])),
-    );
+  // VS Code puts hardly any space between the columns. Markdown removes normal spaces at
+  // the start of a cell, but keeps non-breaking ones.
+  const row = (label: string, cell: (column: (typeof columns)[number]) => string) =>
+    `| ${[label, ...columns.map((column) => `&nbsp;&nbsp;&nbsp;&nbsp;${cell(column)}`)].join(" | ")} |`;
+  const priceRow = (label: string, key: keyof TokenPrices) => row(label, (column) => tablePrice(column.prices[key]));
   return [
-    row(
-      "Per 1M tokens",
-      columns.map((column) => column.title),
-    ),
+    row("Per 1M tokens", (column) => column.title),
     `| :-- |${" --: |".repeat(columns.length)}`,
     priceRow("Input", "input"),
     priceRow("Output", "output"),
@@ -375,11 +369,15 @@ function priceTable(cost: ModelCost): string {
  * know the price.
  */
 function tablePrice(value: number): string {
-  return value > 0 ? `$${formatPrice(value)}` : "–";
+  return value > 0 ? formatPrice(value) : "–";
 }
 
+/**
+ * Writes a price with at most 6 decimals. This rounds away the errors of calculations,
+ * such as in 0.09999999999999999, and digits that don't matter.
+ */
 function formatPrice(value: number): string {
-  return String(Number(value.toFixed(4)));
+  return `$${Number(value.toFixed(6))}`;
 }
 
 /**

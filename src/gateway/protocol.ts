@@ -95,13 +95,14 @@ export interface GatewayModel {
   readonly supportsTools: boolean;
 
   /**
-   * Missing if OMP sends no prices. If all of them are zero, `pricingStatus` says why.
+   * Missing if OMP sends no prices. If those for input and output are zero, `pricingStatus`
+   * says why.
    */
   readonly cost?: ModelCost;
 
   /**
-   * What it means when all prices are zero: `free`, `included` in a plan or `variable`.
-   * If missing, the price is unknown.
+   * What it means when the prices for input and output are zero: `free`, `included` in a
+   * plan or `variable`. If missing, the price is unknown.
    */
   readonly pricingStatus?: string;
 
@@ -146,14 +147,20 @@ export interface ModelCost extends TokenPrices {
 }
 
 /**
- * The prices of requests with more input than `inputThreshold`.
+ * The prices of requests with a lot of input.
  * They apply to the whole request, not only to the tokens above the threshold.
  */
 export interface LongContextPrices extends TokenPrices {
   /**
-   * In tokens, including those that come from the prompt cache.
+   * The prices apply to requests with more input tokens than this, including those that
+   * come from the prompt cache.
    */
   readonly inputThreshold: number;
+
+  /**
+   * Whether they also apply to requests with exactly that many.
+   */
+  readonly inputThresholdInclusive: boolean;
 }
 
 /**

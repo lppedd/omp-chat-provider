@@ -2407,7 +2407,7 @@ describe("the chat provider", () => {
         maxTokens: 128_000,
       };
       const models = await list(
-        { ...row, name: "A", id: "a" },
+        { ...row, name: "A", id: "a", maxContextWindow: 272_000 },
         { ...row, name: "B", id: "b", maxContextWindow: 872_000 },
         { ...row, name: "C", id: "c", contextWindow: 1_000_000 },
         // The largest input, which OMP gives as the window with `extendedContext`.
@@ -2444,6 +2444,7 @@ describe("the chat provider", () => {
           maxContextWindowTokens: 1_050_000,
         },
       ]);
+      expect(models[0]!.tooltip).toContain("\n\n272K input · 128K max output");
       expect(models[1]!.tooltip).toContain("\n\n128K max output");
     });
 
@@ -2478,14 +2479,14 @@ describe("the chat provider", () => {
             input: 2,
             output: 10,
             cacheRead: 0.09999999999999999,
-            cacheWrite: 0,
+            cacheWrite: 0.00145,
           },
         },
         {
           ...MODEL,
           name: "C",
           id: "c",
-          cost: { input: 2, output: 10 },
+          cost: { input: 2, output: 0 },
         },
         {
           ...MODEL,
@@ -2501,6 +2502,26 @@ describe("the chat provider", () => {
               inputThreshold: 272_000,
             },
           },
+        },
+        {
+          ...MODEL,
+          name: "E",
+          id: "e",
+          cost: {
+            ...MODEL.cost,
+            longContext: {
+              input: 6,
+              output: 22.5,
+              inputThreshold: 200_000,
+              inputThresholdInclusive: true,
+            },
+          },
+        },
+        {
+          ...MODEL,
+          name: "F",
+          id: "f",
+          cost: { ...MODEL.cost, longContext: { input: 6, output: 22.5 } },
         },
       );
       const table = (entry: OmpModel) =>
@@ -2522,9 +2543,11 @@ describe("the chat provider", () => {
         ["Input", "$2"],
         ["Output", "$10"],
         ["Cache read", "$0.1"],
-        ["Cache write", "–"],
+        ["Cache write", "$0.00145"],
       ]);
-      expect(table(models[2]!).slice(4)).toEqual([
+      expect(table(models[2]!).slice(2)).toEqual([
+        ["Input", "$2"],
+        ["Output", "–"],
         ["Cache read", "–"],
         ["Cache write", "–"],
       ]);
@@ -2536,10 +2559,15 @@ describe("the chat provider", () => {
         ["Cache read", "$0.3", "$0.6"],
         ["Cache write", "$3.75", "$7.5"],
       ]);
+      expect(table(models[4]!)[0]).toEqual(["Per 1M tokens", "Usual", "≥ 200K input"]);
+      expect(table(models[5]!)[0]).toEqual(["Per 1M tokens", "Price"]);
+      expect(models[0]!.tooltip).toContain("| Input | &nbsp;&nbsp;&nbsp;&nbsp;$3 |");
       expect(models.map((model) => model.pricing)).toEqual([
         "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
-        "$2 in / $10 out / $0.1 cache read per 1M tokens",
-        "$2 in / $10 out per 1M tokens",
+        "$2 in / $10 out / $0.1 cache read / $0.00145 cache write per 1M tokens",
+        "$2 in per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
         "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
       ]);
     });

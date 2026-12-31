@@ -375,7 +375,11 @@ function parseCost(value: unknown): ModelCost | undefined {
     longContext:
       longContextPrices === undefined || inputThreshold === undefined
         ? undefined
-        : { ...longContextPrices, inputThreshold: inputThreshold },
+        : {
+            ...longContextPrices,
+            inputThreshold: inputThreshold,
+            inputThresholdInclusive: longContext["inputThresholdInclusive"] === true,
+          },
   });
 }
 
