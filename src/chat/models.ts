@@ -273,7 +273,7 @@ function formatPricing(model: GatewayModel): string | undefined {
   const { cost, pricingStatus } = model;
 
   if (hasPrices(cost)) {
-    return `$${formatPrice(cost.input)} in / $${formatPrice(cost.output)} out per 1M tokens`;
+    return usualPrices(cost);
   }
 
   switch (pricingStatus) {
@@ -295,6 +295,28 @@ function formatPricing(model: GatewayModel): string | undefined {
  */
 function hasPrices(cost: ModelCost | undefined): cost is ModelCost {
   return cost !== undefined && (cost.input > 0 || cost.output > 0);
+}
+
+/**
+ * The usual prices of a model in one line, for lists that can't show a table:
+ *
+ * ```
+ * $10 in / $50 out / $1 cache read / $12.5 cache write per 1M tokens
+ * ```
+ *
+ * The higher ones for requests with a lot of input are left out, as VS Code does in its
+ * list for Copilot's own models. So are prices of 0, because that can also mean that OMP
+ * doesn't know them.
+ */
+function usualPrices(cost: ModelCost): string {
+  const prices = [
+    [cost.input, "in"],
+    [cost.output, "out"],
+    [cost.cacheRead, "cache read"],
+    [cost.cacheWrite, "cache write"],
+  ] as const;
+  const known = prices.filter(([price]) => price > 0).map(([price, name]) => `$${formatPrice(price)} ${name}`);
+  return `${known.join(" / ")} per 1M tokens`;
 }
 
 /**

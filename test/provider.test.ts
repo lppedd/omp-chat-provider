@@ -2298,7 +2298,7 @@ describe("the chat provider", () => {
         maxOutputTokens: 64_000,
         maxContextWindowTokens: 200_000,
         capabilities: { imageInput: true, toolCalling: true },
-        pricing: "$3 in / $15 out per 1M tokens",
+        pricing: "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
         configurationSchema: {
           properties: { reasoningEffort: { enum: ["none", "low", "high", "max"], default: "high" } },
         },
@@ -2536,7 +2536,12 @@ describe("the chat provider", () => {
         ["Cache read", "$0.3", "$0.6"],
         ["Cache write", "$3.75", "$7.5"],
       ]);
-      expect(models[3]!.pricing).toBe("$3 in / $15 out per 1M tokens");
+      expect(models.map((model) => model.pricing)).toEqual([
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+        "$2 in / $10 out / $0.1 cache read per 1M tokens",
+        "$2 in / $10 out per 1M tokens",
+        "$3 in / $15 out / $0.3 cache read / $3.75 cache write per 1M tokens",
+      ]);
     });
 
     it('leaves out "none" for models that must think', async () => {
