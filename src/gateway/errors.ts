@@ -122,6 +122,9 @@ export function modelRequestError(message: string | undefined, status: number | 
   // The text shows no seconds, so it names the next full minute, or it would be too early.
   const time = Math.ceil((Date.now() + milliseconds) / 60_000) * 60_000;
   return new GatewayError(/[.!?]$/.test(text) ? text : `${text}.`, {
+    // Compared with itself, the time gets neither a zone nor a year.
+    // The zone follows in parentheses, because nothing else shows it.
+    // The year isn't needed, because longer waits than `MAX_RETRY_AFTER_MS` are not shown.
     detail: `You can try again after ${moment(time, time)} (${timeZone(time)}).`,
     status: status,
     retryAfterMs: milliseconds,

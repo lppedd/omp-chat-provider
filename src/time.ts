@@ -33,7 +33,8 @@ export function moment(time: number, now: number = Date.now()): string {
   const year = new Date(time).getFullYear();
   // Only the last two digits, because long times make the names of limits wrap in the tooltip.
   const shownYear = year === new Date(now).getFullYear() ? "" : ` '${String(year).slice(-2)}`;
-  return `${date.format(time)}${shownYear}, ${clock.format(time)}${zone === timeZone(now) ? "" : ` ${zone}`}`;
+  const shownZone = zone === timeZone(now) ? "" : ` ${zone}`;
+  return `${date.format(time)}${shownYear}, ${clock.format(time)}${shownZone}`;
 }
 
 /**

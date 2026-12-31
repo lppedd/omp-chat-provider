@@ -699,6 +699,7 @@ describe("quotas and the status bar", () => {
       ["2026-12-31T23:00:00Z", "Jan 1 '27, 00:00"],
       ["2027-03-30T07:00:00Z", "Mar 30 '27, 09:00 GMT+2"],
       ["2027-12-24T12:53:00Z", "Dec 24 '27, 13:53"],
+      ["2025-12-31T22:59:00Z", "Dec 31 '25, 23:59"],
     ])("writes %s as %s", (time, text) => {
       expect(moment(Date.parse(time), NOW)).toBe(text);
     });
