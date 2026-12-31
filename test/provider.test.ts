@@ -1,6 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
 import type { Message } from "./support/harness.ts";
+import { Buffer } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -477,6 +478,34 @@ describe("the chat provider", () => {
       );
       await client.chat(model, [user("Hello"), first, user("Again")]);
       expect(sent()[1].context.messages[1].content).toEqual([THINKING, REDACTED, { type: "text", text: "Edited" }]);
+    });
+
+    it("puts a changed text in the place of the last one, without the id that OpenAI gave the old one", async () => {
+      const last = {
+        type: "text",
+        text: "Two.",
+        textSignature: '{"v":1,"id":"msg_1"}',
+      };
+      gateway.replies = [
+        { events: replyEvents([{ type: "text", text: "One. " }, THINKING, last, CALL]) },
+        textReply("ok"),
+      ];
+      const first = localHistory(await client.chat(model, [user("Hello")], { tools: [TOOL] }));
+      first.content = first.content.map((part) =>
+        part instanceof LanguageModelTextPart ? new LanguageModelTextPart("Edited") : part,
+      );
+      await client.chat(model, [user("Hello"), first, toolResult(CALL.id, "contents")], { tools: [TOOL] });
+      expect(sent()[1].context.messages[1].content).toEqual([THINKING, { type: "text", text: "Edited" }, CALL]);
+    });
+
+    it("returns a block of the Copilot harness once, as it was at the end, if it changed on the way", async () => {
+      const answer = { type: "text", text: "Hi" };
+      const early = replyEvents([{ ...THINKING, thinkingSignature: "early" }, answer]).slice(0, -1);
+      gateway.replies = [{ events: [...early, ...replyEvents([THINKING, answer]).slice(-1)] }, textReply("ok")];
+      const first = copilotHistory(await client.chat(model, [user("Hello")]));
+      expect(first.content.flatMap((part) => thinkingState(part) ?? [])).toHaveLength(2);
+      await client.chat(model, [user("Hello"), first, user("Again")]);
+      expect(sent()[1].context.messages[1].content).toEqual([THINKING, answer]);
     });
 
     it("does not pass off replies of other providers as its own", async () => {
@@ -1375,6 +1404,22 @@ describe("the chat provider", () => {
       expect(await readdir(join(storage, "replies"))).toHaveLength(0);
     });
 
+    it("all stay on disk while their chat is used, even if it only repeats an answer", async () => {
+      await reply(DONE);
+      await reply([{ type: "text", text: "Another." }]);
+      const replies = join(storage, "replies");
+      const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+
+      for (const name of await readdir(replies, { recursive: true })) {
+        await utimes(join(replies, name), past, past);
+      }
+
+      // Equal answers share a file, so this doesn't add one to the folder of the chat.
+      await reply(DONE);
+      await client.store.prune();
+      expect(await readdir(replies, { recursive: true })).toHaveLength(3);
+    });
+
     it("are kept whole if two large ones are saved at the same moment", async () => {
       const save = async (id: string) =>
         client.store.save("chat", "file", {
@@ -1802,6 +1847,16 @@ describe("the chat provider", () => {
       expect(await limit("another.extension")).toBe(32);
     });
 
+    it("passes on an output limit only if it is lower than the model's, and OMP knows that one", async () => {
+      const limit = async () => (await ask([user("Go")], { modelOptions: { max_tokens: 1000 } })).options.maxTokens;
+      const known = model;
+      expect(await limit()).toBe(1000);
+      model = { ...known, maxOutputTokens: 1000 };
+      expect(await limit()).toBeUndefined();
+      model = { ...known, omitMaxOutputTokens: true };
+      expect(await limit()).toBeUndefined();
+    });
+
     it("keeps only summaries with a system prompt of their own out of the prompt cache", async () => {
       const summaryPrompt = system(
         "Your task is to create a comprehensive, detailed summary of the entire conversation that captures all details.",
@@ -2058,6 +2113,18 @@ describe("the chat provider", () => {
         prompt_tokens_details: { cached_tokens: 90 },
         completion_tokens_details: { reasoning_tokens: 2 },
       });
+    });
+
+    it("shows an image of the model only once, although every later event repeats it", async () => {
+      const image = {
+        type: "image",
+        data: Buffer.from("picture").toString("base64"),
+        mimeType: "image/png",
+      };
+      gateway.replies = [{ events: replyEvents([image, { type: "text", text: "Done." }]) }];
+      const parts = await client.chat(model, [user("Draw")]);
+      const images = parts.filter((part) => part instanceof LanguageModelDataPart && part.mimeType === "image/png");
+      expect(images).toEqual([LanguageModelDataPart.image(Buffer.from("picture"), "image/png")]);
     });
 
     it("shows a reply that arrives only with the last event", async () => {

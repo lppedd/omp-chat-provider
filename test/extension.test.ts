@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, readdir, rm, utimes } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, lm, window } from "vscode";
 import manifest from "../package.json" with { type: "json" };
@@ -14,6 +17,14 @@ describe("the extension", () => {
     gateway.version = "99.0.0";
     gateway.limited = true;
 
+    // The saved thinking of a chat that wasn't used for 31 days.
+    const storage = await mkdtemp(join(tmpdir(), "omp-extension-"));
+    onTestFinished(async () => rm(storage, { recursive: true, force: true }));
+    const chat = join(storage, "replies", "chat");
+    const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    await mkdir(chat, { recursive: true });
+    await utimes(chat, past, past);
+
     const registerProvider = vi.spyOn(lm, "registerLanguageModelChatProvider");
     const registerCommand = vi.spyOn(commands, "registerCommand");
     const item = {
@@ -26,7 +37,7 @@ describe("the extension", () => {
     activate({
       subscriptions: [],
       extension: { packageJSON: manifest },
-      globalStorageUri: { fsPath: "/nonexistent" },
+      globalStorageUri: { fsPath: storage },
       globalState: { get: () => true },
       secrets: {
         get: async () => JSON.stringify({ url: gateway.url, token: TOKEN }),
@@ -39,6 +50,7 @@ describe("the extension", () => {
     expect(registerCommand).toHaveBeenCalled();
     expect(item.show).toHaveBeenCalled();
     await vi.waitFor(() => expect(item.tooltip.value).toMatch(/newer than.*cannot read quotas/s));
+    await vi.waitFor(async () => expect(await readdir(join(storage, "replies"))).toEqual([]));
 
     await deactivate();
     expect(item.dispose).toHaveBeenCalled();

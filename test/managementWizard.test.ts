@@ -139,6 +139,11 @@ describe("a panel", () => {
     expect(QuickInput.visible).toMatchObject({ busy: false, value: "new" });
   });
 
+  it("stays open for a text while the user copies it from another window", () => {
+    void panel.input({ title: "Token", prompt: "" });
+    expect(QuickInput.visible).toMatchObject({ ignoreFocusOut: true });
+  });
+
   it("accepts a text with a warning, but not one with an error", async () => {
     const answer = panel.input({
       title: "Address",

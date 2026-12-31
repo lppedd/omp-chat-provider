@@ -45,6 +45,38 @@ describe("the model registry", () => {
     server.close();
   });
 
+  it("gives up a gateway that doesn't answer after 15 seconds", async () => {
+    // The timer of such a signal can't be faked, so this does what it does at the end.
+    const timeout = new AbortController();
+    const start = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    const refresh = client.connection.refresh();
+    await reached();
+    expect(start).toHaveBeenCalledWith(15_000);
+    timeout.abort(new DOMException("too slow", "TimeoutError"));
+    await refresh;
+    expect(client.connection.error).toMatchObject({ name: "GatewayUnreachableError" });
+  });
+
+  it("doesn't ask for an address when VS Code only lists the models", async () => {
+    const run = vi.spyOn(commands, "executeCommand");
+    gateway.models = [];
+    release();
+    expect(await client.models()).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("tells VS Code about models only if they have changed", async () => {
+    const changed = vi.fn();
+    client.registry.onDidChangeModels(changed);
+    release();
+    await client.models();
+    await client.connection.reconnect();
+    expect(changed).toHaveBeenCalledOnce();
+    gateway.models = [{ ...MODEL, name: "New name" }];
+    await client.connection.reconnect();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   it("gives VS Code the family without the maker and the region", async () => {
     const families = {
       "claude-opus-5-5": "claude-opus-5-5",

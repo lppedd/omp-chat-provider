@@ -1,7 +1,7 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import { LanguageModelDataPart, LanguageModelToolResultPart } from "vscode";
+import { LanguageModelDataPart, LanguageModelToolCallPart, LanguageModelToolResultPart } from "vscode";
 import { markerPart } from "../src/chat/replay.ts";
 import { estimateTokens } from "../src/chat/tokens.ts";
 import { imageTokens } from "../src/imageTokens/formulas.ts";
@@ -104,6 +104,11 @@ describe("token estimate", () => {
   it("counts an image of unknown size as a large one", () => {
     const damaged = png.subarray(0, 12);
     expect(estimate(new LanguageModelDataPart(damaged, "image/png")) - estimate()).toBe(3 + 4761);
+  });
+
+  it("counts the input of tool calls", () => {
+    const input = { text: "Let me write it. ".repeat(100) };
+    expect(estimate(new LanguageModelToolCallPart("call", "write", input)) - estimate()).toBeGreaterThan(300);
   });
 
   it("counts thinking parts, but not the thinking in our marker", () => {
