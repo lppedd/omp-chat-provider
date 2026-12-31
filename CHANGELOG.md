@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- README updates.
+
 ## 0.8.0
 
 > ⚠️ **Start new chats after this update, and don't go on with older ones.** In chats from version 0.7.0 or earlier, the model can no longer
