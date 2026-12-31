@@ -39,9 +39,14 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * What was already passed on of each text or thinking block, and the data of each image.
+   * What was already passed on of each text or thinking block.
    */
   private readonly shown = new Map<number, string>();
+
+  /**
+   * The place and data of each image that was passed on.
+   */
+  private readonly reportedImages = new Set<string>();
 
   /**
    * The length of all text that was passed on, also of what OMP has discarded since.
@@ -383,9 +388,10 @@ export class ResponseWriter {
    */
   private reportImage(block: WireBlock, index: number): void {
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
+    const key = `${index} ${data}`;
 
-    if (data !== undefined && mimeType !== undefined && this.shown.get(index) !== data) {
-      this.shown.set(index, data);
+    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(key)) {
+      this.reportedImages.add(key);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }

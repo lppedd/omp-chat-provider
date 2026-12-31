@@ -1673,6 +1673,16 @@ describe("the chat provider", () => {
         }
       });
 
+      it("show all of the thinking that takes the place of an image", async () => {
+        const image = { type: "image", data: "cG5n", mimeType: "image/png" };
+        const kept = replyEvents([THINKING, ANSWER]).slice(4);
+        gateway.replies = [{ events: [...replyEvents([image, THINKING]).slice(0, -2), ...kept] }];
+        const parts = await client.chat(model, [user("Go")]);
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        expect(thinking.map((part) => part.value)).toContain(THINKING.thinking);
+        expect(thinking.map((part) => part.value)).not.toContain(THINKING.thinking.slice(image.data.length));
+      });
+
       it("keep all of it if VS Code has changed it", async () => {
         gateway.replies = [{ events: attempts([LOOP], [THINKING, ANSWER]) }];
         const { content } = localHistory(await client.chat(model, [user("Go")]));
