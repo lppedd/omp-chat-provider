@@ -3025,41 +3025,38 @@ describe("the chat provider", () => {
       expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
 
-    it("tells models with the same name apart", async () => {
-      const row = (gatewayId: string, name: string) => {
-        const [provider, ...id] = gatewayId.split("/");
-        return {
-          ...MODEL,
-          provider: provider,
-          id: id.join("/"),
-          name: name,
-        };
-      };
-      const models = await list(
-        row("anthropic/claude", "Claude"),
-        // Several providers have it, even if they write it differently.
-        row("openai/luna", "GPT-6 Luna"),
-        row("openai-codex/luna", "GPT-6 Luna"),
-        row("venice/luna", "gpt 6 luna"),
-        // One provider has it twice.
-        row("cursor/sol", "GPT-6 Sol"),
-        row("cursor/sol-fast", "GPT-6 Sol"),
-        // Several providers have it, and one of them twice.
-        row("kilo/moonshotai/k3", "Kimi K3"),
-        row("kilo/moonshotai/k3-max", "Kimi K3"),
-        row("moonshot/k3", "Kimi K3"),
-      );
-      expect(Object.fromEntries(models.map((entry) => [entry.id, entry.name]))).toEqual({
-        "anthropic/claude": "Claude",
-        "openai/luna": "GPT-6 Luna (openai)",
-        "openai-codex/luna": "GPT-6 Luna (openai-codex)",
-        "venice/luna": "gpt 6 luna (venice)",
-        "cursor/sol": "GPT-6 Sol (sol)",
-        "cursor/sol-fast": "GPT-6 Sol (sol-fast)",
-        "kilo/moonshotai/k3": "Kimi K3 (moonshotai/k3, kilo)",
-        "kilo/moonshotai/k3-max": "Kimi K3 (moonshotai/k3-max, kilo)",
-        "moonshot/k3": "Kimi K3 (moonshot)",
+    it("tells models with the same name apart, and sorts them", async () => {
+      const row = (provider: string, id: string, name: string) => ({
+        ...MODEL,
+        provider: provider,
+        id: id,
+        name: name,
       });
+      const models = await list(
+        // One provider has it twice.
+        row("cursor", "sol", "GPT-6 Sol"),
+        row("cursor", "sol-fast", "GPT-6 Sol"),
+        // Several providers have it, and one of them twice.
+        row("kilo", "moonshotai/k3", "Kimi K3"),
+        row("kilo", "moonshotai/k3-max", "Kimi K3"),
+        row("moonshot", "k3", "Kimi K3"),
+        // Several providers have it, even if they write it differently.
+        row("openai", "luna", "GPT-6 Luna"),
+        row("openai-codex", "luna", "GPT-6 Luna"),
+        row("venice", "luna", "gpt-6-luna"),
+        row("anthropic", "claude", "Claude"),
+      );
+      expect(models.map((entry) => entry.name)).toEqual([
+        "Claude",
+        "GPT-6 Luna (openai-codex)",
+        "GPT-6 Luna (openai)",
+        "GPT-6 Sol (sol-fast)",
+        "GPT-6 Sol (sol)",
+        "gpt-6-luna (venice)",
+        "Kimi K3 (moonshot)",
+        "Kimi K3 (moonshotai/k3-max, kilo)",
+        "Kimi K3 (moonshotai/k3, kilo)",
+      ]);
     });
 
     it("offers a larger context window", async () => {

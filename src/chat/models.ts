@@ -76,13 +76,12 @@ interface TokenLimits {
 }
 
 /**
- * Converts OMP's catalog into models for VS Code, sorted by name. No two of them have the
- * same name, see `distinctName`.
+ * Converts OMP's catalog into models for VS Code, sorted by name. If several have the same
+ * one, `distinctName` adds what tells them apart.
  */
 export function toOmpModels(models: readonly GatewayModel[]): OmpModel[] {
-  const sameName = Map.groupBy(models, nameKey);
-  return models
-    .map((model) => toOmpModel(model, distinctName(model, sameName.get(nameKey(model))!)))
+  return [...Map.groupBy(models, nameKey).values()]
+    .flatMap((sameName) => sameName.map((model) => toOmpModel(model, distinctName(model, sameName))))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -121,7 +120,7 @@ function distinctName(model: GatewayModel, sameName: readonly GatewayModel[]): s
 }
 
 /**
- * Describes one model to VS Code, with the name that the user sees.
+ * Describes one model to VS Code. `name` is its name from `distinctName`.
  *
  * VS Code wants separate limits for input and output, while OMP gives one context window,
  * see `tokenLimits`. `maxContextWindowTokens` must be the sum of both, because the Copilot
