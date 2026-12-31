@@ -803,6 +803,7 @@ describe("the chat provider", () => {
         expect(client.logs.filter((entry) => entry.includes("Could not"))).toEqual([]);
       });
 
+      // This takes about 2 seconds, and on a busy computer longer than the usual limit of 5.
       it("are found in a fork after a turn that is longer than what is saved of it", async () => {
         const history: Message[] = [ask("Go")];
 
@@ -820,7 +821,7 @@ describe("the chat provider", () => {
         const chat = await answered("one", history);
         const expected = [...Array.from({ length: 115 }, (_, index) => `${index}`), "one"];
         expect(await signatures([...chat, ask("Next")], "fork")).toEqual(expected);
-      });
+      }, 30_000);
 
       it("are found in a fork whose newest answer is from another provider", async () => {
         const first = await answered("one", [ask("Go")]);
