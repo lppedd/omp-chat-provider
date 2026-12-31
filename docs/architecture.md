@@ -139,6 +139,7 @@ explains much of what follows.
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the
   reply. All of the text still goes back if this can't be cut off safely or there is nothing else to send: if VS Code has changed the text,
   if OMP has kept a text before the discarded one, if the state is missing, or if the user stopped the reply before the new answer had any text.
+  In the last case, it goes back with its own thinking and signatures (`discardedState`).
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
   marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing

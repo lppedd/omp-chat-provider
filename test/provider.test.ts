@@ -1689,13 +1689,19 @@ describe("the chat provider", () => {
       });
 
       it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
-        const events = attempts([LOOP], [THINKING, ANSWER]);
+        const discarded = [THINKING, { ...LOOP, textSignature: "gemini" }];
+        const cut = { ...ANSWER, text: "The an" };
 
         // `count` is how many events before the last one are missing.
-        for (const [count, shown, content] of [
-          [2, "Hm, wait. The an", [THINKING, { ...ANSWER, text: "The an" }]],
-          [5, "Hm, wait. ", [LOOP]],
+        for (const [answer, count, shown, content] of [
+          [[REDACTED, ANSWER], 2, "Hm, wait. The an", [REDACTED, cut]],
+          [[THINKING, ANSWER], 2, "Hm, wait. The an", [THINKING, cut]],
+          [[THINKING, ANSWER], 3, "Hm, wait. ", discarded],
+          [[THINKING, ANSWER], 5, "Hm, wait. ", discarded],
+          [[REDACTED, ANSWER], 3, "Hm, wait. ", discarded],
+          [[ANSWER], 3, "Hm, wait. ", discarded],
         ] as const) {
+          const events = attempts(discarded, [...answer]);
           gateway.replies = [{ events: events.slice(0, -1 - count), hang: true }];
           await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
           const history = [user("Go"), assistant(...user(shown).content), user("Next")];

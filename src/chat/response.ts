@@ -54,6 +54,12 @@ export class ResponseWriter {
   private discarded = 0;
 
   /**
+   * The state before OMP discarded the last text. It is needed if the user stops the reply
+   * before the new answer has any text, because the discarded one is then all that VS Code has.
+   */
+  private discardedState: ReplayState | undefined;
+
+  /**
    * Whether the last part was thinking that isn't empty, see `carry`.
    */
   private endsWithThinking = false;
@@ -99,8 +105,8 @@ export class ResponseWriter {
    * What the marker carries. While the reply is still arriving, it is what must be saved if
    * the user stops it now, or `undefined` if it has no text, because VS Code then has nothing
    * of the reply in its history.
-   * If OMP has started the reply over, but the new answer has no text yet, VS Code still has
-   * the discarded one. It then goes back without any thinking.
+   * If OMP has started the reply over, but the new answer has no text yet, it is still the
+   * state of the discarded text.
    *
    * The thinking of a stopped reply is as valid as before, as long as it is complete. OMP
    * sends it back too when the user stops a reply in its own terminal (source).
@@ -116,7 +122,7 @@ export class ResponseWriter {
       entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
 
       if (entries.length === 0) {
-        return undefined;
+        return this.discardedState;
       }
     }
 
@@ -243,6 +249,8 @@ export class ResponseWriter {
    * out of later requests, as OMP does in its own history.
    */
   private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
+    this.discardedState = this.state;
+
     const isDiscarded = (index: number): boolean => {
       const type = this.entries.get(index)?.block.type;
       return index >= started || (type !== undefined && type !== message.content[index]?.type);
