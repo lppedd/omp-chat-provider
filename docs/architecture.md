@@ -82,9 +82,13 @@ explains much of what follows.
   a block that has no text at all, as OpenAI's models can send: only its state is passed on.
 - **In Copilot chats, the text of that part is an empty list, not an empty string.** With a string, Copilot shows an empty group if the reply
   already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they are empty (live).
-  This also concerns the states of tool calls. The price is that a reopened Copilot chat can lack the time of the last thinking, such as the "1s"
-  in "Thought for 1s" (live): VS Code only notes it correctly if each message before it has a visible text or thinking of its own. Ordinary
-  replies of Claude with tool calls already lack it for the same reason.
+  This also concerns the states of tool calls.
+- **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This happens if a reply has a text and then
+  a tool call: its own thinking loses the time, and usually that of the next reply too. Copilot's runtime splits such a reply into two messages, one
+  with the text and one with the call. VS Code only compares the last one with what it has measured. That one has no text, so VS Code saves
+  nothing, and adds the next reply to what it has already measured (source). We can't prevent this, because the text is already shown
+  when the call comes. A line break after the call would save the time of the next reply, but VS Code then no longer groups the calls
+  (live). With an empty string in the part before the call, the next reply kept its time too, but only together with an empty group (live).
 - **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
   group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
   end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the
