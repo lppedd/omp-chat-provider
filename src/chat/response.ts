@@ -77,7 +77,7 @@ export class ResponseWriter {
 
   /**
    * Whether VS Code would add new thinking to what it shows last, because that is
-   * thinking too. See `show` and `invisibleText`.
+   * thinking too. See `show`, `reportState` and `invisibleText`.
    */
   private endsWithThinking = false;
 
@@ -225,8 +225,14 @@ export class ResponseWriter {
 
   /**
    * Passes on a part. All parts of the reply go through here.
+   * Nothing happens without a part: this version of VS Code may have none for thinking, and
+   * OMP may have sent no token usage.
    */
-  private report(part: LanguageModelResponsePart): void {
+  private report(part: LanguageModelResponsePart | undefined): void {
+    if (part === undefined) {
+      return;
+    }
+
     const isEmpty = isThinkingPart(part) && part.value.length === 0;
 
     // Only in Local chats, an empty part ends the thinking before it, see `invisibleText`.
@@ -263,8 +269,7 @@ export class ResponseWriter {
       // Without thinking right before them, VS Code would show line breaks as an empty group
       // (live, VS Code 1.151.1). OMP adds two when it learns that a part of the thinking is
       // complete, and that can be after the answer.
-      this.noteThinking(this.thinkingId(index));
-      this.reportThinking(value, this.lastThinking.id);
+      this.reportThinking(value, this.thinkingId(index));
     }
   }
 
@@ -326,7 +331,7 @@ export class ResponseWriter {
       // The tool call itself is only passed on at the end, and its input can take long.
       // Until then, VS Code would show the thinking as still going on. An empty part ends it
       // (live, VS Code 1.151.1).
-      this.reportThinking("", this.thinkingId(end));
+      this.report(thinkingPart("", this.thinkingId(end)));
     }
   }
 
@@ -431,10 +436,13 @@ export class ResponseWriter {
    * In the Copilot harness, each block has its own state at the place where it was passed on.
    * VS Code can't take these back or move them, so they would be wrong now. This state
    * comes after them and replaces them, see `fromThinkingParts`.
+   *
+   * It isn't sent with `reportThinking`, because the state of a tool call after it would then
+   * get the same id, and the Agent Host would only keep that one.
    */
   private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      this.reportThinking([], this.thinkingId("reply"), thinkingMetadata(this.stateOfAllBlocks()));
+      this.report(thinkingPart([], this.thinkingId("reply"), thinkingMetadata(this.stateOfAllBlocks())));
     }
   }
 
@@ -491,11 +499,7 @@ export class ResponseWriter {
 
     this.result = message;
     this.report(markerPart(this.state!));
-    const usage = usagePart(message["usage"]);
-
-    if (usage !== undefined) {
-      this.report(usage);
-    }
+    this.report(usagePart(message["usage"]));
   }
 
   /**
@@ -523,27 +527,9 @@ export class ResponseWriter {
   private reportState(entry: ReplayEntry): void {
     if (isOpaque(entry.block)) {
       const followsThinking = this.harness === "Copilot" && this.endsWithThinking;
-      this.noteThinking(followsThinking ? this.lastThinking.id : this.thinkingId(entry.index), entry);
-      this.reportThinking(
-        this.invisibleText(),
-        this.lastThinking.id,
-        thinkingMetadata({
-          reply: this.reply,
-          turn: this.turn!,
-          entries: this.lastThinking.entries,
-        }),
-      );
+      const id = followsThinking ? this.lastThinking.id : this.thinkingId(entry.index);
+      this.reportThinking(this.invisibleText(), id, entry);
     }
-  }
-
-  /**
-   * Updates `lastThinking`, right before thinking with this id is passed on. The Agent Host
-   * joins neighboring parts with the same id, and only keeps the last state. So each state
-   * also has the blocks of the earlier ones.
-   */
-  private noteThinking(id: string, ...entries: ReplayEntry[]): void {
-    const earlier = this.lastThinking.id === id ? this.lastThinking.entries : [];
-    this.lastThinking = { id: id, entries: [...earlier, ...entries] };
   }
 
   /**
@@ -576,14 +562,17 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on thinking, if this version of VS Code has parts for it.
+   * Passes on thinking with a text, or a part that only carries the state of `entry`.
+   *
+   * The Agent Host joins neighboring parts with the same id, and only keeps the last state.
+   * So each state also has the blocks of the earlier ones.
    */
-  private reportThinking(value: string | string[], id: string, metadata?: Record<string, unknown>): void {
-    const part = thinkingPart(value, id, metadata);
-
-    if (part !== undefined) {
-      this.report(part);
-    }
+  private reportThinking(value: string | string[], id: string, entry?: ReplayEntry): void {
+    const earlier = this.lastThinking.id === id ? this.lastThinking.entries : [];
+    const entries = entry === undefined ? earlier : [...earlier, entry];
+    this.lastThinking = { id: id, entries: entries };
+    const metadata = entry && thinkingMetadata({ reply: this.reply, turn: this.turn!, entries: entries });
+    this.report(thinkingPart(value, id, metadata));
   }
 
   /**

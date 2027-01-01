@@ -73,9 +73,9 @@ explains much of what follows.
   harness drops markers but keeps `encrypted_content` of thinking parts. Both are written.
 - The marker prefix is `omp-chat-provider`, never a model id: the Agent Host would read an id as a `previous_response_id` and leave out
   earlier history. A history that starts at a lone marker is refused rather than answered without context.
-- Thinking part ids start with `rs_`, because the Agent Host only keeps such ids, and are unique per block, because it merges neighbours with
-  equal ids. This includes blocks that OMP has discarded: the next one at the same place gets another id. Otherwise, Copilot shows both as one
-  text, as in "Let meHm" (live).
+- Thinking part ids start with `rs_`, because the Agent Host only keeps such ids. Each block of thinking with a text has an id of its own,
+  because the Agent Host merges neighbours with equal ids. This includes blocks that OMP has discarded: the next one at the same place gets another
+  id. Otherwise, Copilot shows both as one text, as in "Let meHm" (live).
 - **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without thinking before it, the blank line would appear as an empty group (live). All of this also goes for

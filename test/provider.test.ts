@@ -2006,6 +2006,15 @@ describe("the chat provider", () => {
         expect(reply.content).toEqual([hidden, ANSWER]);
       });
 
+      it("lack a discarded text in Copilot chats if a tool call with a signature follows thinking, even without a saved copy", async () => {
+        const answer = [THINKING, { ...CALL, thoughtSignature: "gemini-sig" }];
+        gateway.replies = [{ events: attempts([LOOP], answer) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual(answer);
+      });
+
       it("lack only what OMP has discarded if Copilot has merged several replies, even without a saved copy", async () => {
         const [old, hidden, next] = [
           { ...THINKING, thinkingSignature: "sig-old" },

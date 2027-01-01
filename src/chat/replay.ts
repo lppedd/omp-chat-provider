@@ -303,8 +303,8 @@ export function markerState(part: unknown): ReplayState | undefined {
 }
 
 /**
- * The state attached to a thinking part, or `undefined` if there is none. It is that of one
- * block, or that of the whole reply if it has a `textLength`.
+ * The state attached to a thinking part, or `undefined` if there is none. It is that of
+ * single blocks, or that of the whole reply if it has a `textLength`.
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
   return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;
