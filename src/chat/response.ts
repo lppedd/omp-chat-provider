@@ -48,6 +48,7 @@ export class ResponseWriter {
 
   /**
    * What was already passed on of each text or thinking block, by its place in the reply.
+   * It includes the line breaks that `show` has left out.
    */
   private readonly shown = new Map<number, ShownBlock>();
 
@@ -85,9 +86,8 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * How many blocks OMP has discarded, so that new thinking gets another id than the old one
-   * at the same place, see `reportThinking`.
-   * A block that is in both `entries` and `shown` counts twice, which doesn't matter for this.
+   * How many of the blocks in `shown` OMP has discarded, so that new thinking gets another id
+   * than the old one at the same place, see `reportThinking`.
    */
   private discardedBlocks = 0;
 
@@ -203,9 +203,11 @@ export class ResponseWriter {
    * Passes on a part. All parts of the reply go through here.
    */
   private report(part: LanguageModelResponsePart): void {
-    // An empty list doesn't end the thinking before it, see `carry`.
-    if (!isThinkingPart(part) || !Array.isArray(part.value)) {
-      this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    const isEmpty = isThinkingPart(part) && part.value.length === 0;
+
+    // Only in Local chats, an empty part ends the thinking before it, see `invisibleText`.
+    if (!isEmpty || this.harness === "Local") {
+      this.endsWithThinking = isThinkingPart(part) && !isEmpty;
     }
 
     this.send(part);
@@ -304,7 +306,6 @@ export class ResponseWriter {
     for (const [index, entry] of this.entries) {
       if (isDiscarded(index, entry.block.type)) {
         this.entries.delete(index);
-        this.discardedBlocks++;
       }
     }
 
@@ -331,9 +332,14 @@ export class ResponseWriter {
    * started by then, the thinking first comes after it, and only the finished reply has it
    * at its real place, before the answer (live, OMP 19.9.1).
    *
-   * It starts with the last block, because the discarded blocks of a reply that OMP has
-   * started over are the first ones. Otherwise, one of them could be taken for a new block
-   * with the same text.
+   * It starts with the last block, because a discarded one can still be at the start. If a
+   * model repeats itself while it thinks, OMP keeps the beginning of this thinking as the
+   * first block of the new reply, without an event (source). `shown` then still has all of
+   * it, which could be taken for new thinking with the same text.
+   *
+   * `entries` keeps the old places on purpose. So the states of moved blocks are passed on
+   * again. Otherwise, the state of a tool call could replace one at its new place, see
+   * `inPartOrder`.
    */
   private followMoves(message: AssistantMessage): void {
     const shownBlocks = [...this.shown].reverse();
@@ -407,7 +413,7 @@ export class ResponseWriter {
   /**
    * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
    * a thinking part without text, mainly for the Copilot harness. This happens again if the
-   * block has changed since.
+   * block has changed since, or has another place now.
    */
   private carry(block: WireBlock, index: number): void {
     const entry = toEntry(block, index);
@@ -514,7 +520,8 @@ function emptyReplyReason(reply: AssistantMessage): string {
 function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
   const text = block[shownBlock.type];
 
-  // A block without any text can't have been shown.
+  // A block without any text can't have been shown. Without this check, it would look the
+  // same as thinking with only line breaks.
   if (block.type !== shownBlock.type || text === "") {
     return false;
   }

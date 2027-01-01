@@ -153,8 +153,8 @@ explains much of what follows.
   without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
   before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and
   CLIProxyAPI 8.1.43 with a scripted Devin). Each block is looked up by itself, so one that has changed doesn't make the others appear again.
-  The states of moved thinking are passed on again for the new places, because in Copilot chats, the state of a tool call could otherwise replace
-  them (live, without the saved copy).
+  Only an image that has moved is still shown twice. The states of moved thinking are passed on again for the new places, because in Copilot
+  chats, the state of a tool call could otherwise replace them (live, without the saved copy).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
   also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
   had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same

@@ -119,8 +119,9 @@ export interface ReplayState {
   readonly entries: ReplayEntry[];
 
   /**
-   * Only in a thinking part: the places of all blocks up to then that have a state, without
-   * those that OMP has discarded or moved. VS Code can't take back the states of these.
+   * Only in a thinking part: the places of all blocks that had a state when this part was
+   * passed on. A state for any other place is outdated, because OMP has discarded the block
+   * or moved it. VS Code can't take it back.
    * The list in the last state of the reply counts, see `inPartOrder`.
    * Missing in replies of version 0.8.1 and older.
    */
