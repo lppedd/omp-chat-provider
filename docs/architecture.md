@@ -80,16 +80,18 @@ explains much of what follows.
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without thinking before it, the blank line would appear as an empty group (live). All of this also goes for
   a block that has no text at all, as OpenAI's models can send: only its state is passed on.
-- **In Copilot chats, the text of that part is an empty list, not an empty string.** With a string, Copilot shows an empty group if the reply
-  already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they are empty (live).
-  This also concerns the states of tool calls.
-- **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This happens if a reply has a text and then
-  a tool call: its own thinking loses the time, and usually that of the next reply too. Copilot's runtime splits such a reply into two messages, one
-  with the text and one with the call. VS Code only compares the last one with what it has measured. That one has no text, so VS Code saves
-  nothing, and adds the next reply to what it has already measured (source). This is
-  [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. We can't prevent it, because the text is already shown
-  when the call comes. A line break after the call would save the time of the next reply, but VS Code then no longer groups the calls
-  (live). With an empty string in the part before the call, the next reply kept its time too, but only together with an empty group (live).
+- **In Copilot chats, the text of that part is an empty list, except right after other thinking.** With an empty string, Copilot shows an empty
+  group if the reply already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they
+  are empty (live). This also concerns the states of tool calls. Right after other thinking, the blank line stays in the same group, so nobody
+  sees it, and it keeps the time of the next reply, see the next point (live).
+- **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This is
+  [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. Copilot's runtime splits a reply into several messages, for example
+  if a tool call follows a text, or if hidden thinking or a call with a state follows other thinking. VS Code only compares the last message
+  with what it has measured. So the thinking of such a reply loses its time. If the last message has no text at all, the next reply loses its
+  time too, because VS Code adds it to what it has already measured (source). An empty string as the text of a state prevents the second loss, because
+  Copilot turns it into a blank line. But if a text or a tool call is before the state, this line appears as an empty group, so we don't send it
+  there (live). Nor can we prevent the split if a tool call follows a text, because the text is already shown when the call comes. A line break
+  after the call would save the time of the next reply, but VS Code then no longer groups the calls (live).
 - **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
   group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
   end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the

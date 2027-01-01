@@ -189,11 +189,12 @@ describe("the chat provider", () => {
       }
     }
 
+    // The start of the tool call has ended the thinking in the Local harness.
     it.each([
-      ["a blank line in the Local harness, but only after other thinking", "github.copilot-chat", "\n\n"],
-      ["an empty list in the Copilot harness", "core", []],
-      ["an empty part for other extensions", "someone.else", ""],
-    ])("ends a block of thinking with %s", async (_name, initiator, end) => {
+      ["a blank line in the Local harness", "github.copilot-chat", "\n\n", "", ""],
+      ["an empty part in the Copilot harness", "core", "", [], ""],
+      ["an empty part for other extensions", "someone.else", "", "", ""],
+    ])("ends a block right after other thinking with %s", async (_name, initiator, joined, alone, beforeCall) => {
       const signed = { ...CALL, thoughtSignature: "gemini-sig" };
       const content = [
         ...[REDACTED, THINKING, REDACTED, THINKING, { type: "text", text: "Reading." }],
@@ -204,14 +205,13 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // One for each block except the text. The start of the tool call has ended the thinking.
-      const alone = Array.isArray(end) ? end : "";
-      expect(ends).toEqual([alone, end, end, end, alone, end, alone, alone]);
+      // One for each block except the text.
+      expect(ends).toEqual([alone, joined, joined, joined, alone, joined, beforeCall, alone]);
     });
 
     it.each([
       ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
-      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", []]],
+      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
     ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
       // The second call has no thinking right before it, so nothing more is sent for it.
       const events = replyEvents([THINKING, CALL, { ...CALL, id: "call_2" }]);

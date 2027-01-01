@@ -525,10 +525,12 @@ export class ResponseWriter {
    * it (all live, VS Code 1.151.1).
    */
   private invisibleText(): string | string[] {
-    // Even an empty text appears as an empty group if the reply already had other thinking
-    // or another state. An empty list doesn't.
+    // Right after other thinking, an empty text stays in the same group. Copilot adds line breaks
+    // to it, and only thanks to these, VS Code keeps the time of the next reply's thinking when
+    // the chat is reopened.
+    // Anywhere else, these line breaks can appear as an empty group. An empty list doesn't.
     if (this.harness === "Copilot") {
-      return [];
+      return this.endsWithThinking ? "" : [];
     }
 
     // In Local chats, the thinking after an empty part is a new group, so each block would be
