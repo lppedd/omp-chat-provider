@@ -166,7 +166,10 @@ export class ResponseWriter {
    */
   private stateOfAllBlocks(): ReplayState {
     const entries = [...this.entries.values()].map((entry) => {
-      const { text, start } = this.shown.get(entry.index) ?? { text: "", start: this.textLength };
+      const shownBlock = this.shown.get(entry.index);
+      // A text that has only started isn't shown yet. If events come late, thinking can have
+      // its place.
+      const { text, start } = shownBlock?.type === "text" ? shownBlock : { text: "", start: this.textLength };
       // If OMP has changed a text that was already shown, VS Code shows another one, and
       // `start` and `length` would cut out the wrong part of it.
       const isWhole = entry.block["length"] === text.length;
@@ -196,7 +199,7 @@ export class ResponseWriter {
       case "block":
         if (!this.isOutdated(event.message, event.contentIndex)) {
           this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
-          this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
+          this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0), false);
         }
 
         break;
@@ -270,8 +273,10 @@ export class ResponseWriter {
    * Tool calls are left for `finish`. A later block doesn't mean that the calls before it
    * are complete: in the Chat Completions API, the input of several calls can arrive
    * mixed, so OMP completes all of them only at the end.
+   *
+   * `isFinal` tells that `message` is the finished reply.
    */
-  private finishBlocks(message: AssistantMessage, end: number): void {
+  private finishBlocks(message: AssistantMessage, end: number, isFinal: boolean): void {
     this.turn = replayTurn(message);
 
     for (const [index, block] of message.content.slice(0, end).entries()) {
@@ -281,9 +286,14 @@ export class ResponseWriter {
         this.show(block.type, index, text.slice(this.shownText(index).length));
       }
 
+      // While the reply is arriving, the message of a late event can already be the next
+      // answer, see `isOutdated`. The text in it is then another one than the text that VS
+      // Code shows, whose entry must stay as it is.
+      const isOtherText = !isFinal && block.type === "text" && block["text"] !== this.shownText(index);
+
       if (block.type === "image") {
         this.reportImage(message, index);
-      } else if (block.type !== "toolCall") {
+      } else if (block.type !== "toolCall" && !isOtherText) {
         this.carry(block, index);
       }
     }
@@ -435,7 +445,7 @@ export class ResponseWriter {
   private finish(reply: AssistantMessage): void {
     this.followMoves(reply);
     this.forgetDiscarded(reply);
-    this.finishBlocks(reply, reply.content.length);
+    this.finishBlocks(reply, reply.content.length, true);
     const note = cutOffNote(reply, this.ownLimit);
 
     if (note !== undefined) {

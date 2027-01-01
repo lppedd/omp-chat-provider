@@ -2110,6 +2110,49 @@ describe("the chat provider", () => {
         }
       });
 
+      it("keep their signature if the user stopped while late events already had the next answer", async () => {
+        const first = { ...LOOP, textSignature: "sig-first" };
+        const events: any[] = replyEvents([first]).slice(0, -1);
+        const end = {
+          ...events.at(-1),
+          partial: {
+            ...events.at(-1).partial,
+            content: [{ ...ANSWER, text: "Hi." }],
+          },
+        };
+        // The next answer has a text where the first one has thinking.
+        const content = [first, { type: "text", text: "" }];
+        const thinking = ["thinking_start", "thinking_delta"].map((type) => ({
+          type: type,
+          contentIndex: 1,
+          delta: "Hm",
+          partial: { ...events.at(-1).partial, content: content },
+        }));
+
+        for (const late of [[end], thinking]) {
+          gateway.replies = [
+            {
+              events: [...events.slice(0, late === thinking ? undefined : -1), ...late],
+              hang: true,
+            },
+          ];
+          await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+          const history = [user("Go"), assistant(...user(first.text).content), user("Next")];
+          expect((await replayed(history))[0].content).toEqual([first]);
+          await client.store.clear();
+        }
+      });
+
+      it("keep a blank one if only thinking would be left", async () => {
+        const blank = { type: "text", text: "\n\n" };
+        gateway.replies = [{ events: attempts([blank], [THINKING, { type: "text", text: "" }, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        // VS Code has left out the call, because it has no result.
+        const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+        const [reply] = await replayed([user("Go"), assistant(...withoutCall), user("Next")]);
+        expect(reply.content).toEqual([THINKING, blank]);
+      });
+
       it("lack unfinished thinking if the user stopped the text that replaced it", async () => {
         const events = [...replyEvents([THINKING]).slice(0, -2), ...replyEvents([ANSWER]).slice(0, -2)];
         gateway.replies = [{ events: events, hang: true }];
