@@ -2,7 +2,6 @@ import type { LanguageModelChatRequestMessage } from "vscode";
 import type { AssistantMessage, WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
 import type { ReplayState, ReplayTurn } from "./replay.ts";
 import { Buffer } from "node:buffer";
-import { isDeepStrictEqual } from "node:util";
 import {
   LanguageModelChatMessageRole,
   LanguageModelDataPart,
@@ -208,15 +207,14 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
 /**
  * Rebuilds a reply of the model, including its reasoning.
  *
- * If there is a marker, a state from disk or one that `onlyWholeReplyState` finds, it
- * describes the whole reply. Without one, the parts are used in the order they arrive in. See
- * `replay.ts` for why there are two ways.
+ * If there is a marker or a state from disk, it describes the whole reply. Without one, the
+ * thinking parts of the Copilot harness are used. See `replay.ts` for why there are two ways.
  * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
-  const marked = parts.map(markerState).find((candidate) => candidate !== undefined);
-  const state = marked ?? restored ?? onlyWholeReplyState(parts);
-  const { turn, content } = state === undefined ? inPartOrder(parts) : inStateOrder(parts, state);
+  const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
+  const content = state === undefined ? fromThinkingParts(parts) : inStateOrder(parts, state);
+  const last = state ?? parts.map((part) => wholeReplyState(part) ?? thinkingState(part)).findLast(Boolean);
 
   if (content.length === 0) {
     return undefined;
@@ -224,7 +222,7 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 
   return {
     timestamp: 0,
-    ...turn,
+    ...(last?.turn ?? FOREIGN_TURN),
     role: "assistant",
     content: content,
     usage: EMPTY_USAGE,
@@ -233,14 +231,52 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 }
 
 /**
- * The state of the whole reply, if a thinking part has one, see `wholeReplyMetadata`.
- * Copilot can merge several replies into one message. The state then only describes one of
- * them, so it isn't returned, and `inPartOrder` uses it instead.
+ * Rebuilds a message from the thinking parts of the Copilot harness.
+ *
+ * If OMP has discarded or moved blocks of a reply, one part has the state of the whole reply,
+ * see `wholeReplyMetadata`. It comes after the text of the reply, and before its tool calls.
+ *
+ * Copilot can merge several replies into one message, and their texts into one part.
+ * The state describes only one of them, so this reply is cut out and rebuilt by itself.
+ * What comes before it and after it is rebuilt separately, in the same way.
  */
-function onlyWholeReplyState(parts: Parts): ReplayState | undefined {
-  const state = parts.map(wholeReplyState).find((candidate) => candidate !== undefined);
-  const isOnly = parts.every((part) => [undefined, state?.reply].includes(thinkingState(part)?.reply));
-  return isOnly ? state : undefined;
+function fromThinkingParts(parts: Parts): WireBlock[] {
+  const wholeReply = parts.find((part) => wholeReplyState(part) !== undefined);
+
+  if (wholeReply === undefined) {
+    return inPartOrder(parts);
+  }
+
+  const state = wholeReplyState(wholeReply)!;
+  const callIds = state.entries
+    .filter((entry) => entry.block.type === "toolCall")
+    .map((entry) => comparableCallId(String(entry.block["id"])));
+  const isOwnCall = (part: unknown) =>
+    part instanceof LanguageModelToolCallPart && callIds.includes(comparableCallId(part.callId));
+
+  // The state has all thinking of its reply, so the other parts of it aren't needed.
+  const others = parts.filter((part) => thinkingState(part)?.reply !== state.reply);
+  const before = others.slice(0, others.indexOf(wholeReply));
+  const after = others.slice(before.length + 1);
+
+  // The text of the reply is the last one before the state.
+  const text = textOf(before);
+  const start = Math.max(0, text.length - (state.textLength ?? text.length));
+  const own = [new LanguageModelTextPart(text.slice(start)), ...after.filter(isOwnCall)];
+  let offset = 0;
+
+  for (const [index, part] of before.entries()) {
+    if (part instanceof LanguageModelTextPart) {
+      before[index] = new LanguageModelTextPart(part.value.slice(0, Math.max(0, start - offset)));
+      offset += part.value.length;
+    }
+  }
+
+  return [
+    ...inPartOrder(before),
+    ...inStateOrder(own, state),
+    ...fromThinkingParts(after.filter((part) => !isOwnCall(part))),
+  ];
 }
 
 /**
@@ -274,7 +310,7 @@ export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
  * only thinking would be left.
  * For example, VS Code can leave out a call that has no result.
  */
-function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; content: WireBlock[] } {
+function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
   const blocks = state.entries.map((entry) => entry.block);
   const text = textOf(parts);
   const calls = new Map(callsOf(parts).map((part) => [comparableCallId(part.callId), part]));
@@ -319,7 +355,7 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
     content.push(toolCall(call));
   }
 
-  return { turn: state.turn, content: content };
+  return content;
 }
 
 /**
@@ -329,14 +365,10 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
  *
- * If there is a state of the whole reply too, blocks that it doesn't have are left out,
- * because OMP has discarded them. The others are used only once, although OMP may have
- * moved them and their states came again for the new places.
- *
  * A state can also belong to a tool call, such as Gemini's signature. It is then merged
  * into that call instead of becoming a block of its own.
  */
-function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
+function inPartOrder(parts: Parts): WireBlock[] {
   const states = parts.map(thinkingState);
   const known = states.filter((state) => state !== undefined);
   const latest = new Map(
@@ -349,8 +381,6 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       .filter((block) => block.type === "toolCall")
       .map((block) => [comparableCallId(String(block["id"])), block]),
   );
-  const wholeReplies = parts.map(wholeReplyState).filter((state) => state !== undefined);
-  const remaining = new Map(wholeReplies.map((state) => [state.reply, state.entries.map((entry) => entry.block)]));
   const placed = new Set<string>();
   const content: WireBlock[] = [];
 
@@ -361,7 +391,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
 
-      if (!placed.has(key) && block.type !== "toolCall" && take(remaining.get(state!.reply), block)) {
+      if (!placed.has(key) && block.type !== "toolCall") {
         content.push(block);
       }
 
@@ -375,24 +405,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     }
   }
 
-  return {
-    turn: known.at(-1)?.turn ?? FOREIGN_TURN,
-    content: content,
-  };
-}
-
-/**
- * Takes a block out of those that OMP has kept of a reply. Returns whether it was there.
- * Without such a list, OMP has kept all of them.
- */
-function take(remaining: WireBlock[] | undefined, block: WireBlock): boolean {
-  const position = remaining?.findIndex((other) => isDeepStrictEqual(other, block)) ?? 0;
-
-  if (position !== -1) {
-    remaining?.splice(position, 1);
-  }
-
-  return position !== -1;
+  return content;
 }
 
 /**

@@ -134,6 +134,13 @@ export interface ReplayState {
   readonly discarded?: number;
 
   /**
+   * The length of all text that VS Code shows of the reply, including what is discarded. Only
+   * in the state that `wholeReplyMetadata` adds, because Copilot can put the texts of several
+   * replies into one piece.
+   */
+  readonly textLength?: number;
+
+  /**
    * Whether OMP has discarded all of the text, and the user stopped the reply before the
    * new answer had any. `fit` then prefers another reply that looks the same.
    */
@@ -249,6 +256,7 @@ function isReplayState(value: unknown): value is ReplayState {
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
     ["number", "undefined"].includes(typeof value["discarded"]) &&
+    ["number", "undefined"].includes(typeof value["textLength"]) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&

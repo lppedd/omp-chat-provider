@@ -1931,7 +1931,7 @@ describe("the chat provider", () => {
         expect(reply.content).toEqual([hidden, ANSWER]);
       });
 
-      it("lack only the discarded thinking if Copilot has merged several replies, even without a saved copy", async () => {
+      it("lack only what OMP has discarded if Copilot has merged several replies, even without a saved copy", async () => {
         const [old, hidden, next] = [
           { ...THINKING, thinkingSignature: "sig-old" },
           {
@@ -1943,22 +1943,24 @@ describe("the chat provider", () => {
         ];
         // Hosts of open models send no signature, so two blocks can be the same.
         const same = { type: "thinking", thinking: "Hm." };
-        const moved = replyEvents([hidden, ANSWER]).at(-1);
-        const merged = assistant();
+        const moved = replyEvents([hidden, ANSWER, CALL]).at(-1);
+        const parts: any[] = [];
 
         for (const events of [
           replyEvents([THINKING, ...DONE]),
-          attempts([old, { type: "text", text: "Old." }], [same, next, same, ANSWER]),
-          replyEvents([ANSWER, hidden]).with(-1, moved),
+          attempts([old, LOOP], [same, next, same, ANSWER]),
+          replyEvents(DONE),
+          replyEvents([ANSWER, hidden, CALL]).with(-1, moved),
         ]) {
           gateway.replies = [{ events: events }];
-          merged.content.push(...copilotHistory(await client.chat(model, [user("Go")], inChat("chat"))).content);
+          parts.push(...(await client.chat(model, [user("Go")], inChat("chat"))));
         }
 
         await client.store.clear();
-        const [reply] = await replayed([user("Go"), merged, user("Next")]);
-        const thinking = reply.content.filter((block: any) => block.type === "thinking");
-        expect(thinking).toEqual([THINKING, same, next, same, hidden]);
+        // The text of the third reply arrives in one part with that of the last one.
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        const answers = [THINKING, ...DONE, same, next, same, ANSWER, ...DONE, hidden, ANSWER, CALL];
+        expect(reply.content).toEqual(answers);
       });
 
       it("lack the discarded beginning in Copilot chats, even without a saved copy", async () => {

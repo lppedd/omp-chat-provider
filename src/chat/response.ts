@@ -440,7 +440,8 @@ export class ResponseWriter {
    */
   private reportRearranged(message: AssistantMessage): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      this.reportThinking([], "reply", wholeReplyMetadata(this.stateOf(message)));
+      const state = { ...this.stateOf(message), textLength: this.textLength };
+      this.reportThinking([], "reply", wholeReplyMetadata(state));
     }
   }
 
