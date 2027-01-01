@@ -1852,9 +1852,13 @@ describe("the chat provider", () => {
       it("keep all of it if OMP has changed one that was already shown", async () => {
         const changed = { ...ANSWER, textSignature: "sig-text" };
         const done = replyEvents([changed]).at(-1);
-        gateway.replies = [
-          { events: [...replyEvents([{ type: "text", text: "Well. The answer." }]).slice(0, -1), done] },
-        ];
+        // The signature that came with its start doesn't stay either.
+        const shown = {
+          type: "text",
+          text: "Well. The answer.",
+          textSignature: "sig-first",
+        };
+        gateway.replies = [{ events: [...replyEvents([shown]).slice(0, -1), done] }];
         const { content } = localHistory(await client.chat(model, [user("Go")]));
         const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
         expect(reply.content).toEqual([{ type: "text", text: "Well. The answer." }]);
@@ -2113,13 +2117,10 @@ describe("the chat provider", () => {
       it("keep their signature if the user stopped while late events already had the next answer", async () => {
         const first = { ...LOOP, textSignature: "sig-first" };
         const events: any[] = replyEvents([first]).slice(0, -1);
-        const end = {
+        const end = (block: Record<string, unknown>) => ({
           ...events.at(-1),
-          partial: {
-            ...events.at(-1).partial,
-            content: [{ ...ANSWER, text: "Hi." }],
-          },
-        };
+          partial: { ...events.at(-1).partial, content: [block] },
+        });
         // The next answer has a text where the first one has thinking.
         const content = [first, { type: "text", text: "" }];
         const thinking = ["thinking_start", "thinking_delta"].map((type) => ({
@@ -2129,7 +2130,8 @@ describe("the chat provider", () => {
           partial: { ...events.at(-1).partial, content: content },
         }));
 
-        for (const late of [[end], thinking]) {
+        // An empty text with the same signature is the same block.
+        for (const late of [[end({ ...ANSWER, text: "Hi." })], [end({ ...first, text: "" })], thinking]) {
           gateway.replies = [
             {
               events: [...events.slice(0, late === thinking ? undefined : -1), ...late],
