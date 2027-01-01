@@ -209,12 +209,14 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
  *
  * If there is a marker or a state from disk, it describes the whole reply. Without one, the
  * thinking parts of the Copilot harness are used. See `replay.ts` for why there are two ways.
+ * If these come from several replies that Copilot has merged, the message gets the origin
+ * of the last one.
  * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
   const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
   const content = state === undefined ? fromThinkingParts(parts) : inStateOrder(parts, state);
-  const last = state ?? parts.map(thinkingState).findLast((candidate) => candidate !== undefined);
+  const origin = state ?? parts.map(thinkingState).findLast((candidate) => candidate !== undefined);
 
   if (content.length === 0) {
     return undefined;
@@ -222,7 +224,7 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 
   return {
     timestamp: 0,
-    ...(last?.turn ?? FOREIGN_TURN),
+    ...(origin?.turn ?? FOREIGN_TURN),
     role: "assistant",
     content: content,
     usage: EMPTY_USAGE,
@@ -233,13 +235,15 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 /**
  * Rebuilds a message from the thinking parts of the Copilot harness.
  *
- * If OMP has discarded or moved blocks of a reply, one part has the state of the whole reply,
- * see `ResponseWriter.reportRearranged`.
+ * Usually, each of them has the state of one block, and `inPartOrder` does it all.
+ * But if OMP has discarded or moved blocks of a reply, one part has the state of the whole
+ * reply, see `ResponseWriter.reportRearranged`.
  * It comes after the text of the reply, and before its tool calls.
  *
  * Copilot can merge several replies into one message, and their texts into one part.
  * The state describes only one of them, so this reply is cut out and rebuilt by itself.
- * What comes before it and after it is rebuilt separately, in the same way.
+ * What comes before it and after it is rebuilt separately. Only what comes after it can
+ * have another state of a whole reply, because this is the first one.
  */
 function fromThinkingParts(parts: Parts): WireBlock[] {
   const states = parts.map(thinkingState);
@@ -265,20 +269,28 @@ function fromThinkingParts(parts: Parts): WireBlock[] {
   const text = textOf(before);
   const start = Math.max(0, text.length - state.textLength);
   const own = [new LanguageModelTextPart(text.slice(start)), ...after.filter(isOwnCall)];
-  let offset = 0;
-
-  for (const [index, part] of before.entries()) {
-    if (part instanceof LanguageModelTextPart) {
-      before[index] = new LanguageModelTextPart(part.value.slice(0, Math.max(0, start - offset)));
-      offset += part.value.length;
-    }
-  }
 
   return [
-    ...inPartOrder(before),
+    ...inPartOrder(withTextUpTo(before, start)),
     ...inStateOrder(own, state),
     ...fromThinkingParts(after.filter((part) => !isOwnCall(part))),
   ];
+}
+
+/**
+ * The same parts, but only with the first `length` characters of their text.
+ */
+function withTextUpTo(parts: Parts, length: number): Parts {
+  let remaining = length;
+  return parts.map((part) => {
+    if (!(part instanceof LanguageModelTextPart)) {
+      return part;
+    }
+
+    const value = part.value.slice(0, remaining);
+    remaining -= value.length;
+    return new LanguageModelTextPart(value);
+  });
 }
 
 /**
@@ -369,11 +381,12 @@ function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
 }
 
 /**
- * Rebuilds a reply from the thinking parts of the Copilot harness.
+ * Rebuilds replies whose thinking parts have the states of single blocks.
  *
- * There, the parts keep their order, and each block that must be preserved is attached to
- * a thinking part at its place. The same block can arrive twice if it grew while the
- * reply was streamed. Its last version is used, at the place of the first.
+ * The Copilot harness keeps the order of the parts, and the state of each block that it
+ * would lose is attached to a thinking part at its place. The same block can arrive twice
+ * if it grew while the reply was streamed. Its last version is used, at the place of the
+ * first.
  *
  * A state can also belong to a tool call, such as Gemini's signature. It comes before the
  * call, and is merged into it instead of becoming a block of its own.
