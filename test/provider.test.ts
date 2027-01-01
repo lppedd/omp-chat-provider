@@ -1761,7 +1761,7 @@ describe("the chat provider", () => {
         gateway.replies = [{ events: events, hang: true }];
         await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
         const history = [user("Go"), assistant(...user("Hm, wait. Two. \n\n").content), user("Next")];
-        expect((await replayed(history))[0].content).toEqual([{ ...second, text: "Two. \n\n" }]);
+        expect((await replayed(history))[0].content).toEqual([second]);
       });
 
       it("keep it if nothing else is left to send", async () => {
@@ -1847,6 +1847,34 @@ describe("the chat provider", () => {
         const shown = text(content);
         const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
         expect(reply.content.map((block: any) => block.text).join("")).toBe(shown);
+      });
+
+      it("keep all of it if OMP has changed one that was already shown", async () => {
+        const changed = { ...ANSWER, textSignature: "sig-text" };
+        const done = replyEvents([changed]).at(-1);
+        gateway.replies = [
+          { events: [...replyEvents([{ type: "text", text: "Well. The answer." }]).slice(0, -1), done] },
+        ];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
+        expect(reply.content).toEqual([{ type: "text", text: "Well. The answer." }]);
+      });
+
+      it("lack an empty one", async () => {
+        gateway.replies = [{ events: replyEvents([THINKING, { type: "text", text: "" }, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const [reply] = await replayed([user("Go"), assistant(...content), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual([THINKING, CALL]);
+      });
+
+      it("keep the signature of a blank one", async () => {
+        const blank = { type: "text", text: "\n\n", textSignature: "sig-text" };
+        gateway.replies = [{ events: replyEvents([THINKING, blank, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        // VS Code has left out the call, because it has no result.
+        const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+        const [reply] = await replayed([user("Go"), assistant(...withoutCall), user("Next")]);
+        expect(reply.content).toEqual([THINKING, blank]);
       });
 
       it("show nothing again if OMP moves thinking to the start", async () => {
@@ -2071,7 +2099,7 @@ describe("the chat provider", () => {
           [[THINKING, ANSWER], 5, "Hm, wait. ", discarded],
           [[REDACTED, ANSWER], 3, "Hm, wait. ", discarded],
           [[ANSWER], 3, "Hm, wait. ", discarded],
-          [[late], 2, "Hm, wait. \n\n", [THINKING, { ...discarded[1], text: "Hm, wait. \n\n" }]],
+          [[late], 2, "Hm, wait. \n\n", discarded],
         ] as const) {
           const events = attempts(discarded, [...answer]);
           gateway.replies = [{ events: events.slice(0, -1 - count), hang: true }];

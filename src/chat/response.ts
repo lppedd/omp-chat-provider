@@ -33,9 +33,10 @@ interface ShownBlock {
   readonly text: string;
 
   /**
-   * The length of all text that was passed on before this block.
+   * Only for text: the length of all text that was passed on before it. Missing if other
+   * text has arrived between two pieces of it, because it then has no single place.
    */
-  readonly start: number;
+  readonly start: number | undefined;
 }
 
 /**
@@ -152,7 +153,11 @@ export class ResponseWriter {
       entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
     const entries = state.entries.slice(0, state.entries.findLastIndex(isShownText) + 1);
     return entries.length === 0
-      ? this.lastStateWithText && this.abandonedState(this.lastStateWithText)
+      ? this.lastStateWithText && {
+          ...this.lastStateWithText,
+          textLength: this.textLength,
+          abandoned: true,
+        }
       : { ...state, entries: entries };
   }
 
@@ -160,52 +165,20 @@ export class ResponseWriter {
    * The state of everything in `entries`.
    */
   private stateOfAllBlocks(): ReplayState {
-    const movedTexts = this.findMovedTexts();
     const entries = [...this.entries.values()].map((entry) => {
-      const start = movedTexts.get(entry.index);
-      return start === undefined ? entry : { ...entry, block: { ...entry.block, start: start } };
+      const { text, start } = this.shown.get(entry.index) ?? { text: "", start: this.textLength };
+      // If OMP has changed a text that was already shown, VS Code shows another one, and
+      // `start` and `length` would cut out the wrong part of it.
+      const isWhole = entry.block["length"] === text.length;
+      return isWhole ? { ...entry, block: { ...entry.block, start: start } } : entry;
     });
     return withoutUndefined({
       reply: this.reply,
       chat: this.chat,
       turn: this.turn!,
       entries: entries.sort((a, b) => a.index - b.index),
-      discarded: this.discardedLength === 0 ? undefined : this.discardedLength,
+      textLength: this.textLength,
     });
-  }
-
-  /**
-   * The length of the text that OMP has discarded, see `forgetDiscarded`. It is all text that
-   * was passed on before the first one that is still part of the reply.
-   *
-   * If OMP has kept a text and discarded a later one, the later one isn't included. The lengths
-   * then don't add up, and `inStateOrder` sends all of the text. We know of no case in which
-   * OMP does this.
-   */
-  private get discardedLength(): number {
-    const texts = [...this.entries.values()].filter((entry) => entry.block.type === "text");
-    const starts = texts.map((entry) => this.shown.get(entry.index)?.start ?? this.textLength);
-    return Math.min(this.textLength, ...starts);
-  }
-
-  /**
-   * What `state` becomes if OMP has discarded its text and the new answer has none yet.
-   *
-   * The last entry is the last discarded text. If the new answer has begun with blank
-   * text, VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths
-   * add up. So the last text then gets the length of both.
-   */
-  private abandonedState(state: ReplayState): ReplayState {
-    const last = state.entries.at(-1)!;
-    const lengths = state.entries.slice(0, -1).map((entry) => Number(entry.block["length"] ?? 0));
-    const lastStart = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
-    const length = this.textLength - lastStart;
-    const extended = { ...last, block: { ...last.block, length: length } };
-    return {
-      ...state,
-      entries: state.entries.with(-1, extended),
-      abandoned: true,
-    };
   }
 
   /**
@@ -259,15 +232,19 @@ export class ResponseWriter {
       return;
     }
 
-    const text = this.shownText(index) + value;
-    const start = this.shown.get(index)?.start ?? this.textLength;
-    this.shown.set(index, { type: kind, text: text, start: start });
+    const { text, start } = this.shown.get(index) ?? { text: "", start: this.textLength };
+    const isNext = start !== undefined && start + text.length === this.textLength;
+    this.shown.set(index, {
+      type: kind,
+      text: text + value,
+      start: isNext ? start : undefined,
+    });
 
     if (kind === "text") {
       this.textLength += value.length;
       // What came with the start of the block stays, such as OpenAI's id and phase.
       const known = this.entries.get(index)?.block;
-      this.entries.set(index, toEntry({ ...known, type: kind, text: text }, index));
+      this.entries.set(index, toEntry({ ...known, type: kind, text: text + value }, index));
       this.report(new LanguageModelTextPart(value));
     } else if (this.endsWithThinking || value.trim() !== "") {
       // Without thinking right before them, VS Code would show line breaks as an empty group
@@ -361,8 +338,8 @@ export class ResponseWriter {
    * The others can still be the same.
    * `startIndex` is the place of the block that starts with this event, if one does.
    *
-   * VS Code can't take back the text, so the state has its length, see `discardedLength`.
-   * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
+   * VS Code can't take back the text. But the state has no entry for it, so `inStateOrder`
+   * leaves it out of later requests, as OMP does in its own history.
    */
   private forgetDiscarded(message: AssistantMessage, startIndex: number = Infinity): void {
     // Before anything is forgotten, because the new answer may never have any text.
@@ -419,31 +396,6 @@ export class ResponseWriter {
   }
 
   /**
-   * Finds where each text starts in what VS Code shows, by its place in the reply, if OMP has
-   * put them in another order. Otherwise their lengths are enough, and this finds nothing.
-   * OMP does it, for example, if the first answer of Gemini is blank and it asks again (tried
-   * with OMP's code).
-   *
-   * If the pieces of two texts have arrived mixed, a text doesn't have one place, so this
-   * finds nothing. `inStateOrder` then cuts the text by the lengths alone.
-   * It recognizes mixed texts by an end at which neither another text starts nor all of
-   * the text ends.
-   */
-  private findMovedTexts(): Map<number, number> {
-    const texts = [...this.shown].filter(([, block]) => block.type === "text").sort(([a], [b]) => a - b);
-    const starts = texts.map(([, block]) => block.start);
-    const isInOrder = starts.every((start, position) => position === 0 || start > starts[position - 1]!);
-    const ends = texts.map(([, block]) => block.start + block.text.length);
-    const isMixed = ends.some((end) => end !== this.textLength && !starts.includes(end));
-
-    if (isInOrder || isMixed) {
-      return new Map();
-    }
-
-    return new Map(texts.map(([index, block]) => [index, block.start]));
-  }
-
-  /**
    * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
    *
    * In the Copilot harness, each block has its own state at the place where it was passed on.
@@ -452,8 +404,7 @@ export class ResponseWriter {
    */
   private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      const state = { ...this.stateOfAllBlocks(), textLength: this.textLength };
-      this.reportThinking([], "reply", thinkingMetadata(state));
+      this.reportThinking([], "reply", thinkingMetadata(this.stateOfAllBlocks()));
     }
   }
 

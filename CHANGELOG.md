@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+> ⚠️ **Start new chats after this update, and don't go on with older ones.** In chats from version 0.8.1 or earlier, some models,
+> such as those of OpenAI and Google, may no longer be able to use what they were thinking before their earlier answers. Your next message
+> can also cost more, because the provider's prompt cache may no longer fit. All models still see your messages and the answers themselves.
+
 - In Local chats, the details of a model in the model picker show its prices as a table. It also has those for reading and writing the
   provider's prompt cache, and the higher ones that some models have for requests with a lot of input. The text above the prices
   no longer repeats context sizes that VS Code shows itself.

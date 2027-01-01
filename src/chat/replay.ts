@@ -45,14 +45,6 @@ const MARKER_PREFIX = "omp-chat-provider";
 export const PAYLOAD_PREFIX = "omp1.";
 
 /**
- * Comes before the payload in a thinking part that has the state of the whole reply, and not
- * that of one block.
- * Version 0.8.1 and older don't know it, so they ignore this part and use the states of the
- * blocks.
- */
-const WHOLE_REPLY_PREFIX = "reply:";
-
-/**
  * The largest state that is unpacked. It protects against compressed data that would fill
  * the memory.
  */
@@ -98,8 +90,8 @@ export interface ReplayEntry {
   /**
    * The block as `toEntry` has reduced it. A block of text has a `length` instead of its
    * `text`, and a tool call has neither `name` nor `arguments`.
-   * If OMP has put the texts of the reply in another order than VS Code shows them, each has
-   * a `start` too, see `ResponseWriter.findMovedTexts`.
+   * In the state of a whole reply, a text also has a `start`, its place in all of the text
+   * that VS Code shows. It is missing if the text isn't there in one piece.
    */
   readonly block: WireBlock;
 }
@@ -132,16 +124,9 @@ export interface ReplayState {
   readonly entries: ReplayEntry[];
 
   /**
-   * The length of the text at the start of the reply that OMP has discarded, but that VS
-   * Code still shows. `entries` doesn't have it. Missing if there is none.
-   */
-  readonly discarded?: number;
-
-  /**
-   * The length of all text that VS Code shows of the reply, including what is discarded.
-   * Only in a thinking part that has the state of the whole reply, see
-   * `ResponseWriter.reportWholeReply`. It is needed there, because Copilot can put the texts of
-   * several replies into one piece.
+   * The length of all text that VS Code shows of the reply, including what OMP has discarded
+   * and `entries` doesn't have. If it is another one now, VS Code has edited the text.
+   * Only in the state of a whole reply, and missing in that of a single block.
    */
   readonly textLength?: number;
 
@@ -263,7 +248,6 @@ function isReplayState(value: unknown): value is ReplayState {
     isRecord(value) &&
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
-    ["number", "undefined"].includes(typeof value["discarded"]) &&
     ["number", "undefined"].includes(typeof value["textLength"]) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
@@ -294,8 +278,7 @@ export function markerPart(state: ReplayState): LanguageModelDataPart {
  * keeps the field `encrypted_content`.
  */
 export function thinkingMetadata(state: ReplayState): { encrypted_content: string } {
-  const prefix = state.textLength === undefined ? "" : WHOLE_REPLY_PREFIX;
-  return { encrypted_content: prefix + encodeState(state) };
+  return { encrypted_content: encodeState(state) };
 }
 
 /**
@@ -323,6 +306,5 @@ export function markerState(part: unknown): ReplayState | undefined {
  * block, or that of the whole reply if it has a `textLength`.
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
-  const payload = isThinkingPart(part) ? part.metadata?.["encrypted_content"] : undefined;
-  return typeof payload === "string" ? decodeState(payload.replace(WHOLE_REPLY_PREFIX, "")) : undefined;
+  return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;
 }

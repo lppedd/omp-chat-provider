@@ -311,48 +311,38 @@ export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
  * Rebuilds a reply from a state that describes all its blocks.
  *
  * The state knows the order of the blocks and holds the reasoning, while the message
- * holds the text and the tool calls. The text arrives in one piece and is cut again at
- * the saved lengths, and at the saved `start` if OMP has moved a text.
+ * holds the text and the tool calls. The text arrives in one piece and is cut again by
+ * the saved `start` and `length` of each block.
+ * Text that OMP has discarded belongs to none, so the model doesn't read it again.
  * Tool calls that the state doesn't know are added at the end.
  */
 function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
   const blocks = state.entries.map((entry) => entry.block);
   const text = textOf(parts);
   const calls = new Map(callsOf(parts).map((part) => [comparableCallId(part.callId), part]));
-  const lengths = blocks.filter((block) => block.type === "text").map((block) => Number(block["length"]));
+  const texts = blocks.filter((block) => block.type === "text");
+  const cut = (block: WireBlock): string =>
+    text.slice(Number(block["start"]), Number(block["start"]) + Number(block["length"]));
 
-  // Text that OMP has discarded is left out, because the model should not read it again.
-  // But it stays if there is no other text and no tool call, because then nothing or only
-  // thinking would be left. This can happen although the reply had a tool call: VS Code
-  // can leave out a call that has no result.
-  const hasMore = text.slice(state.discarded).trim() !== "" || calls.size > 0;
-  const discarded = hasMore ? (state.discarded ?? 0) : 0;
-
-  // The lengths don't add up if VS Code has edited the text, or if discarded text stays.
-  // All cuts would then be wrong. In an edited text, nothing tells either where the
-  // discarded part ends, so all of the text stays.
-  const canCut = lengths.reduce((total, length) => total + length, discarded) === text.length;
-  const lastText = blocks.findLast((block) => block.type === "text");
+  // If VS Code has edited the text, all cuts would be wrong, so the text stays in one piece.
+  // It also does if nothing but blank text would be left of it and there is no tool call,
+  // because the model would then get an empty reply. This can happen although the reply had a
+  // tool call: VS Code can leave out a call that has no result.
+  const canCut =
+    text.length === state.textLength &&
+    texts.every((block) => block["start"] !== undefined) &&
+    (calls.size > 0 || texts.some((block) => cut(block).trim() !== "" || text.trim() === ""));
   const content: WireBlock[] = [];
-  // How much of the text has been used or left out.
-  let offset = canCut ? discarded : 0;
 
   for (const block of blocks) {
     if (block.type === "text" && canCut) {
-      const { length, start: movedStart, ...fields } = block;
-      const start = Number(movedStart ?? offset);
-      const value = text.slice(start, start + Number(length));
-      offset += value.length;
-
-      if (value.length > 0) {
-        content.push({ ...fields, text: value });
-      }
+      const { length: _length, start: _start, ...fields } = block;
+      content.push({ ...fields, text: cut(block) });
     } else if (block.type === "text") {
       // All of the text goes to the place of the last one. At that of the first one, the
       // message could end with thinking, which Claude doesn't accept.
-      if (block === lastText && text.length > 0) {
+      if (block === texts.at(-1)) {
         content.push({ type: "text", text: text });
-        offset = text.length;
       }
     } else if (block.type === "toolCall") {
       const id = comparableCallId(String(block["id"]));
@@ -368,16 +358,15 @@ function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
     }
   }
 
-  // If the state has no text, that of the message hasn't been used yet.
-  if (offset < text.length) {
-    content.push({ type: "text", text: text.slice(offset) });
+  if (!canCut && texts.length === 0) {
+    content.push({ type: "text", text: text });
   }
 
   for (const call of calls.values()) {
     content.push(toolCall(call));
   }
 
-  return content;
+  return content.filter((block) => block.type !== "text" || block["text"] !== "");
 }
 
 /**

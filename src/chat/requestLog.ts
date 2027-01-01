@@ -300,7 +300,7 @@ function droppedThinking(message: AssistantMessage): string {
 function hiddenData(entries: readonly ReplayEntry[]): string {
   const hidden = entries.flatMap((entry) => {
     if (entry.block.type === "text") {
-      const { length: _, ...rest } = entry.block;
+      const { length: _length, start: _start, ...rest } = entry.block;
       return Object.keys(rest).length > 1 ? [rest] : [];
     }
 
