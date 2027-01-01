@@ -45,6 +45,8 @@ export const PAYLOAD_PREFIX = "omp1.";
 /**
  * Comes before the payload in a thinking part that has the state of the whole reply, and not
  * that of one block.
+ * Version 0.8.1 and older don't know it, so they ignore this part and use the states of the
+ * blocks.
  */
 const WHOLE_REPLY_PREFIX = "reply:";
 
@@ -123,7 +125,7 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, only the block that is attached to it.
+   * In a thinking part, only the block that is attached to it, unless it has a `textLength`.
    */
   readonly entries: ReplayEntry[];
 
@@ -134,9 +136,10 @@ export interface ReplayState {
   readonly discarded?: number;
 
   /**
-   * The length of all text that VS Code shows of the reply, including what is discarded. Only
-   * in the state that `wholeReplyMetadata` adds, because Copilot can put the texts of several
-   * replies into one piece.
+   * The length of all text that VS Code shows of the reply, including what is discarded.
+   * Only in a thinking part that has the state of the whole reply, see
+   * `ResponseWriter.reportRearranged`. It is needed there, because Copilot can put the texts of
+   * several replies into one piece.
    */
   readonly textLength?: number;
 
@@ -286,16 +289,8 @@ export function markerPart(state: ReplayState): LanguageModelDataPart {
  * keeps the field `encrypted_content`.
  */
 export function thinkingMetadata(state: ReplayState): { encrypted_content: string } {
-  return { encrypted_content: encodeState(state) };
-}
-
-/**
- * The same for the state of a whole reply, which replaces those of its blocks, see
- * `ResponseWriter.reportRearranged`.
- * Version 0.8.1 and older don't know the prefix, and then use the states of the blocks.
- */
-export function wholeReplyMetadata(state: ReplayState): { encrypted_content: string } {
-  return { encrypted_content: WHOLE_REPLY_PREFIX + encodeState(state) };
+  const prefix = state.textLength === undefined ? "" : WHOLE_REPLY_PREFIX;
+  return { encrypted_content: prefix + encodeState(state) };
 }
 
 /**
@@ -319,19 +314,10 @@ export function markerState(part: unknown): ReplayState | undefined {
 }
 
 /**
- * The state attached to a thinking part, or `undefined` if there is none.
+ * The state attached to a thinking part, or `undefined` if there is none. It is that of one
+ * block, or that of the whole reply if it has a `textLength`.
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
-  return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;
-}
-
-/**
- * The state that `wholeReplyMetadata` has added to a thinking part, or `undefined` if the
- * part has none.
- */
-export function wholeReplyState(part: unknown): ReplayState | undefined {
   const payload = isThinkingPart(part) ? part.metadata?.["encrypted_content"] : undefined;
-  return typeof payload === "string" && payload.startsWith(WHOLE_REPLY_PREFIX)
-    ? decodeState(payload.slice(WHOLE_REPLY_PREFIX.length))
-    : undefined;
+  return typeof payload === "string" ? decodeState(payload.replace(WHOLE_REPLY_PREFIX, "")) : undefined;
 }

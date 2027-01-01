@@ -13,7 +13,7 @@ import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { addCodexItems } from "./codexHistory.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
-import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState, wholeReplyState } from "./replay.ts";
+import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -214,7 +214,7 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
   const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
   const content = state === undefined ? fromThinkingParts(parts) : inStateOrder(parts, state);
-  const last = state ?? parts.map((part) => wholeReplyState(part) ?? thinkingState(part)).findLast(Boolean);
+  const last = state ?? parts.map(thinkingState).findLast((candidate) => candidate !== undefined);
 
   if (content.length === 0) {
     return undefined;
@@ -234,20 +234,22 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
  * Rebuilds a message from the thinking parts of the Copilot harness.
  *
  * If OMP has discarded or moved blocks of a reply, one part has the state of the whole reply,
- * see `wholeReplyMetadata`. It comes after the text of the reply, and before its tool calls.
+ * see `ResponseWriter.reportRearranged`.
+ * It comes after the text of the reply, and before its tool calls.
  *
  * Copilot can merge several replies into one message, and their texts into one part.
  * The state describes only one of them, so this reply is cut out and rebuilt by itself.
  * What comes before it and after it is rebuilt separately, in the same way.
  */
 function fromThinkingParts(parts: Parts): WireBlock[] {
-  const wholeReply = parts.find((part) => wholeReplyState(part) !== undefined);
+  const states = parts.map(thinkingState);
+  const position = states.findIndex((candidate) => candidate?.textLength !== undefined);
+  const state = states[position];
 
-  if (wholeReply === undefined) {
+  if (state?.textLength === undefined) {
     return inPartOrder(parts);
   }
 
-  const state = wholeReplyState(wholeReply)!;
   const callIds = state.entries
     .filter((entry) => entry.block.type === "toolCall")
     .map((entry) => comparableCallId(String(entry.block["id"])));
@@ -255,13 +257,13 @@ function fromThinkingParts(parts: Parts): WireBlock[] {
     part instanceof LanguageModelToolCallPart && callIds.includes(comparableCallId(part.callId));
 
   // The state has all thinking of its reply, so the other parts of it aren't needed.
-  const others = parts.filter((part) => thinkingState(part)?.reply !== state.reply);
-  const before = others.slice(0, others.indexOf(wholeReply));
-  const after = others.slice(before.length + 1);
+  const isOther = (part: unknown): boolean => thinkingState(part)?.reply !== state.reply;
+  const before = parts.slice(0, position).filter(isOther);
+  const after = parts.slice(position + 1).filter(isOther);
 
   // The text of the reply is the last one before the state.
   const text = textOf(before);
-  const start = Math.max(0, text.length - (state.textLength ?? text.length));
+  const start = Math.max(0, text.length - state.textLength);
   const own = [new LanguageModelTextPart(text.slice(start)), ...after.filter(isOwnCall)];
   let offset = 0;
 

@@ -10,7 +10,7 @@ import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
 import { isThinkingPart, thinkingPart } from "./host.ts";
-import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry, wholeReplyMetadata } from "./replay.ts";
+import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
 
 /**
  * Shown when the output limit was reached in the middle of a tool call. Without it, the
@@ -441,7 +441,7 @@ export class ResponseWriter {
   private reportRearranged(message: AssistantMessage): void {
     if (this.harness === "Copilot" && this.isRearranged) {
       const state = { ...this.stateOf(message), textLength: this.textLength };
-      this.reportThinking([], "reply", wholeReplyMetadata(state));
+      this.reportThinking([], "reply", thinkingMetadata(state));
     }
   }
 

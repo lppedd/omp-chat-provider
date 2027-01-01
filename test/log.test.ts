@@ -429,6 +429,17 @@ describe("the log", () => {
       expect(client.logs.filter((entry) => entry.includes("missing 0)"))).toHaveLength(5);
       expect(client.logs.join("\n")).not.toContain("Thinking is missing");
     });
+
+    it("is not mentioned if OMP has discarded a text, and VS Code has returned the state of the whole reply", async () => {
+      const copilot = { ...CHAT, requestInitiator: "core" };
+      const discarded = replyEvents([{ type: "text", text: "Old. " }]).slice(0, -1);
+      gateway.replies = [{ events: [...discarded, ...replyEvents([TEXT])] }];
+      const parts = await client.chat(model, [user("Go")], copilot);
+      await client.store.clear();
+      await ask([TEXT], [user("Go"), copilotHistory(parts), user("Next")], copilot);
+      expect(line(2, "Earlier")).toContain("from VS Code 1, from disk 0, missing 0)");
+      expect(warnings()).toEqual([]);
+    });
   });
 
   describe("models that are missing", () => {
