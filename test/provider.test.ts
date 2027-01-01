@@ -2143,6 +2143,17 @@ describe("the chat provider", () => {
         }
       });
 
+      it("lack the signature of the next answer if late events had that from the start", async () => {
+        const events = (replyEvents([LOOP]) as any[]).slice(1, -1).map((event) => ({
+          ...event,
+          partial: { ...event.partial, content: [{ ...ANSWER, text: "Hi." }] },
+        }));
+        gateway.replies = [{ events: events, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user(LOOP.text).content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([LOOP]);
+      });
+
       it("keep a blank one if only thinking would be left", async () => {
         const blank = { type: "text", text: "\n\n" };
         gateway.replies = [{ events: attempts([blank], [THINKING, { type: "text", text: "" }, CALL]) }];

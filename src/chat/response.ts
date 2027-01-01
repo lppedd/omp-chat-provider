@@ -288,12 +288,21 @@ export class ResponseWriter {
 
       // While the reply is arriving, the message of a late event can already be the next
       // answer, see `isOutdated`. The text in it is then another one than the text that VS
-      // Code shows, whose entry must stay as it is.
+      // Code shows, whose entry must stay.
       const isOtherText = !isFinal && block.type === "text" && block["text"] !== this.shownText(index);
 
       if (block.type === "image") {
         this.reportImage(message, index);
-      } else if (block.type !== "toolCall" && !isOtherText) {
+      } else if (isOtherText) {
+        const signature = this.entries.get(index)?.block["textSignature"];
+
+        // If the event that started the shown text was already late, the entry has the
+        // signature of the other text. That doesn't fit, so only the text stays.
+        // An empty text proves nothing, because OMP can have emptied the same block.
+        if (block["text"] !== "" && block["textSignature"] === signature) {
+          this.entries.set(index, toEntry({ type: "text", text: this.shownText(index) }, index));
+        }
+      } else if (block.type !== "toolCall") {
         this.carry(block, index);
       }
     }
