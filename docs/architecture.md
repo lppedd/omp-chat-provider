@@ -146,7 +146,7 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
-- **In Copilot chats, discarded thinking doesn't go back either if the saved copy is missing** (`places` in `src/chat/replay.ts`). VS Code can't
+- **In Copilot chats, discarded thinking doesn't go back either if the saved copy is missing** (`remaining` in `src/chat/replay.ts`). VS Code can't
   take back its state, so each state tells which others still count (live). It only goes back if no state follows, for example if the new answer has no
   thinking. The discarded text always goes back then.
 - **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking

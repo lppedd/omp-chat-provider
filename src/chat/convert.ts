@@ -312,7 +312,7 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
  * There, the parts keep their order, and each block that must be preserved is attached to
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
- * The last state of a reply tells which of its blocks still exist, see `places`.
+ * The last state of a reply tells which of its blocks still exist, see `remaining`.
  *
  * A state can also belong to a tool call, such as Gemini's signature. It is then merged
  * into that call instead of becoming a block of its own.
@@ -330,7 +330,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       .filter((block) => block.type === "toolCall")
       .map((block) => [comparableCallId(String(block["id"])), block]),
   );
-  const places = new Map(known.map((state) => [state.reply, state.places]));
+  const remaining = new Map(known.map((state) => [state.reply, state.remaining]));
   const placed = new Set<string>();
   const content: WireBlock[] = [];
 
@@ -340,8 +340,9 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     for (const { index } of state?.entries ?? []) {
       const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
+      const isGone = remaining.get(state!.reply)?.includes(index) === false;
 
-      if (!placed.has(key) && block.type !== "toolCall" && places.get(state!.reply)?.includes(index) !== false) {
+      if (!placed.has(key) && !isGone && block.type !== "toolCall") {
         content.push(block);
       }
 

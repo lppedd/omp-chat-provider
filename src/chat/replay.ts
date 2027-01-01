@@ -120,10 +120,11 @@ export interface ReplayState {
 
   /**
    * Only in a thinking part: the places of all blocks up to then that have a state, without
-   * those that OMP has discarded or moved. The last one counts, see `inPartOrder`.
+   * those that OMP has discarded or moved. VS Code can't take back the states of these.
+   * The list in the last state of the reply counts, see `inPartOrder`.
    * Missing in replies of version 0.8.1 and older.
    */
-  readonly places?: readonly number[];
+  readonly remaining?: readonly number[];
 
   /**
    * The length of the text at the start of the reply that OMP has discarded, but that VS
@@ -247,7 +248,7 @@ function isReplayState(value: unknown): value is ReplayState {
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
     ["number", "undefined"].includes(typeof value["discarded"]) &&
-    (value["places"] === undefined || Array.isArray(value["places"])) &&
+    (value["remaining"] === undefined || Array.isArray(value["remaining"])) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&
