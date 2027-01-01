@@ -103,12 +103,6 @@ export class ResponseWriter {
   private isRearranged = false;
 
   /**
-   * Where the texts of the finished reply start in what VS Code shows, if OMP has put them in
-   * another order. Otherwise it is empty.
-   */
-  private movedTexts = new Map<WireBlock, number>();
-
-  /**
    * Where the reply comes from. OMP says it before the first text.
    */
   private turn: ReplayTurn | undefined;
@@ -152,37 +146,34 @@ export class ResponseWriter {
    * Blank text doesn't count, because OMP leaves it out for Claude (source).
    */
   get state(): ReplayState | undefined {
+    const state = this.stateOfAllBlocks();
+
     if (this.result !== undefined) {
-      return this.stateOf(this.result);
+      return state;
     }
 
     const isShownText = (entry: ReplayEntry): boolean =>
       entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
-    const sorted = [...this.entries.values()].sort((a, b) => a.index - b.index);
-    const entries = sorted.slice(0, sorted.findLastIndex(isShownText) + 1);
+    const entries = state.entries.slice(0, state.entries.findLastIndex(isShownText) + 1);
     return entries.length === 0
       ? this.discardedState && this.abandonedState(this.discardedState)
-      : this.stateWith(entries);
+      : { ...state, entries: entries };
   }
 
   /**
-   * The state of the finished reply.
+   * The state of everything in `entries`.
    */
-  private stateOf(message: AssistantMessage): ReplayState {
-    const entries = message.content.map((block, index) => {
-      const entry = toEntry(block, index);
-      const start = this.movedTexts.get(block);
+  private stateOfAllBlocks(): ReplayState {
+    const movedTexts = this.findMovedTexts();
+    const entries = [...this.entries.values()].map((entry) => {
+      const start = movedTexts.get(entry.index);
       return start === undefined ? entry : { ...entry, block: { ...entry.block, start: start } };
     });
-    return this.stateWith(entries.filter((entry) => entry.block.type !== "image"));
-  }
-
-  private stateWith(entries: ReplayEntry[]): ReplayState {
     return withoutUndefined({
       reply: this.reply,
       chat: this.chat,
       turn: this.turn!,
-      entries: entries,
+      entries: entries.sort((a, b) => a.index - b.index),
       discarded: this.discardedLength === 0 ? undefined : this.discardedLength,
     });
   }
@@ -413,13 +404,15 @@ export class ResponseWriter {
   }
 
   /**
-   * Finds `movedTexts`. OMP can put two texts in another order, for example if the first
-   * answer of Gemini is blank and OMP asks again (tried with OMP's code).
+   * Finds where each text starts in what VS Code shows, by its place in the reply, if OMP has
+   * put them in another order. Otherwise their lengths are enough, and this finds nothing.
+   * OMP does it, for example, if the first answer of Gemini is blank and it asks again (tried
+   * with OMP's code).
    *
    * If the pieces of two texts have arrived mixed, a text doesn't have one place, so this
    * finds nothing. `inStateOrder` then cuts the text by the lengths alone.
    */
-  private findMovedTexts(message: AssistantMessage): Map<WireBlock, number> {
+  private findMovedTexts(): Map<number, number> {
     const texts = [...this.shown].filter(([, block]) => block.type === "text").sort(([a], [b]) => a - b);
     const starts = texts.map(([, block]) => block.start);
     const isInOrder = starts.every((start, position) => position === 0 || start > starts[position - 1]!);
@@ -427,9 +420,7 @@ export class ResponseWriter {
       .map(([, block]) => block.start + block.text.length)
       .every((end) => end === this.textLength || starts.includes(end));
 
-    return new Map(
-      isInOrder || !isInOnePiece ? [] : texts.map(([index, block]) => [message.content[index]!, block.start]),
-    );
+    return new Map(isInOrder || !isInOnePiece ? [] : texts.map(([index, block]) => [index, block.start]));
   }
 
   /**
@@ -438,9 +429,9 @@ export class ResponseWriter {
    * In the Copilot harness, each block has its own state at the place where it was passed on.
    * VS Code can't take these back or move them, so they would be wrong now.
    */
-  private reportRearranged(message: AssistantMessage): void {
+  private reportRearranged(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      const state = { ...this.stateOf(message), textLength: this.textLength };
+      const state = { ...this.stateOfAllBlocks(), textLength: this.textLength };
       this.reportThinking([], "reply", thinkingMetadata(state));
     }
   }
@@ -452,7 +443,7 @@ export class ResponseWriter {
     for (const [index, block] of message.content.entries()) {
       if (block.type === "toolCall") {
         // The state comes first, because the Agent Host replays parts in this order.
-        this.carry(block, index);
+        this.reportState(this.entries.get(index)!);
         this.report(
           new LanguageModelToolCallPart(
             String(block["id"]),
@@ -477,13 +468,19 @@ export class ResponseWriter {
     this.followMoves(reply);
     this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
-    this.movedTexts = this.findMovedTexts(reply);
 
     if (note !== undefined) {
       this.show("text", reply.content.length, note);
     }
 
-    this.reportRearranged(message);
+    // The state of the whole reply needs the tool calls, but must come before them.
+    for (const [index, block] of message.content.entries()) {
+      if (block.type === "toolCall") {
+        this.entries.set(index, toEntry(block, index));
+      }
+    }
+
+    this.reportRearranged();
     this.reportCalls(message);
 
     if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
@@ -500,8 +497,7 @@ export class ResponseWriter {
   }
 
   /**
-   * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
-   * a thinking part without text, mainly for the Copilot harness. This happens again if the
+   * Remembers the state of a complete block, and passes it on. This happens again if the
    * block has changed since, or has another place now.
    */
   private carry(block: WireBlock, index: number): void {
@@ -509,10 +505,20 @@ export class ResponseWriter {
     const isNew = !isDeepStrictEqual(this.entries.get(index), entry);
     this.entries.set(index, entry);
 
-    if (isNew && isOpaque(block)) {
+    if (isNew) {
+      this.reportState(entry);
+    }
+  }
+
+  /**
+   * Attaches the state of a block to a thinking part without text, mainly for the Copilot
+   * harness, if VS Code would lose it otherwise.
+   */
+  private reportState(entry: ReplayEntry): void {
+    if (isOpaque(entry.block)) {
       this.reportThinking(
         this.invisibleText(),
-        index,
+        entry.index,
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,

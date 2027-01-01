@@ -97,7 +97,7 @@ export interface ReplayEntry {
    * The block as `toEntry` has reduced it. A block of text has a `length` instead of its
    * `text`, and a tool call has neither `name` nor `arguments`.
    * If OMP has put the texts of the reply in another order than VS Code shows them, each has
-   * a `start` too, see `ResponseWriter.movedTexts`.
+   * a `start` too, see `ResponseWriter.findMovedTexts`.
    */
   readonly block: WireBlock;
 }
