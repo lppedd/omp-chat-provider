@@ -463,17 +463,17 @@ export class ResponseWriter {
    * because VS Code would only show an empty answer.
    */
   private finish(reply: AssistantMessage): void {
-    const note = isCutOff(reply) ? cutOffNote(reply, this.ownLimit) : undefined;
-    const message = note === undefined ? reply : withNote(reply, note);
-    // This needs the reply as it came, because `shown` and `entries` go by the positions
-    // of its blocks. Without the tool calls, the blocks after them have others.
     this.followMoves(reply);
     this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
+    const note = cutOffNote(reply, this.ownLimit);
 
     if (note !== undefined) {
       this.show("text", reply.content.length, note);
     }
+
+    // From here on, the blocks can have other positions, because the note replaces tool calls.
+    const message = note === undefined ? reply : withNote(reply, note);
 
     // The state of the whole reply needs the tool calls, but must come before them.
     for (const [index, block] of message.content.entries()) {
@@ -630,10 +630,15 @@ function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
 }
 
 /**
- * The note for a reply that was cut off at the output limit. Returns `undefined` if it
- * needs none, because the caller wanted it short or it has no text that could look finished.
+ * The note for a reply that was cut off at the output limit. Returns `undefined` if the
+ * reply is complete, if the caller wanted it short, or if it has no text that could look
+ * finished.
  */
 function cutOffNote(reply: AssistantMessage, ownLimit: boolean): string | undefined {
+  if (!isCutOff(reply)) {
+    return undefined;
+  }
+
   if (reply.content.some((block) => block.type === "toolCall")) {
     return `\n\n${CUT_CALL_NOTE}`;
   }
