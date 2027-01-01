@@ -100,6 +100,9 @@ reason. It was tried by hand with a scripted ChatGPT behind a proxy, in both har
 Text that OMP has discarded, because the model repeated itself, a text turned out to be thinking or the connection to ChatGPT broke. It was
 tried by hand with the real gateway and scripted providers, in both harnesses of a real VS Code.
 
+Blocks that OMP has moved in the finished reply, and line breaks that arrive after the answer. Both were tried by hand with a scripted Devin
+behind CLIProxyAPI, in both harnesses of a real VS Code.
+
 OMP itself drops redacted thinking for any endpoint other than the official one (`wrapLeakedThinkingStream`), so the scripted API cannot
 cover it.
 
@@ -123,6 +126,7 @@ No test covers these in a real VS Code. They worked when they were last tried, s
 | Which copy belongs to which reply       | A chat in Ask mode, also one that was in Agent mode before, with Claude and with Grok: later requests contain the thinking of all replies that they show                                                                                                                                                                                                                                                                                                                                           |
 | Forked Copilot chats                    | Fork a chat with `/fork`, and the fork again, with Claude and with a GPT model, and then restart VS Code: later requests contain the thinking of all replies                                                                                                                                                                                                                                                                                                                                       |
 | Replies that are stopped                | Stop a reply of Claude and of a GPT model while its text arrives, in Agent and in Ask mode: later requests that have its text also contain its thinking                                                                                                                                                                                                                                                                                                                                            |
+| How thinking is shown                   | Replies with several blocks of thinking, with thinking that has no text, and with line breaks after the answer, in both harnesses: no empty line or group appears, and the answer is there once. The same after a restart. `npm run test:vscode` only checks that blocks in a row are one group in Local                                                                                                                                                                                           |
 | Errors of a provider                    | A scripted 429 with a wait: chats in both harnesses say when to try again                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Not tried
