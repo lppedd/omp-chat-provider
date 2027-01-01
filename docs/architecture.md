@@ -226,9 +226,7 @@ such reply on. How likely a case is, is our guess.
   the signatures of their text don't, and several texts become one (tried by reading such replies with the new code). In Copilot chats, this only
   concerns those that are found with their saved copy.
 - **Replies that version 0.7.0 saved** (both harnesses), because it didn't save what came before them, and nothing else proves that a copy
-  belongs to a reply. So they are treated as if their copies were gone. Only in open Copilot chats, the signatures of text still come from such a
-  copy, if the reply has thinking, which carries its id. Even then, they are missing for replies that follow a tool call, and for those of
-  OpenAI's models that have one, because 0.7.0 gave their files other names (source).
+  belongs to a reply. So they are treated as if their copies were gone.
 
 **Rare:**
 

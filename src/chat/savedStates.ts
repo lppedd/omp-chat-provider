@@ -83,7 +83,7 @@ export async function saveState(
  * it restarts, and then sends the markers from before it, but not those from after it (live).
  *
  * If a message carries the reasoning of several replies, no saved state describes it, so
- * it gets none, and `inPartOrder` uses what is there.
+ * it gets none, and `fromThinkingParts` uses what is there.
  */
 export async function restoreStates(
   messages: readonly LanguageModelChatRequestMessage[],

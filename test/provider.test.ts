@@ -1951,11 +1951,31 @@ describe("the chat provider", () => {
           { type: "thinking", thinking: "Look" },
           { type: "thinking", thinking: "Look first" },
         ];
-        const done = replyEvents([long, ANSWER, short]).at(-1);
-        gateway.replies = [{ events: replyEvents([ANSWER, short, long]).with(-1, done) }];
-        const parts = await client.chat(model, [user("Go")]);
-        expect(text(parts)).toBe(ANSWER.text);
-        expect(shownThinking(parts)).toBe("LookLook first");
+
+        for (const [first, last] of [
+          [short, long],
+          [long, short],
+        ]) {
+          const done = replyEvents([last!, ANSWER, first!]).at(-1);
+          gateway.replies = [{ events: replyEvents([ANSWER, first!, last!]).with(-1, done) }];
+          const parts = await client.chat(model, [user("Go")]);
+          expect(text(parts)).toBe(ANSWER.text);
+          expect(shownThinking(parts)).toBe(first!.thinking + last!.thinking);
+        }
+      });
+
+      it("send the state of the whole reply only in Copilot chats", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER]).at(-1);
+
+        for (const [initiator, count] of [
+          ["core", 1],
+          ["github.copilot-chat", 0],
+        ] as const) {
+          gateway.replies = [{ events: replyEvents([ANSWER, hidden]).with(-1, done) }];
+          const parts = await client.chat(model, [user("Go")], { requestInitiator: initiator });
+          expect(parts.filter((part) => thinkingState(part)?.textLength !== undefined)).toHaveLength(count);
+        }
       });
 
       it("keep moved thinking in Copilot chats if a tool call has its place now, even without a saved copy", async () => {
@@ -2075,6 +2095,17 @@ describe("the chat provider", () => {
         const parts = await client.chat(model, [user("Go")]);
         expect(text(parts)).toBe(ANSWER.text);
         expect(shownThinking(parts).trim()).toBe("Let me");
+      });
+
+      it("show the new answer only once if a late event is about a place that it hasn't reached yet", async () => {
+        const old = replyEvents([{ type: "thinking", thinking: "Hm" }, LOOP, CALL]).slice(0, -1);
+        const answer: any[] = replyEvents([THINKING, ANSWER]);
+        const begun = { ...answer.at(-1).message, content: [THINKING] };
+        const late = old.map((event: any) => (event.contentIndex === 2 ? { ...event, partial: begun } : event));
+        gateway.replies = [{ events: [...late, ...answer] }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(LOOP.text + ANSWER.text);
+        expect(shownThinking(parts).replace(/\s+/g, " ").trim()).toBe("HmLook first.");
       });
 
       it("have another id for new thinking than for the discarded one at the same place", async () => {
