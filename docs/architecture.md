@@ -86,7 +86,8 @@ explains much of what follows.
 - **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This happens if a reply has a text and then
   a tool call: its own thinking loses the time, and usually that of the next reply too. Copilot's runtime splits such a reply into two messages, one
   with the text and one with the call. VS Code only compares the last one with what it has measured. That one has no text, so VS Code saves
-  nothing, and adds the next reply to what it has already measured (source). We can't prevent this, because the text is already shown
+  nothing, and adds the next reply to what it has already measured (source). This is
+  [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. We can't prevent it, because the text is already shown
   when the call comes. A line break after the call would save the time of the next reply, but VS Code then no longer groups the calls
   (live). With an empty string in the part before the call, the next reply kept its time too, but only together with an empty group (live).
 - **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
