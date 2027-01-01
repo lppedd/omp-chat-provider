@@ -85,10 +85,11 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * Grows with everything that OMP discards, so that new thinking gets another id than the
-   * old one at the same place, see `reportThinking`.
+   * How many blocks OMP has discarded, so that new thinking gets another id than the old one
+   * at the same place, see `reportThinking`.
+   * A block that is in both `entries` and `shown` counts twice, which doesn't matter for this.
    */
-  private discards = 0;
+  private discardedBlocks = 0;
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -303,14 +304,14 @@ export class ResponseWriter {
     for (const [index, entry] of this.entries) {
       if (isDiscarded(index, entry.block.type)) {
         this.entries.delete(index);
-        this.discards++;
+        this.discardedBlocks++;
       }
     }
 
     for (const [index, block] of this.shown) {
       if (isDiscarded(index, block.type)) {
         this.shown.delete(index);
-        this.discards++;
+        this.discardedBlocks++;
       }
     }
 
@@ -454,7 +455,7 @@ export class ResponseWriter {
    * show the new thinking right after the last word of the old one at the same place.
    */
   private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${index}_${this.discards}`;
+    const id = `rs_omp_${this.reply}_${index}_${this.discardedBlocks}`;
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
