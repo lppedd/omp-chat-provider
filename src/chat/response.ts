@@ -91,6 +91,12 @@ export class ResponseWriter {
   } = { id: "", entries: [] };
 
   /**
+   * In Copilot chats, a state that still has to be passed on, and the id of its thinking, see
+   * `reportHeldState`.
+   */
+  private heldState: { readonly id: string; readonly state: ReplayState } | undefined;
+
+  /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
@@ -233,6 +239,7 @@ export class ResponseWriter {
       return;
     }
 
+    this.reportHeldState();
     const isEmpty = isThinkingPart(part) && part.value.length === 0;
 
     // Only in Local chats, an empty part ends the thinking before it, see `invisibleText`.
@@ -571,8 +578,35 @@ export class ResponseWriter {
     const earlier = this.lastThinking.id === id ? this.lastThinking.entries : [];
     const entries = entry === undefined ? earlier : [...earlier, entry];
     this.lastThinking = { id: id, entries: entries };
-    const metadata = entry && thinkingMetadata({ reply: this.reply, turn: this.turn!, entries: entries });
-    this.report(thinkingPart(value, id, metadata));
+    const state = entry && { reply: this.reply, turn: this.turn!, entries: entries };
+
+    if (state === undefined || this.harness !== "Copilot") {
+      this.report(thinkingPart(value, id, state && thinkingMetadata(state)));
+      return;
+    }
+
+    // A state with the same id replaces the held one, because it has the same blocks and more.
+    if (this.heldState?.id !== id) {
+      this.reportHeldState();
+    }
+
+    this.heldState = { id: id, state: state };
+  }
+
+  /**
+   * In Copilot chats, passes on the state of the last thinking, if that hasn't happened yet.
+   *
+   * The Agent Host only needs the last state of each id. If a reply has many hidden blocks in
+   * a row, the others would be much more data, because each has all earlier blocks.
+   * So a state waits until the next part is passed on, or until the reply is stopped or fails.
+   */
+  reportHeldState(): void {
+    const held = this.heldState;
+
+    if (held !== undefined) {
+      this.heldState = undefined;
+      this.report(thinkingPart(this.invisibleText(), held.id, thinkingMetadata(held.state)));
+    }
   }
 
   /**

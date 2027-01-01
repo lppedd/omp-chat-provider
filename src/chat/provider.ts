@@ -207,6 +207,11 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       this.quotas.requestUpdate();
     } catch (error) {
+      // The thinking that is already complete is as valid as in a finished reply.
+      // If the user has stopped the reply, VS Code ignores this part (source, VS Code 1.151.1).
+      // Nothing is lost then, because Copilot doesn't send such a reply again (live).
+      writer?.reportHeldState();
+
       if (token.isCancellationRequested) {
         log.cancelled(await save());
         return;

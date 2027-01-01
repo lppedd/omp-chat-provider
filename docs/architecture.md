@@ -86,6 +86,10 @@ explains much of what follows.
 - **In Copilot chats, a state right after thinking gets the id of this thinking**, even if it belongs to another block (`reportState` in
   `src/chat/response.ts`). The Agent Host joins parts with the same id and only keeps the last state (source), so that one has the blocks of the
   earlier ones too. With an id of its own, the state would cost the time of the thinking, see the next point (live).
+- **In Copilot chats, a state waits for the next part** (`reportHeldState`), or for the end of a stopped or failed reply. So only the last of several
+  states in a row is sent. Otherwise, 50 hidden blocks of 30 KB in a row would be 38 MB instead of 1.5 MB, because each state has all earlier
+  ones (tried with scripted replies). We expect only a few in a row. After a stop, VS Code ignores the waiting state (source), but Copilot doesn't
+  send such a reply again anyway (live).
 - **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This is
   [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. Copilot's runtime splits a reply into several messages if a tool call
   follows a text, and for each part of thinking with another id. VS Code only compares the last message with what it has measured. So the

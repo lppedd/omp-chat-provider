@@ -204,9 +204,10 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // One for each block except the text. The start of the tool call has ended the thinking.
-      const alone = Array.isArray(end) ? end : "";
-      expect(ends).toEqual([alone, end, end, end, alone, end, alone, alone]);
+      // In the Copilot harness, a state right after thinking replaces the one before it.
+      // In the others, each block except the text has one, and the start of the tool call has
+      // ended the thinking.
+      expect(ends).toEqual(Array.isArray(end) ? [end, end, end, end, end, end] : ["", end, end, end, "", end, "", ""]);
     });
 
     it("joins what follows thinking with it in the Copilot harness, which otherwise loses the time", async () => {
@@ -221,6 +222,41 @@ describe("the chat provider", () => {
       await client.chat(model, [user("Go"), reply, ...calls.map((call) => toolResult(call.id, "x"))]);
       expect(sent()[1].context.messages[1].content).toEqual(content);
     });
+
+    it.each(["finished", "failed", "stopped"])(
+      "sends the states of hidden blocks in a row only once in the Copilot harness, also for a %s reply",
+      async (ending) => {
+        const hidden = ["1", "2", "3"].map((signature) => ({
+          type: "thinking",
+          thinking: "",
+          thinkingSignature: signature,
+        }));
+        const content = [THINKING, ...hidden];
+        const events = replyEvents(content).slice(0, -1);
+        gateway.replies = [
+          {
+            finished: { events: replyEvents([...content, { type: "text", text: "Done." }]) },
+            failed: {
+              events: [
+                ...events,
+                {
+                  type: "error",
+                  reason: "error",
+                  error: { errorMessage: "Overloaded" },
+                },
+              ],
+            },
+            stopped: { events: events, hang: true },
+          }[ending]!,
+        ];
+        const parts: Parameters<typeof client.chat>[4] = [];
+        const token = ending === "stopped" ? stopSoon() : undefined;
+        const reply = client.chat(model, [user("Go")], { requestInitiator: "core" }, token, parts);
+        await (ending === "failed" ? expect(reply).rejects.toThrow("Overloaded") : reply);
+        const states = parts.flatMap((part) => thinkingState(part) ?? []);
+        expect(states.map((state) => state.entries.map((entry) => entry.block))).toEqual([content]);
+      },
+    );
 
     it("keeps all joined states in the Copilot harness if the first block changes after an image", async () => {
       const changed = { ...THINKING, thinkingSignature: "new signature" };
