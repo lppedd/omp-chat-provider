@@ -189,12 +189,11 @@ describe("the chat provider", () => {
       }
     }
 
-    // The start of the tool call has ended the thinking in the Local harness.
     it.each([
-      ["a blank line in the Local harness", "github.copilot-chat", "\n\n", "", ""],
-      ["an empty part in the Copilot harness", "core", "", [], ""],
-      ["an empty part for other extensions", "someone.else", "", "", ""],
-    ])("ends a block right after other thinking with %s", async (_name, initiator, joined, alone, beforeCall) => {
+      ["a blank line in the Local harness, but only after other thinking", "github.copilot-chat", "\n\n"],
+      ["an empty list in the Copilot harness", "core", []],
+      ["an empty part for other extensions", "someone.else", ""],
+    ])("ends a block of thinking with %s", async (_name, initiator, end) => {
       const signed = { ...CALL, thoughtSignature: "gemini-sig" };
       const content = [
         ...[REDACTED, THINKING, REDACTED, THINKING, { type: "text", text: "Reading." }],
@@ -205,13 +204,48 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // One for each block except the text.
-      expect(ends).toEqual([alone, joined, joined, joined, alone, joined, beforeCall, alone]);
+      // One for each block except the text. The start of the tool call has ended the thinking.
+      const alone = Array.isArray(end) ? end : "";
+      expect(ends).toEqual([alone, end, end, end, alone, end, alone, alone]);
+    });
+
+    it("joins what follows thinking with it in the Copilot harness, which otherwise loses the time", async () => {
+      const calls = ["call_1", "call_2"].map((id) => ({ ...CALL, id: id, thoughtSignature: `signature of ${id}` }));
+      const content = [THINKING, REDACTED, ...calls];
+      gateway.replies = [{ events: replyEvents(content) }, textReply("Next")];
+      const parts = await client.chat(model, [user("Go")], { tools: [TOOL], requestInitiator: "core" });
+      const reply = copilotHistory(parts);
+      const thinking = reply.content.filter((part) => part instanceof LanguageModelThinkingPart);
+      expect(reply.content.map((part) => thinking.indexOf(part as LanguageModelThinkingPart))).toEqual([0, -1, 1, -1]);
+      expect(thinking.map((part) => String(part.value))).toEqual([THINKING.thinking, ""]);
+      await client.chat(model, [user("Go"), reply, ...calls.map((call) => toolResult(call.id, "x"))]);
+      expect(sent()[1].context.messages[1].content).toEqual(content);
+    });
+
+    it("keeps all joined states in the Copilot harness if the first block changes after an image", async () => {
+      const changed = { ...THINKING, thinkingSignature: "new signature" };
+      const image = { type: "image", data: "cG5n", mimeType: "image/png" };
+      const answer = { type: "text", text: "Done." };
+      const { message } = replyEvents([changed, REDACTED, image, answer]).at(-1) as any;
+      const early = replyEvents([THINKING, REDACTED]).slice(0, -1);
+      const late = [
+        {
+          type: "image_end",
+          contentIndex: 2,
+          partial: { ...message, content: [THINKING, REDACTED, image] },
+        },
+        { type: "thinking_end", contentIndex: 0, partial: message },
+        { type: "done", message: message },
+      ];
+      gateway.replies = [{ events: [...early, ...late] }, textReply("Next")];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
+      await client.chat(model, [user("Go"), copilotHistory(parts), user("Next")]);
+      expect(sent()[1].context.messages[1].content).toEqual([changed, REDACTED, answer]);
     });
 
     it.each([
       ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
-      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
+      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", []]],
     ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
       // The second call has no thinking right before it, so nothing more is sent for it.
       const events = replyEvents([THINKING, CALL, { ...CALL, id: "call_2" }]);

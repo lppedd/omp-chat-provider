@@ -120,14 +120,14 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, only the block that is attached to it, unless it has a `textLength`.
+   * In a thinking part, only the blocks that are attached to it, unless it has a `textLength`.
    */
-  readonly entries: ReplayEntry[];
+  readonly entries: readonly ReplayEntry[];
 
   /**
    * The length of all text that VS Code shows of the reply, including what OMP has discarded
    * and `entries` doesn't have. If it is another one now, VS Code has edited the text.
-   * Only in the state of a whole reply, and missing in that of a single block.
+   * Only in the state of a whole reply, and missing in that of single blocks.
    */
   readonly textLength?: number;
 

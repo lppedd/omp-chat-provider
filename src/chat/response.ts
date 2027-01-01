@@ -82,6 +82,15 @@ export class ResponseWriter {
   private endsWithThinking = false;
 
   /**
+   * The id of the last thinking that was passed on, and the blocks whose states were
+   * attached to it so far, see `reportState`.
+   */
+  private lastThinking: {
+    readonly id: string;
+    readonly entries: readonly ReplayEntry[];
+  } = { id: "", entries: [] };
+
+  /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
@@ -89,7 +98,7 @@ export class ResponseWriter {
 
   /**
    * How many blocks of thinking OMP has discarded after they were shown, so that new thinking
-   * gets another id than the old one at the same place, see `reportThinking`.
+   * gets another id than the old one at the same place, see `thinkingId`.
    */
   private discardedBlocks = 0;
 
@@ -254,7 +263,8 @@ export class ResponseWriter {
       // Without thinking right before them, VS Code would show line breaks as an empty group
       // (live, VS Code 1.151.1). OMP adds two when it learns that a part of the thinking is
       // complete, and that can be after the answer.
-      this.reportThinking(value, index);
+      this.noteThinking(this.thinkingId(index));
+      this.reportThinking(value, this.lastThinking.id);
     }
   }
 
@@ -316,7 +326,7 @@ export class ResponseWriter {
       // The tool call itself is only passed on at the end, and its input can take long.
       // Until then, VS Code would show the thinking as still going on. An empty part ends it
       // (live, VS Code 1.151.1).
-      this.reportThinking("", end);
+      this.reportThinking("", this.thinkingId(end));
     }
   }
 
@@ -424,7 +434,7 @@ export class ResponseWriter {
    */
   private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      this.reportThinking([], "reply", thinkingMetadata(this.stateOfAllBlocks()));
+      this.reportThinking([], this.thinkingId("reply"), thinkingMetadata(this.stateOfAllBlocks()));
     }
   }
 
@@ -505,19 +515,35 @@ export class ResponseWriter {
   /**
    * Attaches the state of a block to a thinking part without text, mainly for the Copilot
    * harness, if VS Code would lose it otherwise.
+   *
+   * In Copilot chats, it is attached to the thinking right before it, if there is any, even if
+   * that is another block. Otherwise, Copilot would split the reply there, and VS Code would
+   * lose the time of the thinking once the chat is reopened (live, VS Code 1.151.1).
    */
   private reportState(entry: ReplayEntry): void {
     if (isOpaque(entry.block)) {
+      const followsThinking = this.harness === "Copilot" && this.endsWithThinking;
+      this.noteThinking(followsThinking ? this.lastThinking.id : this.thinkingId(entry.index), entry);
       this.reportThinking(
         this.invisibleText(),
-        entry.index,
+        this.lastThinking.id,
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
-          entries: [entry],
+          entries: this.lastThinking.entries,
         }),
       );
     }
+  }
+
+  /**
+   * Updates `lastThinking`, right before thinking with this id is passed on. The Agent Host
+   * joins neighboring parts with the same id, and only keeps the last state. So each state
+   * also has the blocks of the earlier ones.
+   */
+  private noteThinking(id: string, ...entries: ReplayEntry[]): void {
+    const earlier = this.lastThinking.id === id ? this.lastThinking.entries : [];
+    this.lastThinking = { id: id, entries: [...earlier, ...entries] };
   }
 
   /**
@@ -525,12 +551,10 @@ export class ResponseWriter {
    * it (all live, VS Code 1.151.1).
    */
   private invisibleText(): string | string[] {
-    // Right after other thinking, an empty text stays in the same group. Copilot adds line breaks
-    // to it, and only thanks to these, VS Code keeps the time of the next reply's thinking when
-    // the chat is reopened.
-    // Anywhere else, these line breaks can appear as an empty group. An empty list doesn't.
+    // Even an empty text appears as an empty group if the reply already had other thinking
+    // or another state. An empty list doesn't.
     if (this.harness === "Copilot") {
-      return this.endsWithThinking ? "" : [];
+      return [];
     }
 
     // In Local chats, the thinking after an empty part is a new group, so each block would be
@@ -542,13 +566,19 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
-   * start with `rs`, and joins neighboring parts with the same id.
+   * The id for the thinking or the state of the block at `place`. The Agent Host only keeps ids
+   * that start with `rs`, and joins neighboring parts with the same id.
    * So once a block was discarded, the next ones get other ids. Otherwise, Copilot would
    * show the new thinking right after the last word of the old one at the same place.
    */
-  private reportThinking(value: string | string[], place: number | "reply", metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${place}_${this.discardedBlocks}`;
+  private thinkingId(place: number | "reply"): string {
+    return `rs_omp_${this.reply}_${place}_${this.discardedBlocks}`;
+  }
+
+  /**
+   * Passes on thinking, if this version of VS Code has parts for it.
+   */
+  private reportThinking(value: string | string[], id: string, metadata?: Record<string, unknown>): void {
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
