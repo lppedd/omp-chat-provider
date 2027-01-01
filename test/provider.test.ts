@@ -1735,6 +1735,15 @@ describe("the chat provider", () => {
         expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
       });
 
+      it("lack it if it was thinking, although OMP keeps the text after it", async () => {
+        const content = [{ type: "thinking", thinking: LOOP.text }, ANSWER];
+        const events = replyEvents([LOOP, ANSWER]).with(-1, replyEvents(content).at(-1));
+        gateway.replies = [{ events: events }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect(text(parts)).toBe("Hm, wait. The answer.");
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
+      });
+
       it("lack it if the message is already empty when the text ends", async () => {
         const [start, ...events] = replyEvents([LOOP]).slice(0, -1) as Array<{ partial: object }>;
         const end = {

@@ -68,11 +68,6 @@ export class ResponseWriter {
   private textLength = 0;
 
   /**
-   * How much of that text OMP has discarded, see `forgetDiscarded`.
-   */
-  private discardedLength = 0;
-
-  /**
    * The last state that had a text.
    * It is needed if OMP discards that text, and the user stops the reply before the new
    * answer has any, because VS Code then has only the discarded one.
@@ -176,6 +171,20 @@ export class ResponseWriter {
       entries: entries.sort((a, b) => a.index - b.index),
       discarded: this.discardedLength === 0 ? undefined : this.discardedLength,
     });
+  }
+
+  /**
+   * The length of the text that OMP has discarded, see `forgetDiscarded`. It is all text that
+   * was passed on before the first one that is still part of the reply.
+   *
+   * If OMP has kept a text and discarded a later one, the later one isn't included. The lengths
+   * then don't add up, and `inStateOrder` sends all of the text. We know of no case in which
+   * OMP does this.
+   */
+  private get discardedLength(): number {
+    const texts = [...this.entries.values()].filter((entry) => entry.block.type === "text");
+    const starts = texts.map((entry) => this.shown.get(entry.index)?.start ?? this.textLength);
+    return Math.min(this.textLength, ...starts);
   }
 
   /**
@@ -340,7 +349,7 @@ export class ResponseWriter {
    * The others can still be the same.
    * `started` is the place of the block that starts with this event, if one does.
    *
-   * VS Code can't take back the text, so its length is noted.
+   * VS Code can't take back the text, so the state has its length, see `discardedLength`.
    * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
    */
   private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
@@ -361,13 +370,6 @@ export class ResponseWriter {
         this.shown.delete(index);
         this.discardedBlocks += block.type === "thinking" ? 1 : 0;
       }
-    }
-
-    // The length only tells which text was discarded if all text before that was too.
-    // If a text is kept, nothing is noted. The lengths then don't add up, and
-    // `inStateOrder` sends all of the text. We know of no case in which OMP does this.
-    if (![...this.shown.values()].some((block) => block.type === "text")) {
-      this.discardedLength = this.textLength;
     }
   }
 
