@@ -64,7 +64,7 @@ export class ResponseWriter {
   /**
    * How much of that text OMP has discarded, see `forgetDiscarded`.
    */
-  private discarded = 0;
+  private discardedLength = 0;
 
   /**
    * The last state that had a text.
@@ -85,9 +85,10 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * Grows whenever OMP discards a block, see `reportThinking`.
+   * Grows with everything that OMP discards, so that new thinking gets another id than the
+   * old one at the same place, see `reportThinking`.
    */
-  private generation = 0;
+  private discards = 0;
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -150,7 +151,7 @@ export class ResponseWriter {
       chat: this.chat,
       turn: this.turn!,
       entries: entries,
-      discarded: this.discarded === 0 ? undefined : this.discarded,
+      discarded: this.discardedLength === 0 ? undefined : this.discardedLength,
     });
   }
 
@@ -302,14 +303,14 @@ export class ResponseWriter {
     for (const [index, entry] of this.entries) {
       if (isDiscarded(index, entry.block.type)) {
         this.entries.delete(index);
-        this.generation++;
+        this.discards++;
       }
     }
 
     for (const [index, block] of this.shown) {
       if (isDiscarded(index, block.type)) {
         this.shown.delete(index);
-        this.generation++;
+        this.discards++;
       }
     }
 
@@ -317,7 +318,7 @@ export class ResponseWriter {
     // If a text is kept, nothing is noted. The lengths then don't add up, and
     // `inStateOrder` sends all of the text. We know of no case in which OMP does this.
     if (![...this.shown.values()].some((block) => block.type === "text")) {
-      this.discarded = this.textLength;
+      this.discardedLength = this.textLength;
     }
   }
 
@@ -334,16 +335,18 @@ export class ResponseWriter {
    * with the same text.
    */
   private followMoves(message: AssistantMessage): void {
-    const blocks = [...this.shown].reverse();
+    const shownBlocks = [...this.shown].reverse();
     this.shown.clear();
 
-    for (const [oldPlace, shown] of blocks) {
-      const newPlace = message.content.findLastIndex((block, index) => !this.shown.has(index) && isSame(block, shown));
+    for (const [oldIndex, shownBlock] of shownBlocks) {
+      const foundIndex = message.content.findLastIndex(
+        (block, index) => !this.shown.has(index) && isSameBlock(block, shownBlock),
+      );
       // A block that isn't found has changed, or OMP has discarded it.
-      const place = newPlace === -1 ? oldPlace : newPlace;
+      const newIndex = foundIndex === -1 ? oldIndex : foundIndex;
 
-      if (message.content[place]?.type === shown.type) {
-        this.shown.set(place, shown);
+      if (message.content[newIndex]?.type === shownBlock.type) {
+        this.shown.set(newIndex, shownBlock);
       }
     }
   }
@@ -411,7 +414,7 @@ export class ResponseWriter {
     this.entries.set(index, entry);
 
     if (isNew && isOpaque(block)) {
-      const opaque = [...this.entries.values()].filter((other) => isOpaque(other.block));
+      const opaqueEntries = [...this.entries.values()].filter((other) => isOpaque(other.block));
       this.reportThinking(
         this.invisibleText(),
         index,
@@ -419,7 +422,7 @@ export class ResponseWriter {
           reply: this.reply,
           turn: this.turn!,
           entries: [entry],
-          remaining: opaque.map((other) => other.index),
+          remaining: opaqueEntries.map((other) => other.index),
         }),
       );
     }
@@ -451,7 +454,7 @@ export class ResponseWriter {
    * show the new thinking right after the last word of the old one at the same place.
    */
   private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${index}_${this.generation}`;
+    const id = `rs_omp_${this.reply}_${index}_${this.discards}`;
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
@@ -507,11 +510,11 @@ function emptyReplyReason(reply: AssistantMessage): string {
 /**
  * Whether a block of the finished reply is the one that was already shown.
  */
-function isSame(block: WireBlock, shown: ShownBlock): boolean {
-  const text = block[shown.type];
+function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
+  const text = block[shownBlock.type];
 
   // A block without any text can't have been shown.
-  if (block.type !== shown.type || text === "") {
+  if (block.type !== shownBlock.type || text === "") {
     return false;
   }
 
@@ -519,7 +522,7 @@ function isSame(block: WireBlock, shown: ShownBlock): boolean {
   // The gateway writes an event only when it sends it, so the message in the event can be
   // newer than the event itself. `finishBlocks` then shows the line breaks from the
   // message, and `show` does it again when their own event arrives.
-  return String(text).trimEnd() === shown.text.trimEnd();
+  return String(text).trimEnd() === shownBlock.text.trimEnd();
 }
 
 /**
