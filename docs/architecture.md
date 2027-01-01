@@ -164,8 +164,9 @@ explains much of what follows.
   again. An image is recognized by its data.
 - **Two texts can change places**, so adding up their lengths isn't enough to find them: a signature could then belong to another part of the text.
   We only know this from Gemini, if its first answer is blank and OMP asks again within the same reply (tried with OMP's code).
-- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing.
-  It is then in one piece, without signatures.
+- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if OMP has changed
+  a text that was already shown, if the pieces of two texts have arrived mixed, or if the state is missing. It is then in one piece, without
+  signatures.
 - **It also goes back if there is nothing else to send**: if only thinking or images are left of the reply, or if the user stopped it before the
   new answer had any text. In the second case, it goes back with its own thinking and signatures (`lastStateWithText`). If the user then sends the
   same message again and gets the same answer, the saved copies of both fit the reply. That of the new one is used (`fit`), because VS Code often

@@ -91,7 +91,8 @@ export interface ReplayEntry {
    * The block as `toEntry` has reduced it. A block of text has a `length` instead of its
    * `text`, and a tool call has neither `name` nor `arguments`.
    * In the state of a whole reply, a text also has a `start`, its place in all of the text
-   * that VS Code shows. It is missing if the text isn't there in one piece.
+   * that VS Code shows. It is missing if the text isn't there in one piece, or if OMP has
+   * changed it after it was shown.
    */
   readonly block: WireBlock;
 }

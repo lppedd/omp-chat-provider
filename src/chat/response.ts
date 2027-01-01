@@ -172,6 +172,7 @@ export class ResponseWriter {
       const { text, start } = shownBlock?.type === "text" ? shownBlock : { text: "", start: this.textLength };
       // If OMP has changed a text that was already shown, VS Code shows another one, and
       // `start` and `length` would cut out the wrong part of it.
+      // Blocks that aren't text have no `length`, so they stay as they are.
       const isWhole = entry.block["length"] === text.length;
       return isWhole ? { ...entry, block: { ...entry.block, start: start } } : entry;
     });
