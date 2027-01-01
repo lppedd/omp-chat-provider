@@ -120,14 +120,14 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, only the blocks that are attached to it, unless it has a `textLength`.
+   * In a thinking part, only the block that is attached to it, unless it has a `textLength`.
    */
-  readonly entries: readonly ReplayEntry[];
+  readonly entries: ReplayEntry[];
 
   /**
    * The length of all text that VS Code shows of the reply, including what OMP has discarded
    * and `entries` doesn't have. If it is another one now, VS Code has edited the text.
-   * Only in the state of a whole reply, and missing in that of single blocks.
+   * Only in the state of a whole reply, and missing in that of a single block.
    */
   readonly textLength?: number;
 
@@ -303,8 +303,8 @@ export function markerState(part: unknown): ReplayState | undefined {
 }
 
 /**
- * The state attached to a thinking part, or `undefined` if there is none. It is that of
- * single blocks, or that of the whole reply if it has a `textLength`.
+ * The state attached to a thinking part, or `undefined` if there is none. It is that of one
+ * block, or that of the whole reply if it has a `textLength`.
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
   return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;

@@ -235,7 +235,7 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
 /**
  * Rebuilds a message from the thinking parts of the Copilot harness.
  *
- * Usually, each of them has the states of single blocks, and `inPartOrder` does it all.
+ * Usually, each of them has the state of one block, and `inPartOrder` does it all.
  * But if OMP has discarded or moved blocks of a reply, one part has the state of the whole
  * reply, see `ResponseWriter.reportWholeReply`.
  * It comes after the text of the reply, and before its tool calls.

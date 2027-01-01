@@ -189,11 +189,12 @@ describe("the chat provider", () => {
       }
     }
 
+    // The start of the tool call has ended the thinking in the Local harness.
     it.each([
-      ["a blank line in the Local harness, but only after other thinking", "github.copilot-chat", "\n\n"],
-      ["an empty list in the Copilot harness", "core", []],
-      ["an empty part for other extensions", "someone.else", ""],
-    ])("ends a block of thinking with %s", async (_name, initiator, end) => {
+      ["a blank line in the Local harness", "github.copilot-chat", "\n\n", "", ""],
+      ["an empty part in the Copilot harness", "core", "", [], ""],
+      ["an empty part for other extensions", "someone.else", "", "", ""],
+    ])("ends a block right after other thinking with %s", async (_name, initiator, joined, alone, beforeCall) => {
       const signed = { ...CALL, thoughtSignature: "gemini-sig" };
       const content = [
         ...[REDACTED, THINKING, REDACTED, THINKING, { type: "text", text: "Reading." }],
@@ -204,84 +205,13 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // In the Copilot harness, a state right after thinking replaces the one before it.
-      // In the others, each block except the text has one, and the start of the tool call has
-      // ended the thinking.
-      expect(ends).toEqual(Array.isArray(end) ? [end, end, end, end, end, end] : ["", end, end, end, "", end, "", ""]);
-    });
-
-    it("joins what follows thinking with it in the Copilot harness, which otherwise loses the time", async () => {
-      const calls = ["call_1", "call_2"].map((id) => ({ ...CALL, id: id, thoughtSignature: `signature of ${id}` }));
-      const content = [THINKING, REDACTED, ...calls];
-      gateway.replies = [{ events: replyEvents(content) }, textReply("Next")];
-      const parts = await client.chat(model, [user("Go")], { tools: [TOOL], requestInitiator: "core" });
-      const reply = copilotHistory(parts);
-      const thinking = reply.content.filter((part) => part instanceof LanguageModelThinkingPart);
-      expect(reply.content.map((part) => thinking.indexOf(part as LanguageModelThinkingPart))).toEqual([0, -1, 1, -1]);
-      expect(thinking.map((part) => String(part.value))).toEqual([THINKING.thinking, ""]);
-      await client.chat(model, [user("Go"), reply, ...calls.map((call) => toolResult(call.id, "x"))]);
-      expect(sent()[1].context.messages[1].content).toEqual(content);
-    });
-
-    it.each(["finished", "failed", "stopped"])(
-      "sends the states of hidden blocks in a row only once in the Copilot harness, also for a %s reply",
-      async (ending) => {
-        const hidden = ["1", "2", "3"].map((signature) => ({
-          type: "thinking",
-          thinking: "",
-          thinkingSignature: signature,
-        }));
-        const content = [THINKING, ...hidden];
-        const events = replyEvents(content).slice(0, -1);
-        gateway.replies = [
-          {
-            finished: { events: replyEvents([...content, { type: "text", text: "Done." }]) },
-            failed: {
-              events: [
-                ...events,
-                {
-                  type: "error",
-                  reason: "error",
-                  error: { errorMessage: "Overloaded" },
-                },
-              ],
-            },
-            stopped: { events: events, hang: true },
-          }[ending]!,
-        ];
-        const parts: Parameters<typeof client.chat>[4] = [];
-        const token = ending === "stopped" ? stopSoon() : undefined;
-        const reply = client.chat(model, [user("Go")], { requestInitiator: "core" }, token, parts);
-        await (ending === "failed" ? expect(reply).rejects.toThrow("Overloaded") : reply);
-        const states = parts.flatMap((part) => thinkingState(part) ?? []);
-        expect(states.map((state) => state.entries.map((entry) => entry.block))).toEqual([content]);
-      },
-    );
-
-    it("keeps all joined states in the Copilot harness if the first block changes after an image", async () => {
-      const changed = { ...THINKING, thinkingSignature: "new signature" };
-      const image = { type: "image", data: "cG5n", mimeType: "image/png" };
-      const answer = { type: "text", text: "Done." };
-      const { message } = replyEvents([changed, REDACTED, image, answer]).at(-1) as any;
-      const early = replyEvents([THINKING, REDACTED]).slice(0, -1);
-      const late = [
-        {
-          type: "image_end",
-          contentIndex: 2,
-          partial: { ...message, content: [THINKING, REDACTED, image] },
-        },
-        { type: "thinking_end", contentIndex: 0, partial: message },
-        { type: "done", message: message },
-      ];
-      gateway.replies = [{ events: [...early, ...late] }, textReply("Next")];
-      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
-      await client.chat(model, [user("Go"), copilotHistory(parts), user("Next")]);
-      expect(sent()[1].context.messages[1].content).toEqual([changed, REDACTED, answer]);
+      // One for each block except the text.
+      expect(ends).toEqual([alone, joined, joined, joined, alone, joined, beforeCall, alone]);
     });
 
     it.each([
       ["ends the thinking in the Local harness", "Local", ["Look f", "irst. ", "\n\n", ""]],
-      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", []]],
+      ["sends nothing else in the Copilot harness", "Copilot", ["Look f", "irst. ", ""]],
     ])("%s as soon as a tool call starts", async (_name, harness, expected) => {
       // The second call has no thinking right before it, so nothing more is sent for it.
       const events = replyEvents([THINKING, CALL, { ...CALL, id: "call_2" }]);
@@ -2060,15 +1990,6 @@ describe("the chat provider", () => {
         await client.store.clear();
         const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
         expect(reply.content).toEqual([hidden, ANSWER]);
-      });
-
-      it("lack a discarded text in Copilot chats if a tool call with a signature follows thinking, even without a saved copy", async () => {
-        const answer = [THINKING, { ...CALL, thoughtSignature: "gemini-sig" }];
-        gateway.replies = [{ events: attempts([LOOP], answer) }];
-        const parts = await client.chat(model, [user("Go")], inChat("chat"));
-        await client.store.clear();
-        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
-        expect(reply.content).toEqual(answer);
       });
 
       it("lack only what OMP has discarded if Copilot has merged several replies, even without a saved copy", async () => {
