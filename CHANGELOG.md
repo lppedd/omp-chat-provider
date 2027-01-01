@@ -19,6 +19,8 @@
 - Fixed empty "Finished thinking" lines, for example if a model of OpenAI thought a second time without a visible text (Copilot chats), or with
   models of Devin through CLIProxyAPI (all chats).
 - Fixed answers, or parts of them, that appeared twice, for example with models of Devin and Cursor.
+- Fixed "Finished thinking" instead of "Thought for 1s" in Copilot chats that VS Code has reopened, if a model called a tool right after its
+  thinking, for example with models of Google. If there is a text before the call, the time can still be missing, because of a bug in VS Code.
 
 ## 0.8.1
 
