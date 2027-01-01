@@ -186,8 +186,11 @@ export class ResponseWriter {
         break;
 
       case "block":
-        this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
-        this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
+        if (!this.isOutdated(event.message, event.contentIndex)) {
+          this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
+          this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
+        }
+
         break;
 
       case "done":
@@ -279,6 +282,26 @@ export class ResponseWriter {
       // (live, VS Code 1.151.1).
       this.reportThinking("", end);
     }
+  }
+
+  /**
+   * Whether an event for the block at `index` is from a beginning that OMP has discarded,
+   * although its message is already that of the new answer.
+   *
+   * The gateway only writes an event when it sends it, so the message can be newer. This can
+   * happen if the connection to ChatGPT breaks while events are still waiting.
+   * A place before `index` then has nothing, or a text instead of the thinking that was
+   * shown, although no event has announced it. The events of the new answer follow, so it
+   * would be shown twice.
+   * Other types don't prove this, because thinking can come without events.
+   */
+  private isOutdated(message: AssistantMessage, index: number): boolean {
+    return [...this.shown]
+      .filter(([shownIndex]) => shownIndex < index)
+      .some(([shownIndex, shownBlock]) => {
+        const type = message.content[shownIndex]?.type;
+        return type === undefined || (type === "text" && shownBlock.type === "thinking");
+      });
   }
 
   /**

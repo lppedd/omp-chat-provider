@@ -1911,6 +1911,17 @@ describe("the chat provider", () => {
         }
       });
 
+      it("show the new answer only once if events of the old one already have its message", async () => {
+        const old = replyEvents([{ type: "thinking", thinking: "Let me" }, CALL]).slice(0, -1);
+        const answer: any[] = replyEvents([ANSWER]);
+        const { message } = answer.at(-1);
+        const late = old.map((event: any) => (event.contentIndex === 1 ? { ...event, partial: message } : event));
+        gateway.replies = [{ events: [...late, ...answer] }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts).trim()).toBe("Let me");
+      });
+
       it("have another id for new thinking than for the discarded one at the same place", async () => {
         const discarded = replyEvents([{ type: "thinking", thinking: "Let me" }]).slice(0, -1);
         const next = { ...THINKING, thinking: "Look first." };
