@@ -150,8 +150,9 @@ explains much of what follows.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
 - **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportRearranged` in
   `src/chat/response.ts`). VS Code can't take back or move the states that it already has. Without a saved copy, the discarded thinking would go
-  back to the model, and moved thinking would follow the answer (live). Claude doesn't accept a message that ends with thinking. This state isn't
-  used if Copilot has merged several replies into one message.
+  back to the model, and moved thinking would follow the answer (live). Claude doesn't accept a message that ends with thinking. If
+  Copilot has merged several replies into one message, this state only tells which thinking still counts, and discarded text goes back (tried
+  with the mock gateway).
 - **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking
   without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
   before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and

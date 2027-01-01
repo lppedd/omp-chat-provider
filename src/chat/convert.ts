@@ -2,6 +2,7 @@ import type { LanguageModelChatRequestMessage } from "vscode";
 import type { AssistantMessage, WireBlock, WireImage, WireMessage, WireText } from "../gateway/protocol.ts";
 import type { ReplayState, ReplayTurn } from "./replay.ts";
 import { Buffer } from "node:buffer";
+import { isDeepStrictEqual } from "node:util";
 import {
   LanguageModelChatMessageRole,
   LanguageModelDataPart,
@@ -207,14 +208,14 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
 /**
  * Rebuilds a reply of the model, including its reasoning.
  *
- * If there is a marker, a state from disk or one that `wholeReplyState` finds, it describes
- * the whole reply. Without one, the parts are used in the order they arrive in. See
+ * If there is a marker, a state from disk or one that `onlyWholeReplyState` finds, it
+ * describes the whole reply. Without one, the parts are used in the order they arrive in. See
  * `replay.ts` for why there are two ways.
  * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
-  const state =
-    parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored ?? wholeReplyState(parts);
+  const marked = parts.map(markerState).find((candidate) => candidate !== undefined);
+  const state = marked ?? restored ?? onlyWholeReplyState(parts);
   const { turn, content } = state === undefined ? inPartOrder(parts) : inStateOrder(parts, state);
 
   if (content.length === 0) {
@@ -229,6 +230,17 @@ function convertAssistant(parts: Parts, restored: ReplayState | undefined): Assi
     usage: EMPTY_USAGE,
     stopReason: content.some((block) => block.type === "toolCall") ? "toolUse" : "stop",
   };
+}
+
+/**
+ * The state of the whole reply, if a thinking part has one, see `wholeReplyMetadata`.
+ * Copilot can merge several replies into one message. The state then only describes one of
+ * them, so it isn't returned, and `inPartOrder` uses it instead.
+ */
+function onlyWholeReplyState(parts: Parts): ReplayState | undefined {
+  const state = parts.map(wholeReplyState).find((candidate) => candidate !== undefined);
+  const isOnly = parts.every((part) => [undefined, state?.reply].includes(thinkingState(part)?.reply));
+  return isOnly ? state : undefined;
 }
 
 /**
@@ -317,6 +329,10 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
  *
+ * If there is a state of the whole reply too, blocks that it doesn't have are left out,
+ * because OMP has discarded them. The others are used only once, although OMP may have
+ * moved them and their states came again for the new places.
+ *
  * A state can also belong to a tool call, such as Gemini's signature. It is then merged
  * into that call instead of becoming a block of its own.
  */
@@ -333,6 +349,8 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       .filter((block) => block.type === "toolCall")
       .map((block) => [comparableCallId(String(block["id"])), block]),
   );
+  const wholeReplies = parts.map(wholeReplyState).filter((state) => state !== undefined);
+  const remaining = new Map(wholeReplies.map((state) => [state.reply, state.entries.map((entry) => entry.block)]));
   const placed = new Set<string>();
   const content: WireBlock[] = [];
 
@@ -343,7 +361,7 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
 
-      if (!placed.has(key) && block.type !== "toolCall") {
+      if (!placed.has(key) && block.type !== "toolCall" && take(remaining.get(state!.reply), block)) {
         content.push(block);
       }
 
@@ -361,6 +379,20 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     turn: known.at(-1)?.turn ?? FOREIGN_TURN,
     content: content,
   };
+}
+
+/**
+ * Takes a block out of those that OMP has kept of a reply. Returns whether it was there.
+ * Without such a list, OMP has kept all of them.
+ */
+function take(remaining: WireBlock[] | undefined, block: WireBlock): boolean {
+  const position = remaining?.findIndex((other) => isDeepStrictEqual(other, block)) ?? 0;
+
+  if (position !== -1) {
+    remaining?.splice(position, 1);
+  }
+
+  return position !== -1;
 }
 
 /**

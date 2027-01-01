@@ -318,20 +318,12 @@ export function thinkingState(part: unknown): ReplayState | undefined {
 }
 
 /**
- * The state of the whole reply that `wholeReplyMetadata` has added to one of its parts, or
- * `undefined` if there is none.
+ * The state that `wholeReplyMetadata` has added to a thinking part, or `undefined` if the
+ * part has none.
  */
-export function wholeReplyState(parts: readonly unknown[]): ReplayState | undefined {
-  for (const part of parts) {
-    const payload = isThinkingPart(part) ? part.metadata?.["encrypted_content"] : undefined;
-
-    if (typeof payload === "string" && payload.startsWith(WHOLE_REPLY_PREFIX)) {
-      const state = decodeState(payload.slice(WHOLE_REPLY_PREFIX.length));
-      // Copilot can merge several replies into one message. Then this is only one of them.
-      const isOnly = parts.every((other) => [undefined, state?.reply].includes(thinkingState(other)?.reply));
-      return isOnly ? state : undefined;
-    }
-  }
-
-  return undefined;
+export function wholeReplyState(part: unknown): ReplayState | undefined {
+  const payload = isThinkingPart(part) ? part.metadata?.["encrypted_content"] : undefined;
+  return typeof payload === "string" && payload.startsWith(WHOLE_REPLY_PREFIX)
+    ? decodeState(payload.slice(WHOLE_REPLY_PREFIX.length))
+    : undefined;
 }
