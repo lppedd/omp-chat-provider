@@ -52,8 +52,8 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * What was already passed on of each text or thinking block, by its place in the reply.
-   * It includes the line breaks that `show` has left out.
+   * What has arrived of each text or thinking block, by its place in the reply. All of it
+   * was passed on, except line breaks that `show` has left out.
    */
   private readonly shown = new Map<number, ShownBlock>();
 
@@ -75,7 +75,8 @@ export class ResponseWriter {
   private lastStateWithText: ReplayState | undefined;
 
   /**
-   * Whether the last part was thinking that isn't empty, see `show` and `invisibleText`.
+   * Whether VS Code would add new thinking to what it shows last, because that is
+   * thinking too. See `show` and `invisibleText`.
    */
   private endsWithThinking = false;
 
@@ -208,7 +209,9 @@ export class ResponseWriter {
   }
 
   /**
-   * Processes the next event. Throws if the finished reply contains nothing to show.
+   * Processes the next event.
+   *
+   * @throws {GatewayError} if the finished reply contains nothing to show.
    */
   handle(event: StreamEvent): void {
     switch (event.type) {
@@ -321,15 +324,20 @@ export class ResponseWriter {
   }
 
   /**
-   * Whether an event for the block at `index` is from a beginning that OMP has discarded,
-   * although its message is already that of the new answer.
+   * Whether an event is still about the old answer, although OMP has discarded that and
+   * the message of the event is already the new one (see `StreamEvent`).
    *
-   * The gateway only writes an event when it sends it, so the message can be newer. This can
-   * happen if the connection to ChatGPT breaks while events are still waiting.
-   * A place before `index` then has nothing, or a text instead of the thinking that was
-   * shown, although no event has announced it. The events of the new answer follow, so it
+   * This can happen if the connection to ChatGPT breaks while events are still waiting.
+   * The events of the new answer follow, so if its message were used now, the answer
    * would be shown twice.
-   * Other types don't prove this, because thinking can come without events.
+   *
+   * The places before `index`, the block of the event, give it away:
+   *
+   * - One has no block. So the new answer hasn't got as far as `index` yet.
+   * - One has a text, but thinking was shown there. An event of the new answer would have
+   *   announced this text before, and `forgetDiscarded` would have removed the thinking.
+   *
+   * Thinking in place of a text proves nothing, because thinking can come without events.
    */
   private isOutdated(message: AssistantMessage, index: number): boolean {
     return [...this.shown]
@@ -418,7 +426,8 @@ export class ResponseWriter {
    *
    * If the pieces of two texts have arrived mixed, a text doesn't have one place, so this
    * finds nothing. `inStateOrder` then cuts the text by the lengths alone.
-   * Mixed texts are recognized by an end where no other text starts.
+   * It recognizes mixed texts by an end at which neither another text starts nor all of
+   * the text ends.
    */
   private findMovedTexts(): Map<number, number> {
     const texts = [...this.shown].filter(([, block]) => block.type === "text").sort(([a], [b]) => a - b);
@@ -438,7 +447,8 @@ export class ResponseWriter {
    * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
    *
    * In the Copilot harness, each block has its own state at the place where it was passed on.
-   * VS Code can't take these back or move them, so they would be wrong now.
+   * VS Code can't take these back or move them, so they would be wrong now. This state
+   * comes after them and replaces them, see `fromThinkingParts`.
    */
   private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
@@ -631,10 +641,11 @@ function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
   }
 
   // The line breaks that OMP adds to thinking can be in `shown` twice, so they don't count.
-  // The gateway only writes an event when it sends it, so the message in the event can be
-  // newer than the event itself. `finishBlocks` then shows the line breaks from the
-  // message, and `show` does it again when their own event arrives. This can also happen to
-  // other thinking, but only if two blocks of it arrive at the same time.
+  // This happens if the message of an event is newer than the event (see `StreamEvent`):
+  // `finishBlocks` takes them from the message, and `show` adds them again when their own
+  // event arrives.
+  // Other thinking can be there twice for the same reason, but only if two blocks of it
+  // arrive at the same time. It isn't recognized here.
   return String(text).trimEnd() === shownBlock.text.trimEnd();
 }
 

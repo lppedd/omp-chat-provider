@@ -9,9 +9,11 @@
  *   thinking and text. The marker holds the layout of the whole reply.
  *   It leaves markers out in Ask mode, around a summary and for replies that were stopped.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
- *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
- *   If OMP has discarded or moved blocks, the state of the whole reply follows in another one.
- *   It loses those too when it reopens a session.
+ *   `encrypted_content` of thinking parts. So the state of each block that `isOpaque` is
+ *   attached to a thinking part without text, after the thinking or before the tool call.
+ *   If OMP has discarded or moved blocks, one more such part has the state of the whole
+ *   reply.
+ *   When this harness reopens a session, it drops all of these thinking parts too.
  *
  * What both harnesses lose is saved on disk as well, see `replyStore.ts`.
  */
@@ -196,8 +198,11 @@ export function toEntry(block: WireBlock, index: number): ReplayEntry {
 }
 
 /**
- * Whether a block holds something that VS Code's history would lose: thinking, or a tool
- * call with extra fields such as Gemini's signature.
+ * Whether the Copilot harness needs a thinking part that carries the state of a block:
+ * for thinking, and for a tool call with extra fields such as Gemini's signature.
+ *
+ * A text can have a signature too, but that is only known after the text, so every answer
+ * would end with such a part. It comes back from the disk instead, see `replyStore.ts`.
  */
 export function isOpaque(block: WireBlock): boolean {
   if (block.type === "text" || block.type === "image") {
@@ -294,7 +299,7 @@ export function thinkingMetadata(state: ReplayState): { encrypted_content: strin
 }
 
 /**
- * Whether a part is such a data part, no matter whose.
+ * Whether a part is a `stateful_marker`, no matter whose.
  */
 export function isMarker(part: unknown): part is LanguageModelDataPart {
   return part instanceof LanguageModelDataPart && part.mimeType === STATEFUL_MARKER;
