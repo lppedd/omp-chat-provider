@@ -2065,15 +2065,28 @@ describe("the chat provider", () => {
         expect(shownThinking(parts).replace(/\s+/g, " ").trim()).toBe("HmLook first.");
       });
 
-      it("have another id for new thinking than for the discarded one at the same place", async () => {
+      it.each([
+        ["a Copilot chat", inChat("chat")],
+        ["a Local chat", undefined],
+      ])("separate new thinking from the discarded one at the same place, in %s", async (_name, options) => {
         const discarded = replyEvents([{ type: "thinking", thinking: "Let me" }]).slice(0, -1);
         const next = { ...THINKING, thinking: "Look first." };
         gateway.replies = [{ events: [...discarded, ...replyEvents([next, ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], options);
+        expect(shownThinking(parts).trim()).toBe("Let me\n\nLook first.");
+      });
+
+      it("keep the id of discarded thinking, so that Copilot doesn't lose the time", async () => {
+        const discarded = {
+          ...THINKING,
+          thinking: "Let me",
+          thinkingSignature: "sig-discarded",
+        };
+        gateway.replies = [{ events: attempts([discarded], [THINKING, CALL]) }];
         const parts = await client.chat(model, [user("Go")], inChat("chat"));
         const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
-        const ids = Map.groupBy(thinking, (part) => part.id);
-        const texts = [...ids.values()].map((group) => shownThinking(group)).filter((shown) => shown !== "");
-        expect(texts).toEqual(["Let me", "Look first."]);
+        expect(thinking.length).toBeGreaterThan(2);
+        expect(new Set(thinking.map((part) => part.id)).size).toBe(1);
       });
 
       it("show new thinking only once, even if it is the same as the discarded beginning", async () => {

@@ -76,22 +76,16 @@ export class ResponseWriter {
   private lastStateWithText: ReplayState | undefined;
 
   /**
-   * Whether VS Code would add new thinking to what it shows last, because that is
-   * thinking too. See `show` and `invisibleText`.
+   * The id of the thinking that VS Code shows last, if it would add new thinking to that.
+   * See `show` and `invisibleText`.
    */
-  private endsWithThinking = false;
+  private openThinkingId: string | undefined;
 
   /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
   private readonly entries = new Map<number, ReplayEntry>();
-
-  /**
-   * How many blocks of thinking OMP has discarded after they were shown, so that new thinking
-   * gets another id than the old one at the same place, see `reportThinking`.
-   */
-  private discardedBlocks = 0;
 
   /**
    * Whether OMP has discarded or moved a block whose text or state was already passed on, see
@@ -218,13 +212,10 @@ export class ResponseWriter {
    * Passes on a part. All parts of the reply go through here.
    */
   private report(part: LanguageModelResponsePart): void {
-    const isEmpty = isThinkingPart(part) && part.value.length === 0;
-
     // Only in Local chats, an empty part ends the thinking before it, see `invisibleText`.
-    if (!isEmpty || this.harness === "Local") {
-      this.endsWithThinking = isThinkingPart(part) && !isEmpty;
-    }
-
+    const canStayOpen = this.openThinkingId !== undefined && this.harness !== "Local";
+    const isOpen = isThinkingPart(part) && (part.value.length > 0 || canStayOpen);
+    this.openThinkingId = isOpen ? part.id : undefined;
     this.send(part);
   }
 
@@ -236,6 +227,7 @@ export class ResponseWriter {
       return;
     }
 
+    const isNew = !this.shown.has(index);
     const { text, start } = this.shown.get(index) ?? { text: "", start: this.textLength };
     const isNext = start !== undefined && start + text.length === this.textLength;
     this.shown.set(index, {
@@ -250,11 +242,15 @@ export class ResponseWriter {
       const known = this.entries.get(index)?.block;
       this.entries.set(index, toEntry({ ...known, type: kind, text: text + value }, index));
       this.report(new LanguageModelTextPart(value));
-    } else if (this.endsWithThinking || value.trim() !== "") {
+    } else if (this.openThinkingId !== undefined || value.trim() !== "") {
       // Without thinking right before them, VS Code would show line breaks as an empty group
       // (live, VS Code 1.151.1). OMP adds two when it learns that a part of the thinking is
       // complete, and that can be after the answer.
-      this.reportThinking(value, index);
+      //
+      // New thinking with the id of the thinking before it takes the place of discarded thinking.
+      // Without a blank line, VS Code would show it right after the last word of the old one.
+      const isReplacement = isNew && this.openThinkingId === this.thinkingId(index);
+      this.reportThinking(isReplacement ? `\n\n${value}` : value, this.thinkingId(index));
     }
   }
 
@@ -312,11 +308,11 @@ export class ResponseWriter {
 
     if (started?.type === "text") {
       this.entries.set(end, toEntry({ ...started, text: this.shownText(end) }, end));
-    } else if (started?.type === "toolCall" && this.harness === "Local" && this.endsWithThinking) {
+    } else if (started?.type === "toolCall" && this.harness === "Local" && this.openThinkingId !== undefined) {
       // The tool call itself is only passed on at the end, and its input can take long.
       // Until then, VS Code would show the thinking as still going on. An empty part ends it
       // (live, VS Code 1.151.1).
-      this.reportThinking("", end);
+      this.reportThinking("", this.thinkingId(end));
     }
   }
 
@@ -378,7 +374,6 @@ export class ResponseWriter {
     for (const [index, block] of this.shown) {
       if (isDiscarded(index, block.type)) {
         this.shown.delete(index);
-        this.discardedBlocks += block.type === "thinking" ? 1 : 0;
       }
     }
   }
@@ -421,10 +416,14 @@ export class ResponseWriter {
    * In the Copilot harness, each block has its own state at the place where it was passed on.
    * VS Code can't take these back or move them, so they would be wrong now. This state
    * comes after them and replaces them, see `fromThinkingParts`.
+   *
+   * Right after thinking, it has the id of this thinking. With another one, Copilot would split
+   * the reply, and the thinking would lose its time when the chat is reopened (live).
    */
   private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
-      this.reportThinking([], "reply", thinkingMetadata(this.stateOfAllBlocks()));
+      const id = this.openThinkingId ?? this.thinkingId("reply");
+      this.reportThinking([], id, thinkingMetadata(this.stateOfAllBlocks()));
     }
   }
 
@@ -510,7 +509,7 @@ export class ResponseWriter {
     if (isOpaque(entry.block)) {
       this.reportThinking(
         this.invisibleText(),
-        entry.index,
+        this.thinkingId(entry.index),
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
@@ -530,7 +529,7 @@ export class ResponseWriter {
     // the chat is reopened.
     // Anywhere else, these line breaks can appear as an empty group. An empty list doesn't.
     if (this.harness === "Copilot") {
-      return this.endsWithThinking ? "" : [];
+      return this.openThinkingId === undefined ? [] : "";
     }
 
     // In Local chats, the thinking after an empty part is a new group, so each block would be
@@ -538,17 +537,21 @@ export class ResponseWriter {
     // With a blank line instead, blocks that follow each other are one group, as in Copilot
     // chats, and the heading of the next block starts on a new line.
     // If there is no thinking before it, the blank line would appear as an empty group.
-    return this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
+    return this.harness === "Local" && this.openThinkingId !== undefined ? "\n\n" : "";
   }
 
   /**
-   * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
-   * start with `rs`, and joins neighboring parts with the same id.
-   * So once a block was discarded, the next ones get other ids. Otherwise, Copilot would
-   * show the new thinking right after the last word of the old one at the same place.
+   * The id for the thinking of a block. The Agent Host only keeps ids that start with `rs`, and
+   * joins neighboring parts with the same id.
+   *
+   * New thinking has the same id as the discarded one at its place. With another one, it would
+   * lose its time when a Copilot chat is reopened (live), see `docs/architecture.md`.
    */
-  private reportThinking(value: string | string[], place: number | "reply", metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${place}_${this.discardedBlocks}`;
+  private thinkingId(place: number | "reply"): string {
+    return `rs_omp_${this.reply}_${place}`;
+  }
+
+  private reportThinking(value: string | string[], id: string, metadata?: Record<string, unknown>): void {
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {

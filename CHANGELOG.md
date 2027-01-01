@@ -14,8 +14,8 @@
   now, for example for credits that you can use for 12 months.
 - If an answer starts over, for example because the model repeated itself or the connection to ChatGPT broke, the model no longer gets the
   abandoned beginning with your next messages. You still see it in the chat. The same goes for thinking that a model writes as normal text. It still
-  appears as text first, but then only once as thinking, not twice. In Copilot chats, new thinking now starts on a line of its own, not right after
-  the last word of the abandoned one.
+  appears as text first, but then only once as thinking, not twice. New thinking now starts on a line of its own, not right after the last word of
+  the abandoned one.
 - Fixed empty "Finished thinking" lines, for example if a model of OpenAI thought a second time without a visible text (Copilot chats), or with
   models of Devin through CLIProxyAPI (all chats).
 - Fixed answers, or parts of them, that appeared twice, for example with models of Devin and Cursor.
