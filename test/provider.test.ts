@@ -2629,6 +2629,23 @@ describe("the chat provider", () => {
       ]);
     });
 
+    it("shows an image again only if the reply has it twice, and not if OMP has moved it", async () => {
+      const image = {
+        type: "image",
+        data: "cG5n",
+        mimeType: "image/png",
+      };
+      const answer = { type: "text", text: "Look." };
+
+      for (const images of [[image], [image, image]]) {
+        const done = replyEvents([THINKING, answer, ...images]).at(-1);
+        gateway.replies = [{ events: replyEvents([answer, ...images, THINKING]).with(-1, done) }];
+        const parts = await client.chat(model, [user("x")]);
+        const shown = parts.filter((part) => part instanceof LanguageModelDataPart && part.mimeType === "image/png");
+        expect(shown).toHaveLength(images.length);
+      }
+    });
+
     it("waits for the whole input of a tool call, although the next one has begun", async () => {
       const calls = [CALL, { ...CALL, id: "b" }];
       const early = replyEvents([{ ...CALL, arguments: {} }, calls[1]!]).slice(0, -1);

@@ -58,9 +58,9 @@ export class ResponseWriter {
   private readonly shown = new Map<number, ShownBlock>();
 
   /**
-   * The place and data of each image that was passed on.
+   * The data of each image that was passed on.
    */
-  private readonly reportedImages = new Set<string>();
+  private readonly reportedImages: string[] = [];
 
   /**
    * The length of all text that was passed on, also of what OMP has discarded since.
@@ -305,7 +305,7 @@ export class ResponseWriter {
       }
 
       if (block.type === "image") {
-        this.reportImage(block, index);
+        this.reportImage(message, index);
       } else if (block.type !== "toolCall") {
         this.carry(block, index);
       }
@@ -584,15 +584,20 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on an image that the model created, but only once.
-   * Another one in its place is new.
+   * Passes on an image that the model created, but not again if OMP has only moved it.
+   * So it goes by the number of equal images up to this place, because a reply can have the
+   * same one twice.
    */
-  private reportImage(block: WireBlock, index: number): void {
+  private reportImage(message: AssistantMessage, index: number): void {
+    const block = message.content[index]!;
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
-    const key = `${index} ${data}`;
+    const same = message.content
+      .slice(0, index + 1)
+      .filter((other) => other.type === "image" && other["data"] === data);
+    const reported = this.reportedImages.filter((other) => other === data);
 
-    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(key)) {
-      this.reportedImages.add(key);
+    if (data !== undefined && mimeType !== undefined && reported.length < same.length) {
+      this.reportedImages.push(data);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
