@@ -72,7 +72,7 @@ export class ResponseWriter {
    * It is needed if OMP discards that text, and the user stops the reply before the new
    * answer has any, because VS Code then has only the discarded one.
    */
-  private discardedState: ReplayState | undefined;
+  private lastStateWithText: ReplayState | undefined;
 
   /**
    * Whether the last part was thinking that isn't empty, see `show` and `invisibleText`.
@@ -93,7 +93,7 @@ export class ResponseWriter {
 
   /**
    * Whether OMP has discarded or moved a block whose text or state was already passed on, see
-   * `reportRearranged`.
+   * `reportWholeReply`.
    */
   private isRearranged = false;
 
@@ -151,7 +151,7 @@ export class ResponseWriter {
       entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
     const entries = state.entries.slice(0, state.entries.findLastIndex(isShownText) + 1);
     return entries.length === 0
-      ? this.discardedState && this.abandonedState(this.discardedState)
+      ? this.lastStateWithText && this.abandonedState(this.lastStateWithText)
       : { ...state, entries: entries };
   }
 
@@ -190,14 +190,15 @@ export class ResponseWriter {
   /**
    * What `state` becomes if OMP has discarded its text and the new answer has none yet.
    *
-   * If the new answer has begun with blank text, this is added to the last text.
-   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
+   * The last entry is the last discarded text. If the new answer has begun with blank
+   * text, VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths
+   * add up. So the last text then gets the length of both.
    */
   private abandonedState(state: ReplayState): ReplayState {
     const last = state.entries.at(-1)!;
     const lengths = state.entries.slice(0, -1).map((entry) => Number(entry.block["length"] ?? 0));
-    const start = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
-    const length = this.textLength - start;
+    const lastStart = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
+    const length = this.textLength - lastStart;
     const extended = { ...last, block: { ...last.block, length: length } };
     return {
       ...state,
@@ -261,8 +262,9 @@ export class ResponseWriter {
 
     if (kind === "text") {
       this.textLength += value.length;
-      const started = this.entries.get(index)?.block;
-      this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
+      // What came with the start of the block stays, such as OpenAI's id and phase.
+      const known = this.entries.get(index)?.block;
+      this.entries.set(index, toEntry({ ...known, type: kind, text: text }, index));
       this.report(new LanguageModelTextPart(value));
     } else if (this.endsWithThinking || value.trim() !== "") {
       // Without thinking right before them, VS Code would show line breaks as an empty group
@@ -294,7 +296,9 @@ export class ResponseWriter {
 
     for (const [index, block] of message.content.slice(0, end).entries()) {
       if (block.type === "text" || block.type === "thinking") {
-        this.show(block.type, index, String(block[block.type]).slice(this.shownText(index).length));
+        const text = String(block[block.type]);
+        // Only what no event has brought.
+        this.show(block.type, index, text.slice(this.shownText(index).length));
       }
 
       if (block.type === "image") {
@@ -347,16 +351,17 @@ export class ResponseWriter {
    * So if a block starts, the old one at its place and all after it are discarded.
    * At other events, only a block whose place now has one of another type is discarded.
    * The others can still be the same.
-   * `started` is the place of the block that starts with this event, if one does.
+   * `startIndex` is the place of the block that starts with this event, if one does.
    *
    * VS Code can't take back the text, so the state has its length, see `discardedLength`.
    * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
    */
-  private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
-    this.discardedState = this.state;
+  private forgetDiscarded(message: AssistantMessage, startIndex: number = Infinity): void {
+    // Before anything is forgotten, because the new answer may never have any text.
+    this.lastStateWithText = this.state;
 
     const isDiscarded = (index: number, type: string): boolean =>
-      index >= started || type !== message.content[index]?.type;
+      index >= startIndex || type !== message.content[index]?.type;
 
     for (const [index, entry] of this.entries) {
       if (isDiscarded(index, entry.block.type)) {
@@ -413,16 +418,20 @@ export class ResponseWriter {
    *
    * If the pieces of two texts have arrived mixed, a text doesn't have one place, so this
    * finds nothing. `inStateOrder` then cuts the text by the lengths alone.
+   * Mixed texts are recognized by an end where no other text starts.
    */
   private findMovedTexts(): Map<number, number> {
     const texts = [...this.shown].filter(([, block]) => block.type === "text").sort(([a], [b]) => a - b);
     const starts = texts.map(([, block]) => block.start);
     const isInOrder = starts.every((start, position) => position === 0 || start > starts[position - 1]!);
-    const isInOnePiece = texts
-      .map(([, block]) => block.start + block.text.length)
-      .every((end) => end === this.textLength || starts.includes(end));
+    const ends = texts.map(([, block]) => block.start + block.text.length);
+    const isMixed = ends.some((end) => end !== this.textLength && !starts.includes(end));
 
-    return new Map(isInOrder || !isInOnePiece ? [] : texts.map(([index, block]) => [index, block.start]));
+    if (isInOrder || isMixed) {
+      return new Map();
+    }
+
+    return new Map(texts.map(([index, block]) => [index, block.start]));
   }
 
   /**
@@ -431,7 +440,7 @@ export class ResponseWriter {
    * In the Copilot harness, each block has its own state at the place where it was passed on.
    * VS Code can't take these back or move them, so they would be wrong now.
    */
-  private reportRearranged(): void {
+  private reportWholeReply(): void {
     if (this.harness === "Copilot" && this.isRearranged) {
       const state = { ...this.stateOfAllBlocks(), textLength: this.textLength };
       this.reportThinking([], "reply", thinkingMetadata(state));
@@ -482,7 +491,7 @@ export class ResponseWriter {
       }
     }
 
-    this.reportRearranged();
+    this.reportWholeReply();
     this.reportCalls(message);
 
     if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {

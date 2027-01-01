@@ -138,7 +138,7 @@ export interface ReplayState {
   /**
    * The length of all text that VS Code shows of the reply, including what is discarded.
    * Only in a thinking part that has the state of the whole reply, see
-   * `ResponseWriter.reportRearranged`. It is needed there, because Copilot can put the texts of
+   * `ResponseWriter.reportWholeReply`. It is needed there, because Copilot can put the texts of
    * several replies into one piece.
    */
   readonly textLength?: number;

@@ -148,7 +148,7 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
-- **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportRearranged` in
+- **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportWholeReply` in
   `src/chat/response.ts`). VS Code can't take back or move the states that it already has. Without a saved copy, the discarded thinking would go
   back to the model, and moved thinking would follow the answer (live). Claude doesn't accept a message that ends with thinking.
 - **Copilot can merge several replies into one message** (source), if no message of the user and no tool result is between them. We have never
@@ -165,7 +165,7 @@ explains much of what follows.
   if its first answer is blank and OMP asks again within the same reply (tried with OMP's code).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
   also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
-  had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same
+  had any text. In the last case, it goes back with its own thinking and signatures (`lastStateWithText`). If the same message then gets the same
   answer again, the saved copy of the new one comes first (`fit`), because VS Code often keeps nothing of the stopped one.
 - **If the model repeats itself in a text, it also loses what it wrote before the repetition**, as in OMP's own history (source). OMP asks it for a
   complete answer, so this mostly matters if it only calls a tool then (live).
