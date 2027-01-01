@@ -13,7 +13,8 @@
   appears as text first, but then only once as thinking, not twice. In Copilot chats, new thinking now starts on a line of its own, not right after
   the last word of the abandoned one.
 - Fixed empty "Finished thinking" lines, for example if a model of OpenAI thought a second time without a visible text (Copilot chats), or with
-  models of Devin through CLIProxyAPI (all chats). Answers of Devin's models could also appear twice.
+  models of Devin through CLIProxyAPI (all chats).
+- Fixed answers, or parts of them, that appeared twice, for example with models of Devin and Cursor.
 
 ## 0.8.1
 

@@ -10,6 +10,7 @@
  *   It leaves markers out in Ask mode, around a summary and for replies that were stopped.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
  *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
+ *   If OMP has discarded or moved blocks, the state of the whole reply follows in another one.
  *   It loses those too when it reopens a session.
  *
  * What both harnesses lose is saved on disk as well, see `replyStore.ts`.
@@ -40,6 +41,12 @@ const MARKER_PREFIX = "omp-chat-provider";
  * Marks our own data, and the version of its format. Anything else in the same place is ignored.
  */
 export const PAYLOAD_PREFIX = "omp1.";
+
+/**
+ * Comes before the payload in a thinking part that has the state of the whole reply, and not
+ * that of one block.
+ */
+const WHOLE_REPLY_PREFIX = "reply:";
 
 /**
  * The largest state that is unpacked. It protects against compressed data that would fill
@@ -117,15 +124,6 @@ export interface ReplayState {
    * In a thinking part, only the block that is attached to it.
    */
   readonly entries: ReplayEntry[];
-
-  /**
-   * Only in a thinking part: the places of all blocks that had a state when this part was
-   * passed on. A state for any other place is outdated, because OMP has discarded the block
-   * or moved it. VS Code can't take it back.
-   * The list in the last state of the reply counts, see `inPartOrder`.
-   * Missing in replies of version 0.8.1 and older.
-   */
-  readonly remaining?: readonly number[];
 
   /**
    * The length of the text at the start of the reply that OMP has discarded, but that VS
@@ -249,7 +247,6 @@ function isReplayState(value: unknown): value is ReplayState {
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
     ["number", "undefined"].includes(typeof value["discarded"]) &&
-    (value["remaining"] === undefined || Array.isArray(value["remaining"])) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&
@@ -283,6 +280,15 @@ export function thinkingMetadata(state: ReplayState): { encrypted_content: strin
 }
 
 /**
+ * The same for the state of a whole reply, which replaces those of its blocks, see
+ * `ResponseWriter.reportRearranged`.
+ * Version 0.8.1 and older don't know the prefix, and then use the states of the blocks.
+ */
+export function wholeReplyMetadata(state: ReplayState): { encrypted_content: string } {
+  return { encrypted_content: WHOLE_REPLY_PREFIX + encodeState(state) };
+}
+
+/**
  * Whether a part is such a data part, no matter whose.
  */
 export function isMarker(part: unknown): part is LanguageModelDataPart {
@@ -307,4 +313,23 @@ export function markerState(part: unknown): ReplayState | undefined {
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
   return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;
+}
+
+/**
+ * The state of the whole reply that `wholeReplyMetadata` has added to one of its parts, or
+ * `undefined` if there is none.
+ */
+export function wholeReplyState(parts: readonly unknown[]): ReplayState | undefined {
+  for (const part of parts) {
+    const payload = isThinkingPart(part) ? part.metadata?.["encrypted_content"] : undefined;
+
+    if (typeof payload === "string" && payload.startsWith(WHOLE_REPLY_PREFIX)) {
+      const state = decodeState(payload.slice(WHOLE_REPLY_PREFIX.length));
+      // Copilot can merge several replies into one message. Then this is only one of them.
+      const isOnly = parts.every((other) => [undefined, state?.reply].includes(thinkingState(other)?.reply));
+      return isOnly ? state : undefined;
+    }
+  }
+
+  return undefined;
 }

@@ -1861,8 +1861,7 @@ describe("the chat provider", () => {
         const parts = await client.chat(model, [user("Go")], inChat("chat"));
         await client.store.clear();
         const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
-        // VS Code got the thinking after the answer, so that is where it is without the copy.
-        expect(reply.content).toEqual([{ type: "text", text: ANSWER.text }, hidden, signed]);
+        expect(reply.content).toEqual([hidden, ANSWER, signed]);
       });
 
       it("keep all moved thinking in Copilot chats if some of it is blank, even without a saved copy", async () => {
@@ -1892,7 +1891,24 @@ describe("the chat provider", () => {
         expect(reply.content).toEqual([first, last, blank, signed]);
       });
 
-      it("lack the discarded thinking in Copilot chats, even without a saved copy", async () => {
+      it("end with the answer in Copilot chats if thinking has moved, even without a saved copy", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, hidden]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const reply = copilotHistory(parts);
+        expect((await replayed([user("Go"), reply, user("Next")]))[0].content).toEqual([hidden, ANSWER]);
+        // Copilot can merge several replies into one message. The state is only that of one.
+        gateway.replies = [{ events: replyEvents([THINKING, ...DONE]) }];
+        const other = copilotHistory(await client.chat(model, [user("Go")], inChat("chat")));
+        await client.store.clear();
+        const merged = assistant(...other.content, ...reply.content);
+        const [both] = await replayed([user("Go"), merged, user("Next")]);
+        expect(both.content).toContainEqual(THINKING);
+      });
+
+      it("lack the discarded beginning in Copilot chats, even without a saved copy", async () => {
         const old = { ...THINKING, thinkingSignature: "sig-old" };
         const late = { ...THINKING, thinkingSignature: "sig-late" };
         const next = { ...THINKING, thinkingSignature: "sig-next" };
@@ -1907,7 +1923,7 @@ describe("the chat provider", () => {
           const parts = await client.chat(model, [user("Go")], inChat("chat"));
           await client.store.clear();
           const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
-          expect(reply.content.filter((block: any) => block.type === "thinking")).toEqual([next]);
+          expect(reply.content).toEqual(answer);
         }
       });
 
@@ -1929,7 +1945,8 @@ describe("the chat provider", () => {
         const parts = await client.chat(model, [user("Go")], inChat("chat"));
         const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
         const ids = Map.groupBy(thinking, (part) => part.id);
-        expect([...ids.values()].map((group) => shownThinking(group))).toEqual(["Let me", "Look first."]);
+        const texts = [...ids.values()].map((group) => shownThinking(group)).filter((shown) => shown !== "");
+        expect(texts).toEqual(["Let me", "Look first."]);
       });
 
       it("show new thinking only once, even if it is the same as the discarded beginning", async () => {

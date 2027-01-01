@@ -13,7 +13,7 @@ import { imageType } from "../imageTokens/size.ts";
 import { isRecord } from "../shared.ts";
 import { addCodexItems } from "./codexHistory.ts";
 import { isFailedResult, SYSTEM_ROLE } from "./host.ts";
-import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState } from "./replay.ts";
+import { comparableCallId, isMarker, markerState, STATEFUL_MARKER, thinkingState, wholeReplyState } from "./replay.ts";
 
 type Parts = LanguageModelChatRequestMessage["content"];
 
@@ -207,12 +207,14 @@ function convertData(part: LanguageModelDataPart): Array<WireText | WireImage> {
 /**
  * Rebuilds a reply of the model, including its reasoning.
  *
- * If there is a marker, or a state from disk, it describes the whole reply. Without one,
- * the parts are used in the order they arrive in. See `replay.ts` for why there are two ways.
+ * If there is a marker, a state from disk or one that `wholeReplyState` finds, it describes
+ * the whole reply. Without one, the parts are used in the order they arrive in. See
+ * `replay.ts` for why there are two ways.
  * Returns `undefined` if nothing is left of the reply.
  */
 function convertAssistant(parts: Parts, restored: ReplayState | undefined): AssistantMessage | undefined {
-  const state = parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored;
+  const state =
+    parts.map(markerState).find((candidate) => candidate !== undefined) ?? restored ?? wholeReplyState(parts);
   const { turn, content } = state === undefined ? inPartOrder(parts) : inStateOrder(parts, state);
 
   if (content.length === 0) {
@@ -312,7 +314,6 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
  * There, the parts keep their order, and each block that must be preserved is attached to
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
- * The last state of a reply tells which of its blocks still exist, see `remaining`.
  *
  * A state can also belong to a tool call, such as Gemini's signature. It is then merged
  * into that call instead of becoming a block of its own.
@@ -330,7 +331,6 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
       .filter((block) => block.type === "toolCall")
       .map((block) => [comparableCallId(String(block["id"])), block]),
   );
-  const remaining = new Map(known.map((state) => [state.reply, state.remaining]));
   const placed = new Set<string>();
   const content: WireBlock[] = [];
 
@@ -340,9 +340,8 @@ function inPartOrder(parts: Parts): { turn: ReplayTurn; content: WireBlock[] } {
     for (const { index } of state?.entries ?? []) {
       const key = `${state!.reply}:${index}`;
       const block = latest.get(key)!;
-      const isGone = remaining.get(state!.reply)?.includes(index) === false;
 
-      if (!placed.has(key) && !isGone && block.type !== "toolCall") {
+      if (!placed.has(key) && block.type !== "toolCall") {
         content.push(block);
       }
 

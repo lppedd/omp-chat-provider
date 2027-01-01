@@ -10,7 +10,7 @@ import { GatewayError } from "../gateway/errors.ts";
 import { finiteNumber, isRecord, nonEmptyString, withoutUndefined } from "../shared.ts";
 import { noteCallStatus } from "./codexHistory.ts";
 import { isThinkingPart, thinkingPart } from "./host.ts";
-import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry } from "./replay.ts";
+import { isOpaque, markerPart, replayTurn, thinkingMetadata, toEntry, wholeReplyMetadata } from "./replay.ts";
 
 /**
  * Shown when the output limit was reached in the middle of a tool call. Without it, the
@@ -75,7 +75,7 @@ export class ResponseWriter {
   private discardedState: ReplayState | undefined;
 
   /**
-   * Whether the last part was thinking that isn't empty, see `carry`.
+   * Whether the last part was thinking that isn't empty, see `show` and `invisibleText`.
    */
   private endsWithThinking = false;
 
@@ -86,10 +86,16 @@ export class ResponseWriter {
   private readonly entries = new Map<number, ReplayEntry>();
 
   /**
-   * How many of the blocks in `shown` OMP has discarded, so that new thinking gets another id
-   * than the old one at the same place, see `reportThinking`.
+   * How many blocks of thinking OMP has discarded after they were shown, so that new thinking
+   * gets another id than the old one at the same place, see `reportThinking`.
    */
   private discardedBlocks = 0;
+
+  /**
+   * Whether OMP has discarded or moved a block whose text or state was already passed on, see
+   * `reportRearranged`.
+   */
+  private isRearranged = false;
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -135,18 +141,27 @@ export class ResponseWriter {
    * Blank text doesn't count, because OMP leaves it out for Claude (source).
    */
   get state(): ReplayState | undefined {
-    let entries = [...this.entries.values()].sort((a, b) => a.index - b.index);
-
-    if (this.result === undefined) {
-      const isShownText = (entry: ReplayEntry): boolean =>
-        entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
-      entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
-
-      if (entries.length === 0) {
-        return this.discardedState && this.abandonedState(this.discardedState);
-      }
+    if (this.result !== undefined) {
+      return this.stateOf(this.result);
     }
 
+    const isShownText = (entry: ReplayEntry): boolean =>
+      entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
+    const sorted = [...this.entries.values()].sort((a, b) => a.index - b.index);
+    const entries = sorted.slice(0, sorted.findLastIndex(isShownText) + 1);
+    return entries.length === 0
+      ? this.discardedState && this.abandonedState(this.discardedState)
+      : this.stateWith(entries);
+  }
+
+  /**
+   * The state of the finished reply.
+   */
+  private stateOf(message: AssistantMessage): ReplayState {
+    return this.stateWith(message.content.map(toEntry).filter((entry) => entry.block.type !== "image"));
+  }
+
+  private stateWith(entries: ReplayEntry[]): ReplayState {
     return withoutUndefined({
       reply: this.reply,
       chat: this.chat,
@@ -329,13 +344,14 @@ export class ResponseWriter {
     for (const [index, entry] of this.entries) {
       if (isDiscarded(index, entry.block.type)) {
         this.entries.delete(index);
+        this.isRearranged = true;
       }
     }
 
     for (const [index, block] of this.shown) {
       if (isDiscarded(index, block.type)) {
         this.shown.delete(index);
-        this.discardedBlocks++;
+        this.discardedBlocks += block.type === "thinking" ? 1 : 0;
       }
     }
 
@@ -351,18 +367,16 @@ export class ResponseWriter {
    * Gives the blocks in `shown` the places that they have in the finished reply, so that
    * they are not shown again if OMP has moved them.
    *
-   * OMP leaves out thinking without a text until it is complete. If the answer has
-   * started by then, the thinking first comes after it, and only the finished reply has it
-   * at its real place, before the answer (live, OMP 19.9.1).
+   * For example, OMP leaves out thinking without a text until it is complete. If the answer
+   * has started by then, the thinking first comes after it, and only the finished reply has
+   * it at its real place, before the answer (live, OMP 19.9.1).
    *
    * It starts with the last block, because a discarded one can still be at the start. If a
    * model repeats itself while it thinks, OMP keeps the beginning of this thinking as the
    * first block of the new reply, without an event (source). `shown` then still has all of
    * it, which could be taken for new thinking with the same text.
    *
-   * `entries` keeps the old places on purpose. So the states of moved blocks are passed on
-   * again. Otherwise, the state of a tool call could replace one at its new place, see
-   * `inPartOrder`.
+   * `entries` keeps the old places on purpose, so that `forgetDiscarded` notices the move.
    */
   private followMoves(message: AssistantMessage): void {
     const shownBlocks = [...this.shown].reverse();
@@ -378,6 +392,18 @@ export class ResponseWriter {
       if (message.content[newIndex]?.type === shownBlock.type) {
         this.shown.set(newIndex, shownBlock);
       }
+    }
+  }
+
+  /**
+   * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
+   *
+   * In the Copilot harness, each block has its own state at the place where it was passed on.
+   * VS Code can't take these back or move them, so they would be wrong now.
+   */
+  private reportRearranged(message: AssistantMessage): void {
+    if (this.harness === "Copilot" && this.isRearranged) {
+      this.reportThinking([], "reply", wholeReplyMetadata(this.stateOf(message)));
     }
   }
 
@@ -418,6 +444,7 @@ export class ResponseWriter {
       this.show("text", reply.content.length, note);
     }
 
+    this.reportRearranged(message);
     this.reportCalls(message);
 
     if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
@@ -444,7 +471,6 @@ export class ResponseWriter {
     this.entries.set(index, entry);
 
     if (isNew && isOpaque(block)) {
-      const opaqueEntries = [...this.entries.values()].filter((other) => isOpaque(other.block));
       this.reportThinking(
         this.invisibleText(),
         index,
@@ -452,7 +478,6 @@ export class ResponseWriter {
           reply: this.reply,
           turn: this.turn!,
           entries: [entry],
-          remaining: opaqueEntries.map((other) => other.index),
         }),
       );
     }
@@ -483,8 +508,8 @@ export class ResponseWriter {
    * So once a block was discarded, the next ones get other ids. Otherwise, Copilot would
    * show the new thinking right after the last word of the old one at the same place.
    */
-  private reportThinking(value: string | string[], index: number, metadata?: Record<string, unknown>): void {
-    const id = `rs_omp_${this.reply}_${index}_${this.discardedBlocks}`;
+  private reportThinking(value: string | string[], place: number | "reply", metadata?: Record<string, unknown>): void {
+    const id = `rs_omp_${this.reply}_${place}_${this.discardedBlocks}`;
     const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
@@ -550,9 +575,10 @@ function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
   }
 
   // The line breaks that OMP adds to thinking can be in `shown` twice, so they don't count.
-  // The gateway writes an event only when it sends it, so the message in the event can be
+  // The gateway only writes an event when it sends it, so the message in the event can be
   // newer than the event itself. `finishBlocks` then shows the line breaks from the
-  // message, and `show` does it again when their own event arrives.
+  // message, and `show` does it again when their own event arrives. This can also happen to
+  // other thinking, but only if two blocks of it arrive at the same time.
   return String(text).trimEnd() === shownBlock.text.trimEnd();
 }
 

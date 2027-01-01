@@ -82,7 +82,9 @@ explains much of what follows.
   has no text at all, as OpenAI's models can send.
 - **In Copilot chats, the text of that part is an empty list, not an empty string.** With a string, Copilot shows an empty group if the reply
   already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they are empty (live).
-  This also concerns the states of tool calls.
+  This also concerns the states of tool calls. The price is that a reopened Copilot chat can lack the time of the last thinking, such as the "1s"
+  in "Thought for 1s" (live): VS Code only notes it correctly if each message before it has a visible text or thinking of its own. Ordinary
+  replies of Claude with tool calls already lack it for the same reason.
 - **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
   group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
   end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the
@@ -146,15 +148,19 @@ explains much of what follows.
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
   can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
-- **In Copilot chats, discarded thinking doesn't go back either if the saved copy is missing** (`remaining` in `src/chat/replay.ts`). VS Code can't
-  take back its state, so each state tells which others still count (live). It only goes back if no state follows, for example if the new answer has no
-  thinking. The discarded text always goes back then.
+- **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportRearranged` in
+  `src/chat/response.ts`). VS Code can't take back or move the states that it already has. Without a saved copy, the discarded thinking would go
+  back to the model, and moved thinking would follow the answer (live). Claude doesn't accept a message that ends with thinking. This state isn't
+  used if Copilot has merged several replies into one message.
 - **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking
   without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
   before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and
-  CLIProxyAPI 8.1.43 with a scripted Devin). Each block is looked up by itself, so one that has changed doesn't make the others appear again.
-  Only an image that has moved is still shown twice. The states of moved thinking are passed on again for the new places, because in Copilot
-  chats, the state of a tool call could otherwise replace them (live, without the saved copy).
+  CLIProxyAPI 8.1.43 with a scripted Devin). OMP's own providers for Devin and Cursor also move blocks, as do some replies of Claude and
+  Gemini (tried with OMP's code and scripted answers). Each block is looked up by itself, so one that has changed doesn't make the others appear
+  again. Only an image that has moved is still shown twice.
+- **If two texts have changed places, the text is cut at the wrong place for the next request.** Nothing of it is lost, but a signature can belong
+  to another part of it. We only know this from Gemini, if its first answer is blank and OMP asks again within the same reply (tried with OMP's
+  code).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
   also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
   had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same
