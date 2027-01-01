@@ -365,47 +365,37 @@ function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
  * a thinking part at its place. The same block can arrive twice if it grew while the
  * reply was streamed. Its last version is used, at the place of the first.
  *
- * A state can also belong to a tool call, such as Gemini's signature. It is then merged
- * into that call instead of becoming a block of its own.
+ * A state can also belong to a tool call, such as Gemini's signature. It comes before the
+ * call, and is merged into it instead of becoming a block of its own.
  */
 function inPartOrder(parts: Parts): WireBlock[] {
-  const states = parts.map(thinkingState);
-  const known = states.filter((state) => state !== undefined);
-  const latest = new Map(
-    known.flatMap((state) =>
-      state.entries.map((entry): [string, WireBlock] => [`${state.reply}:${entry.index}`, entry.block]),
-    ),
-  );
-  const callExtras = new Map(
-    [...latest.values()]
-      .filter((block) => block.type === "toolCall")
-      .map((block) => [comparableCallId(String(block["id"])), block]),
-  );
-  const placed = new Set<string>();
-  const content: WireBlock[] = [];
+  // If a key is set again, a map replaces the value, but keeps its place.
+  const content = new Map<string, WireBlock>();
+  const callExtras = new Map<string, WireBlock>();
 
   for (const [position, part] of parts.entries()) {
-    const state = states[position];
+    const state = thinkingState(part);
 
-    for (const { index } of state?.entries ?? []) {
+    for (const { index, block } of state?.entries ?? []) {
       const key = `${state!.reply}:${index}`;
-      const block = latest.get(key)!;
 
-      if (!placed.has(key) && block.type !== "toolCall") {
-        content.push(block);
+      if (block.type === "toolCall") {
+        // OMP has discarded what had this place before the call.
+        content.delete(key);
+        callExtras.set(comparableCallId(String(block["id"])), block);
+      } else {
+        content.set(key, block);
       }
-
-      placed.add(key);
     }
 
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {
-      content.push({ type: "text", text: part.value });
+      content.set(`part ${position}`, { type: "text", text: part.value });
     } else if (part instanceof LanguageModelToolCallPart) {
-      content.push(toolCall(part, callExtras.get(comparableCallId(part.callId))));
+      content.set(`part ${position}`, toolCall(part, callExtras.get(comparableCallId(part.callId))));
     }
   }
 
-  return content;
+  return [...content.values()];
 }
 
 /**
