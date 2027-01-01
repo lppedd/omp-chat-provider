@@ -31,6 +31,11 @@ const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask 
 interface ShownBlock {
   readonly type: "text" | "thinking";
   readonly text: string;
+
+  /**
+   * The length of all text that was passed on before this block.
+   */
+  readonly start: number;
 }
 
 /**
@@ -98,6 +103,12 @@ export class ResponseWriter {
   private isRearranged = false;
 
   /**
+   * Where the texts of the finished reply start in what VS Code shows, if OMP has put them in
+   * another order. Otherwise it is empty.
+   */
+  private movedTexts = new Map<WireBlock, number>();
+
+  /**
    * Where the reply comes from. OMP says it before the first text.
    */
   private turn: ReplayTurn | undefined;
@@ -158,7 +169,12 @@ export class ResponseWriter {
    * The state of the finished reply.
    */
   private stateOf(message: AssistantMessage): ReplayState {
-    return this.stateWith(message.content.map(toEntry).filter((entry) => entry.block.type !== "image"));
+    const entries = message.content.map((block, index) => {
+      const entry = toEntry(block, index);
+      const start = this.movedTexts.get(block);
+      return start === undefined ? entry : { ...entry, block: { ...entry.block, start: start } };
+    });
+    return this.stateWith(entries.filter((entry) => entry.block.type !== "image"));
   }
 
   private stateWith(entries: ReplayEntry[]): ReplayState {
@@ -240,7 +256,8 @@ export class ResponseWriter {
     }
 
     const text = this.shownText(index) + value;
-    this.shown.set(index, { type: kind, text: text });
+    const start = this.shown.get(index)?.start ?? this.textLength;
+    this.shown.set(index, { type: kind, text: text, start: start });
 
     if (kind === "text") {
       this.textLength += value.length;
@@ -396,6 +413,26 @@ export class ResponseWriter {
   }
 
   /**
+   * Finds `movedTexts`. OMP can put two texts in another order, for example if the first
+   * answer of Gemini is blank and OMP asks again (tried with OMP's code).
+   *
+   * If the pieces of two texts have arrived mixed, a text doesn't have one place, so this
+   * finds nothing. `inStateOrder` then cuts the text by the lengths alone.
+   */
+  private findMovedTexts(message: AssistantMessage): Map<WireBlock, number> {
+    const texts = [...this.shown].filter(([, block]) => block.type === "text").sort(([a], [b]) => a - b);
+    const starts = texts.map(([, block]) => block.start);
+    const isInOrder = starts.every((start, position) => position === 0 || start > starts[position - 1]!);
+    const isInOnePiece = texts
+      .map(([, block]) => block.start + block.text.length)
+      .every((end) => end === this.textLength || starts.includes(end));
+
+    return new Map(
+      isInOrder || !isInOnePiece ? [] : texts.map(([index, block]) => [message.content[index]!, block.start]),
+    );
+  }
+
+  /**
    * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
    *
    * In the Copilot harness, each block has its own state at the place where it was passed on.
@@ -439,6 +476,7 @@ export class ResponseWriter {
     this.followMoves(reply);
     this.forgetDiscarded(reply);
     this.finishBlocks(reply, reply.content.length);
+    this.movedTexts = this.findMovedTexts(reply);
 
     if (note !== undefined) {
       this.show("text", reply.content.length, note);

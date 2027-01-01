@@ -250,9 +250,10 @@ export function callsOf(parts: Parts): LanguageModelToolCallPart[] {
  *
  * The state knows the order of the blocks and holds the reasoning, while the message
  * holds the text and the tool calls. The text arrives in one piece and is cut again at
- * the saved lengths. If its total length has changed, VS Code has edited it and the cuts
- * would be wrong, so it stays in one piece, at the place of the last text. At that of the
- * first one, the message could end with thinking, which Claude doesn't accept.
+ * the saved lengths, and at the saved `start` if OMP has moved a text.
+ * If its total length has changed, VS Code has edited it and the cuts would be wrong, so it
+ * stays in one piece, at the place of the last text. At that of the first one, the message
+ * could end with thinking, which Claude doesn't accept.
  * Tool calls that the state doesn't know are added at the end.
  *
  * Text that OMP has discarded is left out, because the model should not read it again.
@@ -275,9 +276,10 @@ function inStateOrder(parts: Parts, state: ReplayState): { turn: ReplayTurn; con
 
   for (const block of blocks) {
     if (block.type === "text") {
-      const { length, ...rest } = block;
-      const end = intact ? offset + Number(length) : block === lastText ? text.length : offset;
-      const value = text.slice(offset, end);
+      const { length, start: movedStart, ...rest } = block;
+      const start = intact ? Number(movedStart ?? offset) : offset;
+      const end = intact ? start + Number(length) : block === lastText ? text.length : offset;
+      const value = text.slice(start, end);
       offset += value.length;
 
       if (value.length > 0) {

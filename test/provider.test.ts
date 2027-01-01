@@ -1810,6 +1810,36 @@ describe("the chat provider", () => {
         ]);
       });
 
+      it("keep each signature with its text if OMP has swapped two texts", async () => {
+        // OMP does this with Gemini if the first answer is blank.
+        const blank = { type: "text", text: "\n\n" };
+        const answer = {
+          type: "text",
+          text: "One. Two.",
+          textSignature: "sig-text",
+        };
+        const done = replyEvents([answer, blank]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([blank, answer]).slice(0, -1), done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect(text(content)).toBe("\n\nOne. Two.");
+        expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([answer, blank]);
+      });
+
+      it("keep all of it if OMP has swapped two texts whose pieces were mixed", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const all: any[] = replyEvents([first, second]);
+        const late = { type: "text_delta", contentIndex: 0, delta: "More. " };
+        const done = replyEvents([second, { ...first, text: "One. More. " }]).at(-1);
+        gateway.replies = [{ events: [...all.slice(0, -2), late, done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const shown = text(content);
+        const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
+        expect(reply.content.map((block: any) => block.text).join("")).toBe(shown);
+      });
+
       it("show nothing again if OMP moves thinking to the start", async () => {
         const [first, second] = [
           { type: "text", text: "One. " },

@@ -158,9 +158,9 @@ explains much of what follows.
   CLIProxyAPI 8.1.43 with a scripted Devin). OMP's own providers for Devin and Cursor also move blocks, as do some replies of Claude and
   Gemini (tried with OMP's code and scripted answers). Each block is looked up by itself, so one that has changed doesn't make the others appear
   again. Only an image that has moved is still shown twice.
-- **If two texts have changed places, the text is cut at the wrong place for the next request.** Nothing of it is lost, but a signature can belong
-  to another part of it. We only know this from Gemini, if its first answer is blank and OMP asks again within the same reply (tried with OMP's
-  code).
+- **If two texts have changed places, the state also has where each of them starts** (`findMovedTexts` in `src/chat/response.ts`). Otherwise the
+  text would be cut at the wrong places for the next request, and a signature would belong to another part of it. We only know this from Gemini,
+  if its first answer is blank and OMP asks again within the same reply (tried with OMP's code).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, or if the state is missing. It
   also does if there is nothing else to send: if only thinking or images are left of the reply, or if the user stopped it before the new answer
   had any text. In the last case, it goes back with its own thinking and signatures (`discardedState`). If the same message then gets the same
