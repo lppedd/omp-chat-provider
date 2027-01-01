@@ -324,15 +324,18 @@ function inStateOrder(parts: Parts, state: ReplayState): WireBlock[] {
   const cut = (block: WireBlock): string =>
     text.slice(Number(block["start"]), Number(block["start"]) + Number(block["length"]));
 
-  // If VS Code has edited the text, all cuts would be wrong, so the text stays in one piece.
-  // It also does if something would be left out, but nothing except blank text would remain and
-  // there is no tool call, because the model would then get an empty reply. This can happen
-  // although the reply had a tool call: VS Code can leave out a call that has no result.
+  // All cuts would be wrong if VS Code has edited the text, or if a text has no `start`.
+  const fits = text.length === state.textLength && texts.every((block) => block["start"] !== undefined);
+
+  // If only blank text is left after the cut, the model would get an empty reply, or one with
+  // nothing but thinking. Blank text is only fine if nothing was cut off, or with a tool call.
+  // So the calls are counted that VS Code has sent, not those in the state: it can leave out
+  // a call that has no result.
   const cuts = texts.map(cut);
-  const canCut =
-    text.length === state.textLength &&
-    texts.every((block) => block["start"] !== undefined) &&
-    (calls.size > 0 || cuts.some((value) => value.trim() !== "") || cuts.join("") === text);
+  const isEnough = calls.size > 0 || cuts.some((value) => value.trim() !== "") || cuts.join("") === text;
+
+  // Otherwise, the text stays in one piece.
+  const canCut = fits && isEnough;
   const content: WireBlock[] = [];
 
   for (const block of blocks) {
