@@ -9,6 +9,8 @@ when VS Code changes a sentence. This guide is for an AI assistant or a person w
 Follow it when a new VS Code is out, or when `npm run test:vscode` fails in `assertNoMentions`. Until then nothing breaks: a
 sentence with a new wording is sent to the model as VS Code wrote it.
 
+It is also one step of [updateVscode.md](updateVscode.md), which moves the whole project to a newer VS Code.
+
 ## What is changed, and what stays
 
 | Text                                                            | Harness | What happens                                                           |

@@ -11,6 +11,7 @@ that the approach can be discussed before you put work into it.
 - [docs/summaryRequests.md](docs/summaryRequests.md): how Copilot's requests for a summary are treated.
 - [docs/tokenCounts.md](docs/tokenCounts.md): which thinking the token estimate counts, and why.
 - [docs/updateOmp.md](docs/updateOmp.md): how to test with a newer OMP, and move the project to it.
+- [docs/updateVscode.md](docs/updateVscode.md): how to test with a newer VS Code, and move the project to it.
 - [docs/updateImageTokens.md](docs/updateImageTokens.md): how to bring the image token formulas up to date with a newer OMP.
 - [docs/updateCopilotMentions.md](docs/updateCopilotMentions.md): how to follow VS Code when it changes what its system prompts say about
   Copilot.

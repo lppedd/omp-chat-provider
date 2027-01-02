@@ -26,7 +26,7 @@ OMP_BIN=/path/to/omp VSCODE_BIN=/path/to/code xvfb-run -a npm run test:vscode
 - So far, these tests have only been run on Linux.
 
 Both variables take other versions too. The tests start OMP with the option `--no-extensions`, which it has since 19.8.12. To move the
-project to a newer OMP, follow [updateOmp.md](updateOmp.md).
+project to a newer OMP, follow [updateOmp.md](updateOmp.md), and to a newer VS Code, [updateVscode.md](updateVscode.md).
 
 `npm run capture:prompts` is not a test of the whole extension. It compares VS Code's system prompts, also those of subagents, with
 the sentences that we remove. [updateCopilotMentions.md](updateCopilotMentions.md) says when to run it, and how to read its report.
@@ -51,7 +51,8 @@ the sentences that we remove. [updateCopilotMentions.md](updateCopilotMentions.m
   same time types, `npm test` and the package. If the latter pass, the gateway tests follow. All of it runs on Linux.
 - The gateway tests are `npm run test:gateway`, with the OMP version named in `ci.yml`.
 - `npm run test:vscode`, `npm run capture:prompts` and `npm run compare:omp` don't run there. Run them by hand, as
-  [CONTRIBUTING.md](../CONTRIBUTING.md), [updateCopilotMentions.md](updateCopilotMentions.md) and [updateOmp.md](updateOmp.md) say.
+  [CONTRIBUTING.md](../CONTRIBUTING.md), [updateVscode.md](updateVscode.md), [updateCopilotMentions.md](updateCopilotMentions.md) and
+  [updateOmp.md](updateOmp.md) say.
 - For a version tag, such as `v0.7.0`, the build also keeps the `.vsix` as an artifact of the run for 90 days. The tag must match the
   version in `package.json`. To make the `.vsix` again, start the workflow by hand for the tag. The `.vsix` is there before the gateway
   tests end, so wait until the whole run has passed, and then attach it to the GitHub release by hand.
@@ -127,6 +128,8 @@ No test covers these in a real VS Code. They worked when they were last tried, s
 | Forked Copilot chats                    | Fork a chat with `/fork`, and the fork again, with Claude and with a GPT model, and then restart VS Code: later requests contain the thinking of all replies                                                                                                                                                                                                                                                                                                                                       |
 | Replies that are stopped                | Stop a reply of Claude and of a GPT model while its text arrives, in Agent and in Ask mode: later requests that have its text also contain its thinking                                                                                                                                                                                                                                                                                                                                            |
 | How thinking is shown                   | Replies with several blocks of thinking, with thinking that has no text, and with line breaks after the answer, in both harnesses: no empty line or group appears, and the answer is there once. The same after a restart. `npm run test:vscode` only checks that blocks in a row are one group in Local                                                                                                                                                                                           |
+| The time of thinking                    | A Copilot chat in which a reply has thinking and then one tool call with a signature, as from Gemini. After a restart, the thinking of the next reply still has its time, such as "Thought for 1s". That of the reply with the call loses it, which is [VS Code's own mistake](https://github.com/microsoft/vscode/issues/355386)                                                                                                                                                                  |
+| Discarded thinking                      | A reply that OMP starts over during its first block of thinking. In both harnesses, the new thinking starts on a line of its own, and in Copilot chats, it keeps its time after a restart. Also a Copilot chat in which OMP starts a reply over twice: first it has a text, then only thinking, and at last only a tool call with a signature. Clear the copies with **Check Saved Thinking**, and send another message without a restart: the request doesn't contain the discarded text          |
 | Errors of a provider                    | A scripted 429 with a wait: chats in both harnesses say when to try again                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Not tried

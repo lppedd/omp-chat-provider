@@ -41,7 +41,8 @@ This is for Linux on x64. The live tests have not been run on other systems. Fet
 
 The tests also need the oldest VS Code that `engines` in `package.json` allows, and the newest one. The `.deb` files are in
 https://packages.microsoft.com/repos/code/pool/main/c/code/. They don't have to be installed: `dpkg-deb -x code.deb <folder>` unpacks one,
-and its executable is then `<folder>/usr/share/code/code`.
+and its executable is then `<folder>/usr/share/code/code`. To move the project to a newer VS Code, follow
+[updateVscode.md](updateVscode.md), but not at the same time.
 
 ## 2. Read what changed in OMP
 

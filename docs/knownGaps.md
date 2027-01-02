@@ -109,8 +109,8 @@ chats were tried by hand.
 | Newer VS Code versions                    | The features that are missing from the published typings can change without notice                                                                                                                                                                                                                                                                        |
 | OMP other than 19.8.12 and 19.8.14        | Little. With 19.4.1, the oldest version allowed, the connection, the model list and tool chats with Claude Sonnet 4.5 worked (live, without VS Code, and with `--no-extensions` removed from `test/live/stack.ts`). Quotas were only read from Kimi, because the other scripted account doesn't work with that version. The other tests need newer models |
 
-**How to close it.** The live tests take newer versions of VS Code and OMP, see [testing.md](testing.md). They may need changes for other systems.
-On GitHub, everything runs on Linux, and `npm run test:vscode` doesn't run at all.
+**How to close it.** To try newer versions, follow [updateVscode.md](updateVscode.md) and [updateOmp.md](updateOmp.md). The live tests may need
+changes for other systems. On GitHub, everything runs on Linux, and `npm run test:vscode` doesn't run at all.
 
 ## Moved chats lose their thinking
 
