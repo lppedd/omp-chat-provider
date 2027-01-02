@@ -79,13 +79,17 @@ export function createClient(url: string, token: string | undefined, storage: st
     dispose: () => container.dispose(),
     rejected: rejected,
     models: async (): Promise<OmpModel[]> => provider.provideLanguageModelChatInformation({ silent: true }, never),
+    /**
+     * `parts` collects what the provider passes on.
+     * A test can give its own list, to read it even if the chat fails.
+     */
     async chat(
       model: OmpModel,
       messages: readonly Message[],
       options: object = {},
       token: object = never,
+      parts: Part[] = [],
     ): Promise<Part[]> {
-      const parts: Part[] = [];
       await provider.provideLanguageModelChatResponse(
         model,
         messages,

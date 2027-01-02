@@ -70,8 +70,9 @@ export class ResponseWriter {
 
   /**
    * The last state that had a text.
-   * It is needed if OMP discards that text, and the user stops the reply before the new
-   * answer has any, because VS Code then has only the discarded one.
+   * It is needed if OMP discards that text,
+   * and the reply is stopped or fails before the new answer has any,
+   * because VS Code then has only the discarded one.
    */
   private lastStateWithText: ReplayState | undefined;
 
@@ -206,6 +207,23 @@ export class ResponseWriter {
       case "ignored":
         break;
     }
+  }
+
+  /**
+   * Must be called if the reply ends with an error, whatever has caused it.
+   *
+   * If OMP has discarded a part of the reply, this passes on the state of the whole reply,
+   * as `finish` does for a complete one.
+   * Without it, an open Copilot chat would send the discarded part back to the model too,
+   * because it keeps what was shown of a failed reply (live, VS Code 1.151.1).
+   *
+   * If only the discarded answer had a text, this text is all that can go back.
+   * So the state is then the one that belongs to it, with its own thinking,
+   * as for a stopped reply.
+   */
+  fail(): void {
+    const state = this.state;
+    this.reportWholeReply(state?.abandoned ? state : this.stateOfAllBlocks());
   }
 
   /**
@@ -415,19 +433,19 @@ export class ResponseWriter {
    * Returns whether it has done so.
    *
    * In the Copilot harness, each block has its own state at the place where it was passed on.
-   * VS Code can't take these back or move them, so they would be wrong now. This state
-   * comes after them and replaces them, see `fromThinkingParts`.
+   * VS Code can't take these back or move them, so they would be wrong now.
+   * `state` comes after them and replaces them, see `fromThinkingParts`.
    *
    * Right after thinking, it has the id of this thinking. With another one, Copilot would split
    * the reply, and the thinking would lose its time when the chat is reopened (live).
    */
-  private reportWholeReply(): boolean {
+  private reportWholeReply(state: ReplayState): boolean {
     if (this.harness !== "Copilot" || !this.isRearranged) {
       return false;
     }
 
     const id = this.openThinkingId ?? this.thinkingId("reply");
-    this.reportThinking([], id, thinkingMetadata(this.stateOfAllBlocks()));
+    this.reportThinking([], id, thinkingMetadata(state));
     return true;
   }
 
@@ -473,6 +491,11 @@ export class ResponseWriter {
     // From here on, the blocks can have other positions, because the note replaces tool calls.
     const message = note === undefined ? reply : withNote(reply, note);
 
+    // Before the state of the whole reply is passed on, because `fail` does that after an error.
+    if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
+      throw new GatewayError(emptyReplyReason(message));
+    }
+
     // The state of the whole reply needs the tool calls, but must come before them.
     for (const [index, block] of message.content.entries()) {
       if (block.type === "toolCall") {
@@ -480,12 +503,8 @@ export class ResponseWriter {
       }
     }
 
-    const hasWholeState = this.reportWholeReply();
+    const hasWholeState = this.reportWholeReply(this.stateOfAllBlocks());
     this.reportCalls(message, !hasWholeState);
-
-    if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
-      throw new GatewayError(emptyReplyReason(message));
-    }
 
     this.result = message;
     this.report(markerPart(this.state!));

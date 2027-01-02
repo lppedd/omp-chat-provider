@@ -1,6 +1,6 @@
 import type { OmpModel } from "../src/chat/models.ts";
 import type { MockGateway } from "./support/gateway.ts";
-import type { Message } from "./support/harness.ts";
+import type { Message, Part } from "./support/harness.ts";
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -2050,6 +2050,41 @@ describe("the chat provider", () => {
           const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
           expect(reply.content).toEqual(answer);
         }
+      });
+
+      describe("in a Copilot chat, if an error ended the new answer", () => {
+        const old = { ...THINKING, thinkingSignature: "sig-old" };
+
+        /**
+         * What the next request contains of a reply that fails after these events.
+         */
+        const replayedAfter = async (events: unknown[]) => {
+          const error = {
+            type: "error",
+            reason: "error",
+            error: { errorMessage: "Overloaded" },
+          };
+          gateway.replies = [{ events: [...events, error] }];
+          const parts: Part[] = [];
+          const chat = client.chat(model, [user("Go")], inChat("chat"), undefined, parts);
+          await expect(chat).rejects.toThrow("Overloaded");
+          return (await replayed([user("Go"), copilotHistory(parts), user("Next")]))[0].content;
+        };
+
+        it.each([
+          ["a text", [old, LOOP], [THINKING, ANSWER]],
+          ["several blocks of thinking", [old, old], [THINKING, ANSWER]],
+          ["thinking that a text replaces", [old], [ANSWER]],
+          ["thinking, but not the new one after the text", [old], [ANSWER, THINKING]],
+        ])("lack %s", async (_, discarded, answer) => {
+          expect(await replayedAfter(attempts(discarded, answer).slice(0, -1))).toEqual(answer);
+        });
+
+        it("keep the discarded text with its own thinking if there was no new one yet", async () => {
+          const events = attempts([old, LOOP], [THINKING]);
+          expect(await replayedAfter(events.slice(0, -2))).toEqual([old, LOOP]);
+          expect(await replayedAfter(events.slice(0, -1))).toEqual([old, LOOP]);
+        });
       });
 
       it("show the new answer only once if events of the old one already have its message", async () => {

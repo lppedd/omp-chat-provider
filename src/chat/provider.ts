@@ -214,6 +214,12 @@ export class OmpChatProvider implements LanguageModelChatProvider<OmpModel> {
 
       log.failed(model.gatewayId, error);
 
+      // Although the reply has failed, a Copilot chat keeps what was shown of it,
+      // and sends it back to the model with the user's next message.
+      // Before the error, OMP may have discarded a part of the reply and started it over.
+      // `fail` passes on which part that is, so that it isn't sent back too.
+      writer?.fail();
+
       void this.connection.reportFailure(error);
 
       if (error instanceof GatewayTokenError) {

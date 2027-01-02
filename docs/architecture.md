@@ -77,8 +77,8 @@ explains much of what follows.
   Agent Host merges neighbours with equal ids.
 - **New thinking has the id of the discarded thinking at the same place, and a blank line before it** (`show` in `src/chat/response.ts`). Without
   the blank line, VS Code shows both as one text, as in "Let meHm" (live in both harnesses). With another id, the new thinking would lose its time
-  when VS Code reopens a Copilot chat (live), see below. This only works if one block was discarded. After several, Local can show the new thinking
-  without a line break, and a reopened Copilot chat loses its time (both live).
+  when VS Code reopens a Copilot chat (live), see below. This only works if the new thinking has the place of what was shown last. Otherwise, for
+  example if OMP starts over during the second block of thinking, Local can show the new thinking without a line break (live).
 - **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without thinking before it, the blank line would appear as an empty group (live). All of this also goes for
@@ -89,12 +89,13 @@ explains much of what follows.
   sees it, and it keeps the time of the next reply, see the next point (live).
 - **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This is
   [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. Copilot's runtime splits a reply into several messages, for example
-  if a tool call follows a text, or if hidden thinking or a call with a state follows other thinking. VS Code only compares the last message
-  with what it has measured. So the thinking of such a reply loses its time. If the last message has no text at all, the next reply loses its
-  time too, because VS Code adds it to what it has already measured (source). An empty string as the text of a state prevents the second loss, because
-  Copilot turns it into a blank line. But if a text or a tool call is before the state, this line appears as an empty group, so we don't send it
-  there (live). Nor can we prevent the split if a tool call follows a text, because the text is already shown when the call comes. A line break
-  after the call would save the time of the next reply, but VS Code then no longer groups the calls (live).
+  if a tool call follows a text, or if other thinking, visible or hidden, or a call with a state follows thinking. It also does so if the state of
+  the whole reply follows the text, see below (all live). VS Code only compares the last message with what it has measured. So the thinking of such a
+  reply loses its time. If the last message has no text at all, the next reply loses its time too, because VS Code adds it to what it has already
+  measured (source). An empty string as the text of a state prevents the second loss, because Copilot turns it into a blank line. But if a text or a
+  tool call is before the state, this line appears as an empty group, so we don't send it there (live). Nor can we prevent the split if a tool call
+  follows a text, because the text is already shown when the call comes. A line break after the call would save the time of the next reply, but VS
+  Code then no longer groups the calls (live).
 - **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
   group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
   end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the
@@ -164,6 +165,8 @@ explains much of what follows.
   saved copy is missing, the discarded thinking would go back to the model, and moved thinking would follow the answer (live). Claude doesn't
   accept a message that ends with thinking. The tool calls after it then have no states of their own: one at the place of discarded thinking
   has the same id, so Copilot would only keep the state of this call, and a discarded text would go back to the model (live).
+  A reply that ends with an error gets this state too, because an open Copilot chat also sends what was shown of it (live), and nothing is saved
+  for it.
 - **Copilot can merge several replies into one message** (source), if no message of the user and no tool result is between them. We have never
   seen it. With the length of all its text (`textLength`), which the state of each whole reply has, the reply can be cut out again and rebuilt
   by itself (`fromThinkingParts` in `src/chat/convert.ts`, tried with the mock gateway).
@@ -173,12 +176,15 @@ explains much of what follows.
   CLIProxyAPI 8.1.43 with a scripted Devin). OMP's own providers for Devin and Cursor also move blocks, as do some replies of Claude and
   Gemini (tried with OMP's code and scripted answers). Each block is looked up by itself, so one that has changed doesn't make the others appear
   again. An image is recognized by its data.
+- **Thinking can still appear twice if OMP stops a model that repeats itself while it thinks.** OMP then joins all thinking before the repetition
+  into the first block of the new reply, without an event (source). If this was more than one block, all but the first are shown again (live, with
+  a scripted gateway). What goes back to the model is right.
 - **Two texts can change places**, so adding up their lengths isn't enough to find them: a signature could then belong to another part of the text.
   We only know this from Gemini, if its first answer is blank and OMP asks again within the same reply (tried with OMP's code).
 - **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if OMP has changed
   a text that was already shown, if the pieces of two texts have arrived mixed, or if the state is missing. It is then in one piece, without
   signatures.
-- **It also goes back if there is nothing else to send**: if only thinking or images are left of the reply, or if the user stopped it before the
+- **It also goes back if there is nothing else to send**: if only thinking or images are left of the reply, or if it was stopped or failed before the
   new answer had any text. In the second case, it goes back with its own thinking and signatures (`lastStateWithText`). If the user then sends the
   same message again and gets the same answer, the saved copies of both fit the reply. That of the new one is used (`fit`), because VS Code often
   keeps nothing of the stopped one.
