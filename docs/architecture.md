@@ -161,7 +161,8 @@ explains much of what follows.
 - **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportWholeReply` in
   `src/chat/response.ts`). VS Code can't take back or move the states of single blocks that it already has. If only these were left, because the
   saved copy is missing, the discarded thinking would go back to the model, and moved thinking would follow the answer (live). Claude doesn't
-  accept a message that ends with thinking.
+  accept a message that ends with thinking. The tool calls after it then have no states of their own: one at the place of discarded thinking
+  has the same id, so Copilot would only keep the state of this call (live).
 - **Copilot can merge several replies into one message** (source), if no message of the user and no tool result is between them. We have never
   seen it. With the length of all its text (`textLength`), which the state of each whole reply has, the reply can be cut out again and rebuilt
   by itself (`fromThinkingParts` in `src/chat/convert.ts`, tried with the mock gateway).

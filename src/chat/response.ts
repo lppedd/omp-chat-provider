@@ -412,6 +412,7 @@ export class ResponseWriter {
 
   /**
    * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
+   * Returns whether it has done so.
    *
    * In the Copilot harness, each block has its own state at the place where it was passed on.
    * VS Code can't take these back or move them, so they would be wrong now. This state
@@ -420,21 +421,29 @@ export class ResponseWriter {
    * Right after thinking, it has the id of this thinking. With another one, Copilot would split
    * the reply, and the thinking would lose its time when the chat is reopened (live).
    */
-  private reportWholeReply(): void {
-    if (this.harness === "Copilot" && this.isRearranged) {
-      const id = this.openThinkingId ?? this.thinkingId("reply");
-      this.reportThinking([], id, thinkingMetadata(this.stateOfAllBlocks()));
+  private reportWholeReply(): boolean {
+    if (this.harness !== "Copilot" || !this.isRearranged) {
+      return false;
     }
+
+    const id = this.openThinkingId ?? this.thinkingId("reply");
+    this.reportThinking([], id, thinkingMetadata(this.stateOfAllBlocks()));
+    return true;
   }
 
   /**
-   * Passes on all tool calls of the finished reply.
+   * Passes on all tool calls of the finished reply, and their states, unless the state of the
+   * whole reply already has them. Otherwise, the state of a call at the place of discarded
+   * thinking would have the same id, and Copilot would only keep this one.
    */
-  private reportCalls(message: AssistantMessage): void {
+  private reportCalls(message: AssistantMessage, withStates: boolean): void {
     for (const [index, block] of message.content.entries()) {
       if (block.type === "toolCall") {
-        // The state comes first, because the Agent Host replays parts in this order.
-        this.reportState(this.entries.get(index)!);
+        if (withStates) {
+          // The state comes first, because the Agent Host replays parts in this order.
+          this.reportState(this.entries.get(index)!);
+        }
+
         this.report(
           new LanguageModelToolCallPart(
             String(block["id"]),
@@ -471,8 +480,8 @@ export class ResponseWriter {
       }
     }
 
-    this.reportWholeReply();
-    this.reportCalls(message);
+    const hasWholeState = this.reportWholeReply();
+    this.reportCalls(message, !hasWholeState);
 
     if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
       throw new GatewayError(emptyReplyReason(message));
