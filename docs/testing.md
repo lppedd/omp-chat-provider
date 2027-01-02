@@ -35,7 +35,7 @@ the sentences that we remove. [updateCopilotMentions.md](updateCopilotMentions.m
 
 - `test/support/vscode.ts` is a small stand-in for the `vscode` module, which exists only inside VS Code. Tests import from `vscode`,
   as the extension does, so that the types are the official ones. Vitest puts the stand-in in its place. Import from the file itself
-  only what the official types lack, `settings` and `workspaceSettings`.
+  only what the official types lack, such as `settings` or `LanguageModelThinkingPart`, or what a test uses in a way that they don't allow.
 - `test/support/gateway.ts` is the mock gateway, and `test/support/client.ts` connects the extension's components to a gateway without
   VS Code.
 - `test/extension.test.ts` runs the real `activate`, with the stand-in and the mock gateway.

@@ -134,8 +134,9 @@ git grep -nF "$OLD" -- ':!package-lock.json'
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tested with** | The top of this file, `testing.md`, "Few setups were tested" in `knownGaps.md`, `OMP_VERSION` and `OMP_SHA256` in `.github/workflows/ci.yml` | When all commands of step 3 pass, with both versions of VS Code. The checksum comes from `sha256sum omp-$NEW`                                       |
 | **Copied from** | `src/imageTokens/`, `test/imageTokens.test.ts`, `updateImageTokens.md`, `THIRD_PARTY_NOTICES.md`                                             | When you have followed [updateImageTokens.md](updateImageTokens.md), also if nothing had to be changed. For `size.ts`, compare `parseImageMetadata` |
-| **Format of**   | The top of `src/gateway/protocol.ts`, and `test/support/gateway.ts` (twice)                                                                  | When you have compared the first six rows of the table in step 2                                                                                    |
+| **Format of**   | The top of `src/gateway/protocol.ts`, `test/support/gateway.ts` (twice), and `test/connection.test.ts`                                       | When you have compared the first six rows of the table in step 2                                                                                    |
 | **Found with**  | The first lines of `architecture.md`, `knownGaps.md`, `summaryRequests.md` and `tokenCounts.md`                                              | When you have checked the findings, see below                                                                                                       |
+| **Seen with**   | Comments in `src/chat/` and `src/gateway/events.ts`, such as "(live, OMP 19.8.14)"                                                           | Each one only when you have tried or read exactly this again                                                                                        |
 | **Since**       | Sentences such as "since 19.8.12", `MIN_GATEWAY_VERSION`, and older entries of `CHANGELOG.md`                                                | Never. They say when something began                                                                                                                |
 
 ### Checking the findings
@@ -200,7 +201,8 @@ If a finding is no longer true, correct the document, and whatever was decided b
 
 ## 6. Finish
 
-1. Search for the old version once more. Only the places that say "since" may be left, and those that you explain in your report.
+1. Search for the old version once more. Only these may be left: places that say "since", the comments that you couldn't check, and
+   what you explain in your report.
 2. Run `npm run format:fix` and `npm run check`. If you changed `src/` or `test/`, run the live tests once more.
 3. Add a line to `CHANGELOG.md` only if users notice something.
 4. Commit. If nothing in `src/` works differently, use `test: move to OMP <new version>`. Otherwise, put each fix into a commit of its own

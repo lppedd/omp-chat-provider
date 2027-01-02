@@ -395,8 +395,9 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 
 ## Connection
 
-- The minimum gateway version is 19.4.1. Older ones remove the `status` of tool calls from chats with a ChatGPT login, so GPT-6.2 and newer lose
-  their earlier reasoning. `/v1/pi/models` exists since 19.1.1. A newer major version than the tested one is only mentioned.
+- The minimum gateway version is 19.4.1. With a ChatGPT login, older ones remove the `status` of tool calls even from the items that we
+  send (see [Requests](#requests)), so GPT-6.2 and newer lose their earlier reasoning. `/v1/pi/models` exists since 19.1.1. A newer major
+  version than the tested one is only mentioned.
 - **An address that isn't valid is never replaced by the default**, because the user would not notice that it is another gateway.
   `ExtensionSettings.getGatewayUrl()` tells whether the entry is `ok`, `missing` or has an `error`, for the box where it is corrected. Everyone
   else uses `GatewayEndpoint.getUrl()`, which throws. Neither error repeats the entry, because it may contain a password.

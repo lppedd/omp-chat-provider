@@ -5,9 +5,10 @@
  */
 
 /**
- * The first OMP release that keeps the `status` of tool calls in chats with a ChatGPT login.
- * Without it, GPT-6.2 and newer lose their earlier reasoning. `GET /v1/pi/models` exists
- * since 19.1.1. Older gateways are rejected with a request to update.
+ * The first OMP release that keeps the `status` of tool calls that `codexHistory.ts` sends
+ * in chats with a ChatGPT login. Without it, GPT-6.2 and newer lose their earlier reasoning.
+ * `GET /v1/pi/models` exists since 19.1.1. Older gateways are rejected with a request to
+ * update.
  */
 export const MIN_GATEWAY_VERSION = "19.4.1";
 

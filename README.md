@@ -155,7 +155,8 @@ Besides the model you chat with, VS Code uses two more. Run **OMP Chat Provider:
 
 - **If you only want to set one**, set the small one. For a model that isn't set, VS Code by default uses a GitHub Copilot model. If you are
   signed out, it uses none, and Local chats ask you to set the missing one until both are set.
-- **To unset a model**, run the command again, pick the same model and choose **Unset Model**, the first entry of the list.
+- **To unset a model**, run the command again, pick **Utility Small Model** or **Utility Model**, and then **Unset Model**, the first
+  entry of the next list.
 - **If you pick a thinking effort**, Copilot chats also list the utility model in their model picker, as **Utility Model: …**. Don't chat with
   it: once you set another utility model or effort, this one is gone, and the chat no longer answers.
 - **If a workspace has its own utility models**, the command shows those, but doesn't change them. VS Code uses them there, except in Copilot
