@@ -9,8 +9,11 @@
  *   thinking and text. The marker holds the layout of the whole reply.
  *   It leaves markers out in Ask mode, around a summary and for replies that were stopped.
  * - The Copilot harness (Agent Host) drops markers, but keeps the order of parts and the
- *   `encrypted_content` of thinking parts. Each opaque block is attached to a thinking part.
- *   It loses those too when it reopens a session.
+ *   `encrypted_content` of thinking parts. So the state of each block that `isOpaque` is
+ *   attached to a thinking part without text, after the thinking or before the tool call.
+ *   If OMP has discarded or moved blocks, one more such part has the state of the whole
+ *   reply.
+ *   When this harness reopens a session, it drops all of these thinking parts too.
  *
  * What both harnesses lose is saved on disk as well, see `replyStore.ts`.
  */
@@ -87,6 +90,9 @@ export interface ReplayEntry {
   /**
    * The block as `toEntry` has reduced it. A block of text has a `length` instead of its
    * `text`, and a tool call has neither `name` nor `arguments`.
+   * In the state of a whole reply, a text also has a `start`, its place in all of the text
+   * that VS Code shows. It is missing if the text isn't there in one piece, or if OMP has
+   * changed it after it was shown.
    */
   readonly block: WireBlock;
 }
@@ -114,15 +120,16 @@ export interface ReplayState {
   /**
    * In a marker and on disk, all blocks of the reply in their order, except images. If the
    * user stopped the reply, only those up to its last text.
-   * In a thinking part, only the block that is attached to it.
+   * In a thinking part, only the block that is attached to it, unless it has a `textLength`.
    */
   readonly entries: ReplayEntry[];
 
   /**
-   * The length of the text at the start of the reply that OMP has discarded, but that VS
-   * Code still shows. `entries` doesn't have it. Missing if there is none.
+   * The length of all text that VS Code shows of the reply, including what OMP has discarded
+   * and `entries` doesn't have. If it is another one now, VS Code has edited the text.
+   * Only in the state of a whole reply, and missing in that of a single block.
    */
-  readonly discarded?: number;
+  readonly textLength?: number;
 
   /**
    * Whether OMP has discarded all of the text, and the user stopped the reply before the
@@ -177,8 +184,11 @@ export function toEntry(block: WireBlock, index: number): ReplayEntry {
 }
 
 /**
- * Whether a block holds something that VS Code's history would lose: thinking, or a tool
- * call with extra fields such as Gemini's signature.
+ * Whether the Copilot harness needs a thinking part that carries the state of a block:
+ * for thinking, and for a tool call with extra fields such as Gemini's signature.
+ *
+ * A text can have a signature too, but that is only known after the text, so every answer
+ * would end with such a part. It comes back from the disk instead, see `replyStore.ts`.
  */
 export function isOpaque(block: WireBlock): boolean {
   if (block.type === "text" || block.type === "image") {
@@ -239,7 +249,7 @@ function isReplayState(value: unknown): value is ReplayState {
     isRecord(value) &&
     typeof value["reply"] === "string" &&
     ["string", "undefined"].includes(typeof value["chat"]) &&
-    ["number", "undefined"].includes(typeof value["discarded"]) &&
+    ["number", "undefined"].includes(typeof value["textLength"]) &&
     (value["trail"] === undefined ||
       (Array.isArray(value["trail"]) && value["trail"].every((item) => typeof item === "string"))) &&
     isRecord(value["turn"]) &&
@@ -273,7 +283,7 @@ export function thinkingMetadata(state: ReplayState): { encrypted_content: strin
 }
 
 /**
- * Whether a part is such a data part, no matter whose.
+ * Whether a part is a `stateful_marker`, no matter whose.
  */
 export function isMarker(part: unknown): part is LanguageModelDataPart {
   return part instanceof LanguageModelDataPart && part.mimeType === STATEFUL_MARKER;
@@ -293,7 +303,8 @@ export function markerState(part: unknown): ReplayState | undefined {
 }
 
 /**
- * The state attached to a thinking part, or `undefined` if there is none.
+ * The state attached to a thinking part, or `undefined` if there is none. It is that of one
+ * block, or that of the whole reply if it has a `textLength`.
  */
 export function thinkingState(part: unknown): ReplayState | undefined {
   return isThinkingPart(part) ? decodeState(part.metadata?.["encrypted_content"]) : undefined;

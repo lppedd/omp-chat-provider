@@ -73,12 +73,31 @@ explains much of what follows.
   harness drops markers but keeps `encrypted_content` of thinking parts. Both are written.
 - The marker prefix is `omp-chat-provider`, never a model id: the Agent Host would read an id as a `previous_response_id` and leave out
   earlier history. A history that starts at a lone marker is refused rather than answered without context.
-- Thinking part ids start with `rs_`, because the Agent Host only keeps such ids, and are unique per block, because it merges neighbours with
-  equal ids.
+- Thinking part ids start with `rs_`, because the Agent Host only keeps such ids. Each block has the id of its place in the reply, because the
+  Agent Host merges neighbours with equal ids.
+- **New thinking has the id of the discarded thinking at the same place, and a blank line before it** (`show` in `src/chat/response.ts`). Without
+  the blank line, VS Code shows both as one text, as in "Let meHm" (live in both harnesses). With another id, the new thinking would lose its time
+  when VS Code reopens a Copilot chat (live), see below.
 - **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
-  there is thinking right before it. Without any, the blank line would appear as an empty group (live). This includes the part of a block that
-  has no text at all, as OpenAI's models can send.
+  there is thinking right before it. Without thinking before it, the blank line would appear as an empty group (live). All of this also goes for
+  a block that has no text at all, as OpenAI's models can send: only its state is passed on.
+- **In Copilot chats, the text of that part is an empty list, except right after other thinking.** With an empty string, Copilot shows an empty
+  group if the reply already had other thinking or another state (live), because it puts a blank line between two texts of thinking, even if they
+  are empty (live). This also concerns the states of tool calls. Right after other thinking, the blank line stays in the same group, so nobody
+  sees it, and it keeps the time of the next reply, see the next point (live).
+- **A reopened Copilot chat can lack the time of thinking**, such as the "1s" in "Thought for 1s" (live). This is
+  [issue 355386](https://github.com/microsoft/vscode/issues/355386) of VS Code. Copilot's runtime splits a reply into several messages, for example
+  if a tool call follows a text, or if hidden thinking or a call with a state follows other thinking. VS Code only compares the last message
+  with what it has measured. So the thinking of such a reply loses its time. If the last message has no text at all, the next reply loses its
+  time too, because VS Code adds it to what it has already measured (source). An empty string as the text of a state prevents the second loss, because
+  Copilot turns it into a blank line. But if a text or a tool call is before the state, this line appears as an empty group, so we don't send it
+  there (live). Nor can we prevent the split if a tool call follows a text, because the text is already shown when the call comes. A line break
+  after the call would save the time of the next reply, but VS Code then no longer groups the calls (live).
+- **Line breaks are only passed on right after other thinking** (`show` in `src/chat/response.ts`), because VS Code would show them as an empty
+  group (live in both harnesses). With OpenAI's Responses API, OMP adds two at the end of each part of the thinking. CLIProxyAPI reports that
+  end only after the answer for some of its models (live, CLIProxyAPI 8.1.43 with a scripted Devin). Such line breaks still go back to the
+  model if they are part of the finished reply.
 - **When a tool call starts, an empty part ends the thinking in Local chats.** The call itself is only passed on when the reply is complete.
   Until then, VS Code would show the thinking as still going on, as it does in Copilot chats (both live).
 - **Reopened Copilot chats need a saved copy** (`src/chat/replyStore.ts`). When the Agent Host reopens a session (after a restart, or on
@@ -136,15 +155,34 @@ explains much of what follows.
   whose reply is still in the chat with its marker is never used for another one, even if it is filed under another name now.
 - **Text that OMP has discarded isn't sent back** (`forgetDiscarded` in `src/chat/response.ts`). OMP can replace what it has already sent of a
   reply, for example if the model repeats itself, if the connection to ChatGPT breaks, or if a text turns out to be thinking (all live). VS Code
-  can't take back text, so the user still sees both. The state therefore has the length of the discarded text at the start of the reply.
+  can't take back text, so the user still sees both. But the state says for each text where it starts in what VS Code shows (`start`) and how
+  long it is. Only these parts go back.
   VS Code also uses the whole text itself, for a summary or as the answer of a subagent in Local chats (live).
-- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if the state is missing, or if
-  OMP has moved thinking to a place before a text while another text has kept its place (source). It also does if there is nothing else to
-  send: if only thinking or images are left of the reply, or if the user stopped it before the new answer had any text. In the last case, it goes
-  back with its own thinking and signatures (`discardedState`). If the same message then gets the same answer again, the saved copy of the
-  new one comes first (`fit`), because VS Code often keeps nothing of the stopped one.
-- **If the model repeats itself in a text, it also loses what it wrote before the repetition**, as in OMP's own history (source). OMP asks it for a
-  complete answer, so this mostly matters if it only calls a tool then (live).
+- **If OMP has discarded or moved blocks, a Copilot chat also gets the state of the whole reply** (`reportWholeReply` in
+  `src/chat/response.ts`). VS Code can't take back or move the states of single blocks that it already has. If only these were left, because the
+  saved copy is missing, the discarded thinking would go back to the model, and moved thinking would follow the answer (live). Claude doesn't
+  accept a message that ends with thinking. The tool calls after it then have no states of their own: one at the place of discarded thinking
+  has the same id, so Copilot would only keep the state of this call (live).
+- **Copilot can merge several replies into one message** (source), if no message of the user and no tool result is between them. We have never
+  seen it. With the length of all its text (`textLength`), which the state of each whole reply has, the reply can be cut out again and rebuilt
+  by itself (`fromThinkingParts` in `src/chat/convert.ts`, tried with the mock gateway).
+- **Blocks that OMP has only moved aren't shown again** (`followMoves` in `src/chat/response.ts`). For most providers, OMP leaves out thinking
+  without a text until it is complete. If the answer has started by then, the thinking comes after it, and only the finished reply has it
+  before the answer. CLIProxyAPI causes this with some of its models, because it can end the thinking after the answer (live, OMP 19.9.1 and
+  CLIProxyAPI 8.1.43 with a scripted Devin). OMP's own providers for Devin and Cursor also move blocks, as do some replies of Claude and
+  Gemini (tried with OMP's code and scripted answers). Each block is looked up by itself, so one that has changed doesn't make the others appear
+  again. An image is recognized by its data.
+- **Two texts can change places**, so adding up their lengths isn't enough to find them: a signature could then belong to another part of the text.
+  We only know this from Gemini, if its first answer is blank and OMP asks again within the same reply (tried with OMP's code).
+- **All of the text still goes back if nothing tells where the discarded part ends**: if VS Code has changed the text, if OMP has changed
+  a text that was already shown, if the pieces of two texts have arrived mixed, or if the state is missing. It is then in one piece, without
+  signatures.
+- **It also goes back if there is nothing else to send**: if only thinking or images are left of the reply, or if the user stopped it before the
+  new answer had any text. In the second case, it goes back with its own thinking and signatures (`lastStateWithText`). If the user then sends the
+  same message again and gets the same answer, the saved copies of both fit the reply. That of the new one is used (`fit`), because VS Code often
+  keeps nothing of the stopped one.
+- **If the model repeats itself in a text, all of this text is discarded**, also what came before the repetition, as in OMP's own history (source).
+  OMP then asks for a complete answer, so the loss mostly matters if the model only calls a tool instead (live).
 - **What was shown of a stopped reply is saved too** (`ResponseWriter.state`), with its complete thinking. In Local chats, VS Code drops the
   marker of such a reply. In an open chat, it then either keeps exactly the text that it got, so the reply is found like any other, or nothing
   at all (live). Nothing is usual, because Copilot Chat holds back the last word until a space follows it, to look for file names (source): of
@@ -186,10 +224,11 @@ such reply on. How likely a case is, is our guess.
 - **Replies whose copies are gone** (both harnesses), because the chat wasn't used for 30 days or the user has cleared the saved thinking.
   Reopened Copilot chats then lack the reasoning, and open ones the signatures of text of OpenAI's and Gemini's models. Local chats lack it in Ask
   mode, in the request for the next summary, and in the replies that have lost their marker.
+- **Replies of version 0.8.1 and older** (both harnesses), because their state doesn't say where the texts start. Their thinking goes back, but
+  the signatures of their text don't, and several texts become one (tried by reading such replies with the new code). In Copilot chats, this only
+  concerns those that are found with their saved copy.
 - **Replies that version 0.7.0 saved** (both harnesses), because it didn't save what came before them, and nothing else proves that a copy
-  belongs to a reply. So they are treated as if their copies were gone. Only in open Copilot chats, the signatures of text still come from such a
-  copy, if the reply has thinking, which carries its id. Even then, they are missing for replies that follow a tool call, and for those of
-  OpenAI's models that have one, because 0.7.0 gave their files other names (source).
+  belongs to a reply. So they are treated as if their copies were gone.
 
 **Rare:**
 
@@ -405,8 +444,7 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
   earlier replies. This ends at the gateway: what OMP sends on to the provider is not in this log.
 - **`thinking blocks 3 (1 without text)` explains thinking that VS Code doesn't show** (`thinkingBlocks` in `src/chat/requestLog.ts`). The model did
   think, but the block usually has only hidden data for the next request, such as OpenAI's encrypted reasoning without a summary, or Claude's
-  redacted thinking. In Local chats, such a block leaves no trace (live, with a scripted model). A block with only line breaks doesn't count,
-  because VS Code can show it, as an empty group.
+  redacted thinking. In Local chats, such a block leaves no trace (live, with a scripted model). A block with only line breaks counts too.
 - **If the provider reports that it has dropped thinking, the debug message of the reply says so** (`droppedThinking` in
   `src/chat/requestLog.ts`), as `dropped thinking 3 (prefix_mismatch 2, model_mismatch 1)`. It counts the blocks that the model didn't get for this
   reply, with the provider's own names for the reasons. Only `unknown` is ours, for a block without a reason.

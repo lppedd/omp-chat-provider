@@ -168,8 +168,8 @@ describe("the log", () => {
       expect(await blocks()).toBe("0");
       expect(await blocks(THINKING, THINKING)).toBe("2");
       expect(await blocks(empty)).toBe("1 (1 without text)");
-      expect(await blocks(blank)).toBe("1");
-      expect(await blocks(THINKING, empty, blank, redacted)).toBe("4 (2 without text)");
+      expect(await blocks(blank)).toBe("1 (1 without text)");
+      expect(await blocks(THINKING, empty, blank, redacted)).toBe("4 (3 without text)");
       expect(client.logs.join("\n")).not.toContain("SECRET");
     });
 
@@ -428,6 +428,17 @@ describe("the log", () => {
       await ask([TEXT], [user("Go"), localHistory(parts, false), user("Next")], {});
       expect(client.logs.filter((entry) => entry.includes("missing 0)"))).toHaveLength(5);
       expect(client.logs.join("\n")).not.toContain("Thinking is missing");
+    });
+
+    it("is not mentioned if OMP has discarded a text, and VS Code has returned the state of the whole reply", async () => {
+      const copilot = { ...CHAT, requestInitiator: "core" };
+      const discarded = replyEvents([{ type: "text", text: "Old. " }]).slice(0, -1);
+      gateway.replies = [{ events: [...discarded, ...replyEvents([TEXT])] }];
+      const parts = await client.chat(model, [user("Go")], copilot);
+      await client.store.clear();
+      await ask([TEXT], [user("Go"), copilotHistory(parts), user("Next")], copilot);
+      expect(line(2, "Earlier")).toContain("from VS Code 1, from disk 0, missing 0)");
+      expect(warnings()).toEqual([]);
     });
   });
 

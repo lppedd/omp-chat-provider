@@ -26,7 +26,11 @@ export type ThinkingPart = LanguageModelResponsePart & {
 /**
  * The constructor of `ThinkingPart`, as VS Code has it at runtime.
  */
-type ThinkingPartConstructor = new (value: string, id?: string, metadata?: Record<string, unknown>) => ThinkingPart;
+type ThinkingPartConstructor = new (
+  value: string | string[],
+  id?: string,
+  metadata?: Record<string, unknown>,
+) => ThinkingPart;
 
 /**
  * VS Code's class for thinking. It is not in the published typings, so it is looked up by
@@ -45,7 +49,11 @@ export const hasThinkingParts = LanguageModelThinkingPart !== undefined;
 /**
  * Creates a thinking part, or returns `undefined` if this version of VS Code doesn't have them.
  */
-export function thinkingPart(value: string, id: string, metadata?: Record<string, unknown>): ThinkingPart | undefined {
+export function thinkingPart(
+  value: string | string[],
+  id: string,
+  metadata?: Record<string, unknown>,
+): ThinkingPart | undefined {
   return LanguageModelThinkingPart === undefined ? undefined : new LanguageModelThinkingPart(value, id, metadata);
 }
 

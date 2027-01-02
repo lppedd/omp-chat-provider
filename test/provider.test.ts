@@ -18,7 +18,17 @@ import { digest } from "../src/chat/replyStore.ts";
 import { GatewayClient } from "../src/gateway/client.ts";
 import { createClient } from "./support/client.ts";
 import { listen, MODEL, replyEvents, startGateway, textReply, TOKEN } from "./support/gateway.ts";
-import { assistant, calls, copilotHistory, localHistory, system, text, toolResult, user } from "./support/harness.ts";
+import {
+  assistant,
+  calls,
+  copilotHistory,
+  localHistory,
+  shownThinking,
+  system,
+  text,
+  toolResult,
+  user,
+} from "./support/harness.ts";
 import { QUOTES } from "./support/quotes.ts";
 // The stable types have no thinking part yet.
 import {
@@ -179,11 +189,12 @@ describe("the chat provider", () => {
       }
     }
 
+    // The start of the tool call has ended the thinking in the Local harness.
     it.each([
-      ["a blank line in the Local harness, but only after other thinking", "github.copilot-chat", "\n\n"],
-      ["an empty part in the Copilot harness", "core", ""],
-      ["an empty part for other extensions", "someone.else", ""],
-    ])("ends a block of thinking with %s", async (_name, initiator, end) => {
+      ["a blank line in the Local harness", "github.copilot-chat", "\n\n", "", ""],
+      ["an empty part in the Copilot harness", "core", "", [], ""],
+      ["an empty part for other extensions", "someone.else", "", "", ""],
+    ])("ends a block right after other thinking with %s", async (_name, initiator, joined, alone, beforeCall) => {
       const signed = { ...CALL, thoughtSignature: "gemini-sig" };
       const content = [
         ...[REDACTED, THINKING, REDACTED, THINKING, { type: "text", text: "Reading." }],
@@ -194,8 +205,8 @@ describe("the chat provider", () => {
       const ends = parts.flatMap((part) =>
         part instanceof LanguageModelThinkingPart && thinkingState(part) !== undefined ? [part.value] : [],
       );
-      // One for each block except the text. The start of the tool call has ended the thinking.
-      expect(ends).toEqual(["", end, end, end, "", end, "", ""]);
+      // One for each block except the text.
+      expect(ends).toEqual([alone, joined, joined, joined, alone, joined, beforeCall, alone]);
     });
 
     it.each([
@@ -209,6 +220,75 @@ describe("the chat provider", () => {
       const options = { tools: [TOOL], requestInitiator: initiators[harness] };
       const parts = await client.chat(model, [user("Go")], options, stopSoon());
       expect(parts.map((part) => (part as LanguageModelThinkingPart).value)).toEqual(expected);
+    });
+
+    for (const [harness, toHistory] of Object.entries(history)) {
+      it(`shows no line breaks as thinking after the answer, but sends them back, in the ${harness} harness`, async () => {
+        const answer = { type: "text", text: "Reading." };
+
+        for (const start of ["Look first.", "\n"]) {
+          const thinking = { ...THINKING, thinking: `${start}\n\n` };
+          const events: any[] = replyEvents([{ type: "thinking", thinking: start }, answer]);
+          const partial = { ...events.at(-1).message, content: [thinking, answer] };
+          const late = [
+            {
+              type: "thinking_delta",
+              contentIndex: 0,
+              delta: "\n\n",
+              partial: partial,
+            },
+            { type: "thinking_end", contentIndex: 0, partial: partial },
+            { type: "done", message: partial },
+          ];
+          // The end of the thinking comes only after that of the answer.
+          const early = events.slice(0, -1).filter((event) => event.type !== "thinking_end");
+          gateway.replies = [{ events: [...early, ...late] }, textReply("Next")];
+          const options = { requestInitiator: initiators[harness] };
+          const parts = await client.chat(model, [user("Go")], options);
+          const values = parts.map((part) => (part instanceof LanguageModelThinkingPart ? String(part.value) : ""));
+          // VS Code would show each of these as an empty group.
+          const alone = values.filter((value, index) => /^\s+$/.test(value) && !values[index - 1]);
+          expect(alone).toEqual([]);
+          await client.chat(model, [user("Go"), toHistory(parts), user("Next")], options);
+          expect(sent().at(-1).context.messages[1].content).toEqual([thinking, answer]);
+        }
+      });
+    }
+
+    it("shows no line breaks as thinking right after a state in the Copilot harness", async () => {
+      const content = [THINKING, { type: "text", text: "Reading." }, { ...THINKING, thinking: "" }];
+      const late = { type: "thinking_delta", contentIndex: 0, delta: "\n\n" };
+      gateway.replies = [{ events: replyEvents(content).toSpliced(-1, 0, late) }];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
+      expect(parts.map((part) => (part as LanguageModelThinkingPart).value)).not.toContain("\n\n");
+    });
+
+    it.each([
+      ["in the Copilot harness", "core"],
+      ["for other extensions", "someone.else"],
+    ])("keeps line breaks between two thoughts %s", async (_name, initiator) => {
+      const [blank, next] = [
+        { ...THINKING, thinking: "\n\n" },
+        { ...THINKING, thinking: "Then go." },
+      ];
+      const content = [THINKING, blank, next, { type: "text", text: "Going." }];
+      gateway.replies = [{ events: replyEvents(content) }];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: initiator });
+      expect(shownThinking(parts)).toBe("Look first. \n\nThen go.");
+    });
+
+    it("keeps line breaks within a thought in the Copilot harness if a tool call starts before them", async () => {
+      const whole = { ...THINKING, thinking: "Look first.\n\nThen go." };
+      const [start, ...rest] = ["Look first.", "\n\n", "Then go."].map((delta) => ({
+        type: "thinking_delta",
+        contentIndex: 0,
+        delta: delta,
+      }));
+      const begun = { ...THINKING, thinking: "Look first." };
+      const call = replyEvents([begun, CALL]).filter((event: any) => event.contentIndex === 1);
+      gateway.replies = [{ events: [start, ...call, ...rest, replyEvents([whole, CALL]).at(-1)] }];
+      const parts = await client.chat(model, [user("Go")], { requestInitiator: "core" });
+      expect(shownThinking(parts)).toBe(whole.thinking);
     });
 
     for (const [harness, toHistory] of Object.entries(history)) {
@@ -1655,6 +1735,15 @@ describe("the chat provider", () => {
         expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
       });
 
+      it("lack it if it was thinking, although OMP keeps the text after it", async () => {
+        const content = [{ type: "thinking", thinking: LOOP.text }, ANSWER];
+        const events = replyEvents([LOOP, ANSWER]).with(-1, replyEvents(content).at(-1));
+        gateway.replies = [{ events: events }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect(text(parts)).toBe("Hm, wait. The answer.");
+        expect((await replayed([user("Go"), reopened(parts), user("Next")]))[0].content).toEqual(content);
+      });
+
       it("lack it if the message is already empty when the text ends", async () => {
         const [start, ...events] = replyEvents([LOOP]).slice(0, -1) as Array<{ partial: object }>;
         const end = {
@@ -1672,7 +1761,7 @@ describe("the chat provider", () => {
         gateway.replies = [{ events: events, hang: true }];
         await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
         const history = [user("Go"), assistant(...user("Hm, wait. Two. \n\n").content), user("Next")];
-        expect((await replayed(history))[0].content).toEqual([{ ...second, text: "Two. \n\n" }]);
+        expect((await replayed(history))[0].content).toEqual([second]);
       });
 
       it("keep it if nothing else is left to send", async () => {
@@ -1722,20 +1811,336 @@ describe("the chat provider", () => {
         const done = replyEvents([first, THINKING, second]).at(-1);
         gateway.replies = [{ events: [...replyEvents([first, second]).slice(0, -1), done] }];
         const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect(text(content)).toBe("One. Two.");
         expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([
+          first,
           THINKING,
-          { type: "text", text: text(content) },
+          second,
         ]);
       });
 
-      it("show nothing again that is still at its place if OMP moves thinking to the start", async () => {
+      it("keep each signature with its text if OMP has swapped two texts", async () => {
+        // OMP does this with Gemini if the first answer is blank.
+        const blank = { type: "text", text: "\n\n" };
+        const answer = {
+          type: "text",
+          text: "One. Two.",
+          textSignature: "sig-text",
+        };
+        const done = replyEvents([answer, blank]).at(-1);
+        gateway.replies = [{ events: [...replyEvents([blank, answer]).slice(0, -1), done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        expect(text(content)).toBe("\n\nOne. Two.");
+        expect((await replayed([user("Go"), assistant(...content), user("Next")]))[0].content).toEqual([answer, blank]);
+      });
+
+      it("keep all of it if OMP has swapped two texts whose pieces were mixed", async () => {
+        const [first, second] = [
+          { type: "text", text: "One. " },
+          { type: "text", text: "Two." },
+        ];
+        const all: any[] = replyEvents([first, second]);
+        const late = { type: "text_delta", contentIndex: 0, delta: "More. " };
+        const done = replyEvents([second, { ...first, text: "One. More. " }]).at(-1);
+        gateway.replies = [{ events: [...all.slice(0, -2), late, done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const shown = text(content);
+        const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
+        expect(reply.content.map((block: any) => block.text).join("")).toBe(shown);
+      });
+
+      it("keep all of it if OMP has changed one that was already shown", async () => {
+        const changed = { ...ANSWER, textSignature: "sig-text" };
+        const done = replyEvents([changed]).at(-1);
+        // The signature that came with its start doesn't stay either.
+        const shown = {
+          type: "text",
+          text: "Well. The answer.",
+          textSignature: "sig-first",
+        };
+        gateway.replies = [{ events: [...replyEvents([shown]).slice(0, -1), done] }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const [reply] = await replayed([user("Go"), assistant(...content), user("Next")]);
+        expect(reply.content).toEqual([{ type: "text", text: "Well. The answer." }]);
+      });
+
+      it("lack an empty one", async () => {
+        gateway.replies = [{ events: replyEvents([THINKING, { type: "text", text: "" }, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        const [reply] = await replayed([user("Go"), assistant(...content), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual([THINKING, CALL]);
+      });
+
+      it("keep the signature of a blank one", async () => {
+        const blank = { type: "text", text: "\n\n", textSignature: "sig-text" };
+        gateway.replies = [{ events: replyEvents([THINKING, blank, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        // VS Code has left out the call, because it has no result.
+        const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+        const [reply] = await replayed([user("Go"), assistant(...withoutCall), user("Next")]);
+        expect(reply.content).toEqual([THINKING, blank]);
+      });
+
+      it("show nothing again if OMP moves thinking to the start", async () => {
         const [first, second] = [
           { type: "text", text: "One. " },
           { type: "text", text: "Two." },
         ];
         const done = replyEvents([THINKING, first, second]).at(-1);
         gateway.replies = [{ events: [...replyEvents([first, THINKING, second]).slice(0, -1), done] }];
-        expect(text(await client.chat(model, [user("Go")]))).toBe("One. Two.One. ");
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe("One. Two.");
+        expect(shownThinking(parts)).toBe(THINKING.thinking);
+      });
+
+      it("show the answer only once if thinking has moved and other thinking has changed", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER, { ...THINKING, thinking: "Changed." }]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, THINKING, hidden]).with(-1, done) }];
+        expect(text(await client.chat(model, [user("Go")]))).toBe(ANSWER.text);
+      });
+
+      it("show nothing again if thinking has moved and a message was newer than its event", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const visible = { ...THINKING, thinking: "Look first.\n\n" };
+        // The message of an earlier event already had these line breaks.
+        const late = { type: "thinking_delta", contentIndex: 1, delta: "\n\n" };
+        const done = replyEvents([hidden, ANSWER, visible]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, visible, hidden]).toSpliced(-1, 1, late, done) }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts).trim()).toBe("Look first.");
+      });
+
+      it("show nothing again if thinking has moved that begins like other thinking", async () => {
+        const [short, long] = [
+          { type: "thinking", thinking: "Look" },
+          { type: "thinking", thinking: "Look first" },
+        ];
+
+        for (const [first, last] of [
+          [short, long],
+          [long, short],
+        ]) {
+          const done = replyEvents([last!, ANSWER, first!]).at(-1);
+          gateway.replies = [{ events: replyEvents([ANSWER, first!, last!]).with(-1, done) }];
+          const parts = await client.chat(model, [user("Go")]);
+          expect(text(parts)).toBe(ANSWER.text);
+          expect(shownThinking(parts)).toBe(first!.thinking + last!.thinking);
+        }
+      });
+
+      it("send the state of the whole reply only in Copilot chats", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER]).at(-1);
+
+        for (const [initiator, count] of [
+          ["core", 1],
+          ["github.copilot-chat", 0],
+        ] as const) {
+          gateway.replies = [{ events: replyEvents([ANSWER, hidden]).with(-1, done) }];
+          const parts = await client.chat(model, [user("Go")], { requestInitiator: initiator });
+          expect(parts.filter((part) => thinkingState(part)?.textLength !== undefined)).toHaveLength(count);
+        }
+      });
+
+      it("keep moved thinking in Copilot chats if a tool call has its place now, even without a saved copy", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const signed = { ...CALL, thoughtSignature: "gemini-sig" };
+        const done = replyEvents([hidden, ANSWER, signed]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, signed, hidden]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual([hidden, ANSWER, signed]);
+      });
+
+      it("keep all moved thinking in Copilot chats if some of it is blank, even without a saved copy", async () => {
+        const [first, blank, last] = [
+          {
+            type: "thinking",
+            thinking: "",
+            thinkingSignature: "sig-1",
+          },
+          {
+            type: "thinking",
+            thinking: "\n\n",
+            thinkingSignature: "sig-2",
+          },
+          {
+            type: "thinking",
+            thinking: "",
+            thinkingSignature: "sig-3",
+          },
+        ];
+        const signed = { ...CALL, thoughtSignature: "gemini-sig" };
+        const done = replyEvents([signed, first, last, blank]).at(-1);
+        gateway.replies = [{ events: replyEvents([signed, first, blank, last]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual([first, last, blank, signed]);
+      });
+
+      it("end with the answer in Copilot chats if thinking has moved, even without a saved copy", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+        const done = replyEvents([hidden, ANSWER]).at(-1);
+        gateway.replies = [{ events: replyEvents([ANSWER, hidden]).with(-1, done) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
+        expect(reply.content).toEqual([hidden, ANSWER]);
+      });
+
+      it("lack a discarded text in Copilot chats if a tool call with a signature replaces thinking, even without a saved copy", async () => {
+        const answer = [{ ...CALL, thoughtSignature: "gemini-sig" }];
+        gateway.replies = [{ events: attempts([LOOP], [THINKING], answer) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        await client.store.clear();
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        expect(reply.content).toEqual(answer);
+      });
+
+      it("lack only what OMP has discarded if Copilot has merged several replies, even without a saved copy", async () => {
+        const [old, hidden, next] = [
+          { ...THINKING, thinkingSignature: "sig-old" },
+          {
+            type: "thinking",
+            thinking: "",
+            thinkingSignature: "sig-hidden",
+          },
+          { ...THINKING, thinkingSignature: "sig-next" },
+        ];
+        // Hosts of open models send no signature, so two blocks can be the same.
+        const same = { type: "thinking", thinking: "Hm." };
+        const moved = replyEvents([hidden, ANSWER, CALL]).at(-1);
+        const parts: any[] = [];
+
+        for (const events of [
+          replyEvents([THINKING, ...DONE]),
+          attempts([old, LOOP], [same, next, same, ANSWER]),
+          replyEvents(DONE),
+          replyEvents([ANSWER, hidden, CALL]).with(-1, moved),
+        ]) {
+          gateway.replies = [{ events: events }];
+          parts.push(...(await client.chat(model, [user("Go")], inChat("chat"))));
+        }
+
+        await client.store.clear();
+        // The text of the third reply arrives in one part with that of the last one.
+        const [reply] = await replayed([user("Go"), copilotHistory(parts), toolResult(CALL.id, "x")]);
+        const answers = [THINKING, ...DONE, same, next, same, ANSWER, ...DONE, hidden, ANSWER, CALL];
+        expect(reply.content).toEqual(answers);
+      });
+
+      it("lack the discarded beginning in Copilot chats, even without a saved copy", async () => {
+        const old = { ...THINKING, thinkingSignature: "sig-old" };
+        const late = { ...THINKING, thinkingSignature: "sig-late" };
+        const next = { ...THINKING, thinkingSignature: "sig-next" };
+        const discarded = replyEvents([old, { type: "text", text: "Old." }, late]).slice(0, -1);
+
+        // In the second answer, the place of the old thinking has a text, which has no state.
+        for (const answer of [
+          [next, ANSWER],
+          [ANSWER, next],
+        ]) {
+          gateway.replies = [{ events: [...discarded, ...replyEvents(answer)] }];
+          const parts = await client.chat(model, [user("Go")], inChat("chat"));
+          await client.store.clear();
+          const [reply] = await replayed([user("Go"), copilotHistory(parts), user("Next")]);
+          expect(reply.content).toEqual(answer);
+        }
+      });
+
+      it("show the new answer only once if events of the old one already have its message", async () => {
+        const old = replyEvents([{ type: "thinking", thinking: "Let me" }, CALL]).slice(0, -1);
+        const answer: any[] = replyEvents([ANSWER]);
+        const { message } = answer.at(-1);
+        const late = old.map((event: any) => (event.contentIndex === 1 ? { ...event, partial: message } : event));
+        gateway.replies = [{ events: [...late, ...answer] }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts).trim()).toBe("Let me");
+      });
+
+      it("show the new answer only once if a late event is about a place that it hasn't reached yet", async () => {
+        const old = replyEvents([{ type: "thinking", thinking: "Hm" }, LOOP, CALL]).slice(0, -1);
+        const answer: any[] = replyEvents([THINKING, ANSWER]);
+        const begun = { ...answer.at(-1).message, content: [THINKING] };
+        const late = old.map((event: any) => (event.contentIndex === 2 ? { ...event, partial: begun } : event));
+        gateway.replies = [{ events: [...late, ...answer] }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(LOOP.text + ANSWER.text);
+        expect(shownThinking(parts).replace(/\s+/g, " ").trim()).toBe("HmLook first.");
+      });
+
+      it.each([
+        ["a Copilot chat", inChat("chat")],
+        ["a Local chat", undefined],
+      ])("separate new thinking from the discarded one at the same place, in %s", async (_name, options) => {
+        const discarded = replyEvents([{ type: "thinking", thinking: "Let me" }]).slice(0, -1);
+        const next = { ...THINKING, thinking: "Look first." };
+        gateway.replies = [{ events: [...discarded, ...replyEvents([next, ANSWER])] }];
+        const parts = await client.chat(model, [user("Go")], options);
+        expect(shownThinking(parts).trim()).toBe("Let me\n\nLook first.");
+      });
+
+      it("keep the id of discarded thinking, so that Copilot doesn't lose the time", async () => {
+        const discarded = {
+          ...THINKING,
+          thinking: "Let me",
+          thinkingSignature: "sig-discarded",
+        };
+        gateway.replies = [{ events: attempts([discarded], [THINKING, CALL]) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        const thinking = parts.filter((part) => part instanceof LanguageModelThinkingPart);
+        expect(thinking.length).toBeGreaterThan(2);
+        expect(new Set(thinking.map((part) => part.id)).size).toBe(1);
+      });
+
+      it("show new thinking only once, even if it is the same as the discarded beginning", async () => {
+        const start = { type: "thinking", thinking: "Look" };
+        const discarded = {
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta: THINKING.thinking,
+        };
+        // OMP keeps the start of the discarded thinking, and sends no events for it.
+        const all: any[] = replyEvents([start, ANSWER, THINKING]);
+        const events = all.filter((event) => event.contentIndex !== 0);
+        gateway.replies = [{ events: events.toSpliced(1, 0, discarded) }];
+        const parts = await client.chat(model, [user("Go")]);
+        expect(text(parts)).toBe(ANSWER.text);
+        expect(shownThinking(parts)).toBe(THINKING.thinking.repeat(2));
+      });
+
+      it("show no line breaks again if other thinking has no text", async () => {
+        const blank = { ...THINKING, thinking: "\n\n" };
+        const hidden = { ...THINKING, thinking: "" };
+        gateway.replies = [{ events: replyEvents([blank, THINKING, hidden, CALL]) }];
+        const parts = await client.chat(model, [user("Go")], inChat("chat"));
+        expect(shownThinking(parts)).toBe(THINKING.thinking);
+      });
+
+      it("show nothing again if thinking without a text ends after the answer", async () => {
+        const hidden = { ...THINKING, thinking: "" };
+
+        for (const [toHistory, calls] of [
+          [localHistory, []],
+          [localHistory, [CALL]],
+          [copilotHistory, []],
+          [copilotHistory, [CALL]],
+        ] as const) {
+          const content = [hidden, ANSWER, ...calls];
+          // Only the finished reply has the thinking at its real place.
+          const events = replyEvents([ANSWER, ...calls, hidden]).with(-1, replyEvents(content).at(-1));
+          gateway.replies = [{ events: events }];
+          const parts = await client.chat(model, [user("Go")], inChat("chat"));
+          expect(text(parts)).toBe(ANSWER.text);
+          const next = calls.length > 0 ? toolResult(CALL.id, "x") : user("Next");
+          expect((await replayed([user("Go"), toHistory(parts), next]))[0].content).toEqual(content);
+          await client.store.clear();
+        }
       });
 
       it("lack it if the user stopped the new answer, but not if there was none yet", async () => {
@@ -1751,7 +2156,7 @@ describe("the chat provider", () => {
           [[THINKING, ANSWER], 5, "Hm, wait. ", discarded],
           [[REDACTED, ANSWER], 3, "Hm, wait. ", discarded],
           [[ANSWER], 3, "Hm, wait. ", discarded],
-          [[late], 2, "Hm, wait. \n\n", [THINKING, { ...discarded[1], text: "Hm, wait. \n\n" }]],
+          [[late], 2, "Hm, wait. \n\n", discarded],
         ] as const) {
           const events = attempts(discarded, [...answer]);
           gateway.replies = [{ events: events.slice(0, -1 - count), hang: true }];
@@ -1760,6 +2165,58 @@ describe("the chat provider", () => {
           expect((await replayed(history))[0].content).toEqual(content);
           await client.store.clear();
         }
+      });
+
+      it("keep their signature if the user stopped while late events already had the next answer", async () => {
+        const first = { ...LOOP, textSignature: "sig-first" };
+        const events: any[] = replyEvents([first]).slice(0, -1);
+        const end = (block: Record<string, unknown>) => ({
+          ...events.at(-1),
+          partial: { ...events.at(-1).partial, content: [block] },
+        });
+        // The next answer has a text where the first one has thinking.
+        const content = [first, { type: "text", text: "" }];
+        const thinking = ["thinking_start", "thinking_delta"].map((type) => ({
+          type: type,
+          contentIndex: 1,
+          delta: "Hm",
+          partial: { ...events.at(-1).partial, content: content },
+        }));
+
+        // An empty text with the same signature is the same block.
+        for (const late of [[end({ ...ANSWER, text: "Hi." })], [end({ ...first, text: "" })], thinking]) {
+          gateway.replies = [
+            {
+              events: [...events.slice(0, late === thinking ? undefined : -1), ...late],
+              hang: true,
+            },
+          ];
+          await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+          const history = [user("Go"), assistant(...user(first.text).content), user("Next")];
+          expect((await replayed(history))[0].content).toEqual([first]);
+          await client.store.clear();
+        }
+      });
+
+      it("lack the signature of the next answer if late events had that from the start", async () => {
+        const events = (replyEvents([LOOP]) as any[]).slice(1, -1).map((event) => ({
+          ...event,
+          partial: { ...event.partial, content: [{ ...ANSWER, text: "Hi." }] },
+        }));
+        gateway.replies = [{ events: events, hang: true }];
+        await client.chat(model, [user("Go")], inChat("chat"), stopSoon());
+        const history = [user("Go"), assistant(...user(LOOP.text).content), user("Next")];
+        expect((await replayed(history))[0].content).toEqual([LOOP]);
+      });
+
+      it("keep a blank one if only thinking would be left", async () => {
+        const blank = { type: "text", text: "\n\n" };
+        gateway.replies = [{ events: attempts([blank], [THINKING, { type: "text", text: "" }, CALL]) }];
+        const { content } = localHistory(await client.chat(model, [user("Go")]));
+        // VS Code has left out the call, because it has no result.
+        const withoutCall = content.filter((part) => !(part instanceof LanguageModelToolCallPart));
+        const [reply] = await replayed([user("Go"), assistant(...withoutCall), user("Next")]);
+        expect(reply.content).toEqual([THINKING, blank]);
       });
 
       it("lack unfinished thinking if the user stopped the text that replaced it", async () => {
@@ -2307,6 +2764,23 @@ describe("the chat provider", () => {
         "first",
         "second",
       ]);
+    });
+
+    it("shows an image again only if the reply has it twice, and not if OMP has moved it", async () => {
+      const image = {
+        type: "image",
+        data: "cG5n",
+        mimeType: "image/png",
+      };
+      const answer = { type: "text", text: "Look." };
+
+      for (const images of [[image], [image, image]]) {
+        const done = replyEvents([THINKING, answer, ...images]).at(-1);
+        gateway.replies = [{ events: replyEvents([answer, ...images, THINKING]).with(-1, done) }];
+        const parts = await client.chat(model, [user("x")]);
+        const shown = parts.filter((part) => part instanceof LanguageModelDataPart && part.mimeType === "image/png");
+        expect(shown).toHaveLength(images.length);
+      }
     });
 
     it("waits for the whole input of a tool call, although the next one has begun", async () => {

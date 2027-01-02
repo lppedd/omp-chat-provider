@@ -43,6 +43,13 @@ export const system = (text: string): Message => ({
 export const toolResult = (callId: string, text: string): Message =>
   user(new LanguageModelToolResultPart(callId, [new LanguageModelTextPart(text)]));
 
+/**
+ * All thinking that was passed on, in one piece.
+ */
+export function shownThinking(parts: readonly unknown[]): string {
+  return parts.flatMap((part) => (part instanceof LanguageModelThinkingPart ? part.value : [])).join("");
+}
+
 export function text(parts: readonly Part[]): string {
   return parts
     .filter((part) => part instanceof LanguageModelTextPart)

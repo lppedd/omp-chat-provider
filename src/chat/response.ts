@@ -26,6 +26,20 @@ const CUT_CALL_NOTE =
 const CUT_TEXT_NOTE = "_The answer was cut off at the model's output limit. Ask it to go on._";
 
 /**
+ * What was already passed on of a text or thinking block.
+ */
+interface ShownBlock {
+  readonly type: "text" | "thinking";
+  readonly text: string;
+
+  /**
+   * Only for text: the length of all text that was passed on before it. Missing if other
+   * text has arrived between two pieces of it, because it then has no single place.
+   */
+  readonly start: number | undefined;
+}
+
+/**
  * Turns the events of one reply into parts that VS Code shows and keeps.
  *
  * Text and thinking are passed on as they arrive, images when they are complete and tool
@@ -39,14 +53,15 @@ export class ResponseWriter {
   private readonly reply = randomUUID().slice(0, 8);
 
   /**
-   * What was already passed on of each text or thinking block.
+   * What has arrived of each text or thinking block, by its place in the reply. All of it
+   * was passed on, except line breaks that `show` has left out.
    */
-  private readonly shown = new Map<number, string>();
+  private readonly shown = new Map<number, ShownBlock>();
 
   /**
-   * The place and data of each image that was passed on.
+   * The data of each image that was passed on.
    */
-  private readonly reportedImages = new Set<string>();
+  private readonly reportedImages: string[] = [];
 
   /**
    * The length of all text that was passed on, also of what OMP has discarded since.
@@ -54,27 +69,29 @@ export class ResponseWriter {
   private textLength = 0;
 
   /**
-   * How much of that text OMP has discarded, see `forgetDiscarded`.
-   */
-  private discarded = 0;
-
-  /**
    * The last state that had a text.
    * It is needed if OMP discards that text, and the user stops the reply before the new
    * answer has any, because VS Code then has only the discarded one.
    */
-  private discardedState: ReplayState | undefined;
+  private lastStateWithText: ReplayState | undefined;
 
   /**
-   * Whether the last part was thinking that isn't empty, see `carry`.
+   * The id of the thinking that VS Code shows last, if it would add new thinking to that.
+   * See `show` and `invisibleText`.
    */
-  private endsWithThinking = false;
+  private openThinkingId: string | undefined;
 
   /**
    * The blocks so far, as the state needs them: text as soon as it starts, others once they
    * are complete, and no images.
    */
   private readonly entries = new Map<number, ReplayEntry>();
+
+  /**
+   * Whether OMP has discarded or moved a block whose text or state was already passed on, see
+   * `reportWholeReply`.
+   */
+  private isRearranged = false;
 
   /**
    * Where the reply comes from. OMP says it before the first text.
@@ -120,48 +137,52 @@ export class ResponseWriter {
    * Blank text doesn't count, because OMP leaves it out for Claude (source).
    */
   get state(): ReplayState | undefined {
-    let entries = [...this.entries.values()].sort((a, b) => a.index - b.index);
+    const state = this.stateOfAllBlocks();
 
-    if (this.result === undefined) {
-      const isShownText = (entry: ReplayEntry): boolean =>
-        entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
-      entries = entries.slice(0, entries.findLastIndex(isShownText) + 1);
-
-      if (entries.length === 0) {
-        return this.discardedState && this.abandonedState(this.discardedState);
-      }
+    if (this.result !== undefined) {
+      return state;
     }
 
+    const isShownText = (entry: ReplayEntry): boolean =>
+      entry.block.type === "text" && this.shownText(entry.index).trim() !== "";
+    const entries = state.entries.slice(0, state.entries.findLastIndex(isShownText) + 1);
+    return entries.length === 0
+      ? this.lastStateWithText && {
+          ...this.lastStateWithText,
+          textLength: this.textLength,
+          abandoned: true,
+        }
+      : { ...state, entries: entries };
+  }
+
+  /**
+   * The state of everything in `entries`.
+   */
+  private stateOfAllBlocks(): ReplayState {
+    const entries = [...this.entries.values()].map((entry) => {
+      const shownBlock = this.shown.get(entry.index);
+      // A text that has only started isn't shown yet. If events come late, thinking can have
+      // its place.
+      const { text, start } = shownBlock?.type === "text" ? shownBlock : { text: "", start: this.textLength };
+      // If OMP has changed a text that was already shown, VS Code shows another one, and
+      // `start` and `length` would cut out the wrong part of it.
+      // Blocks that aren't text have no `length`, so they stay as they are.
+      const isWhole = entry.block["length"] === text.length;
+      return isWhole ? { ...entry, block: { ...entry.block, start: start } } : entry;
+    });
     return withoutUndefined({
       reply: this.reply,
       chat: this.chat,
       turn: this.turn!,
-      entries: entries,
-      discarded: this.discarded === 0 ? undefined : this.discarded,
+      entries: entries.sort((a, b) => a.index - b.index),
+      textLength: this.textLength,
     });
   }
 
   /**
-   * What `state` becomes if OMP has discarded its text and the new answer has none yet.
+   * Processes the next event.
    *
-   * If the new answer has begun with blank text, this is added to the last text.
-   * VS Code has both in one piece, and `inStateOrder` only cuts it if all lengths add up.
-   */
-  private abandonedState(state: ReplayState): ReplayState {
-    const last = state.entries.at(-1)!;
-    const lengths = state.entries.slice(0, -1).map((entry) => Number(entry.block["length"] ?? 0));
-    const start = lengths.reduce((total, length) => total + length, state.discarded ?? 0);
-    const length = this.textLength - start;
-    const extended = { ...last, block: { ...last.block, length: length } };
-    return {
-      ...state,
-      entries: state.entries.with(-1, extended),
-      abandoned: true,
-    };
-  }
-
-  /**
-   * Processes the next event. Throws if the finished reply contains nothing to show.
+   * @throws {GatewayError} if the finished reply contains nothing to show.
    */
   handle(event: StreamEvent): void {
     switch (event.type) {
@@ -171,8 +192,11 @@ export class ResponseWriter {
         break;
 
       case "block":
-        this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
-        this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0));
+        if (!this.isOutdated(event.message, event.contentIndex)) {
+          this.forgetDiscarded(event.message, event.ended ? undefined : event.contentIndex);
+          this.finishBlocks(event.message, event.contentIndex + (event.ended ? 1 : 0), false);
+        }
+
         break;
 
       case "done":
@@ -188,7 +212,10 @@ export class ResponseWriter {
    * Passes on a part. All parts of the reply go through here.
    */
   private report(part: LanguageModelResponsePart): void {
-    this.endsWithThinking = isThinkingPart(part) && part.value !== "";
+    // Only in Local chats, an empty part ends the thinking before it, see `invisibleText`.
+    const canStayOpen = this.openThinkingId !== undefined && this.harness !== "Local";
+    const isOpen = isThinkingPart(part) && (part.value.length > 0 || canStayOpen);
+    this.openThinkingId = isOpen ? part.id : undefined;
     this.send(part);
   }
 
@@ -200,21 +227,35 @@ export class ResponseWriter {
       return;
     }
 
-    const text = this.shownText(index) + value;
-    this.shown.set(index, text);
+    const isNew = !this.shown.has(index);
+    const { text, start } = this.shown.get(index) ?? { text: "", start: this.textLength };
+    const isNext = start !== undefined && start + text.length === this.textLength;
+    this.shown.set(index, {
+      type: kind,
+      text: text + value,
+      start: isNext ? start : undefined,
+    });
 
     if (kind === "text") {
       this.textLength += value.length;
-      const started = this.entries.get(index)?.block;
-      this.entries.set(index, toEntry({ ...started, type: kind, text: text }, index));
+      // What came with the start of the block stays, such as OpenAI's id and phase.
+      const known = this.entries.get(index)?.block;
+      this.entries.set(index, toEntry({ ...known, type: kind, text: text + value }, index));
       this.report(new LanguageModelTextPart(value));
-    } else {
-      this.reportThinking(value, index);
+    } else if (this.openThinkingId !== undefined || value.trim() !== "") {
+      // Without thinking right before them, VS Code would show line breaks as an empty group
+      // (live, VS Code 1.151.1). OMP adds two when it learns that a part of the thinking is
+      // complete, and that can be after the answer.
+      //
+      // New thinking with the id of the thinking before it takes the place of discarded thinking.
+      // Without a blank line, VS Code would show it right after the last word of the old one.
+      const isReplacement = isNew && this.openThinkingId === this.thinkingId(index);
+      this.reportThinking(isReplacement ? `\n\n${value}` : value, this.thinkingId(index));
     }
   }
 
   private shownText(index: number): string {
-    return this.shown.get(index) ?? "";
+    return this.shown.get(index)?.text ?? "";
   }
 
   /**
@@ -229,17 +270,35 @@ export class ResponseWriter {
    * Tool calls are left for `finish`. A later block doesn't mean that the calls before it
    * are complete: in the Chat Completions API, the input of several calls can arrive
    * mixed, so OMP completes all of them only at the end.
+   *
+   * `isFinal` tells that `message` is the finished reply.
    */
-  private finishBlocks(message: AssistantMessage, end: number): void {
+  private finishBlocks(message: AssistantMessage, end: number, isFinal: boolean): void {
     this.turn = replayTurn(message);
 
     for (const [index, block] of message.content.slice(0, end).entries()) {
       if (block.type === "text" || block.type === "thinking") {
-        this.show(block.type, index, String(block[block.type]).slice(this.shownText(index).length));
+        const text = String(block[block.type]);
+        // Only what no event has brought.
+        this.show(block.type, index, text.slice(this.shownText(index).length));
       }
 
+      // While the reply is arriving, the message of a late event can already be the next
+      // answer, see `isOutdated`. The text in it is then another one than the text that VS
+      // Code shows, whose entry must stay.
+      const isOtherText = !isFinal && block.type === "text" && block["text"] !== this.shownText(index);
+
       if (block.type === "image") {
-        this.reportImage(block, index);
+        this.reportImage(message, index);
+      } else if (isOtherText) {
+        const signature = this.entries.get(index)?.block["textSignature"];
+
+        // If the event that started the shown text was already late, the entry has the
+        // signature of the other text. That doesn't fit, so only the text stays.
+        // An empty text proves nothing, because OMP can have emptied the same block.
+        if (block["text"] !== "" && block["textSignature"] === signature) {
+          this.entries.set(index, toEntry({ type: "text", text: this.shownText(index) }, index));
+        }
       } else if (block.type !== "toolCall") {
         this.carry(block, index);
       }
@@ -249,12 +308,37 @@ export class ResponseWriter {
 
     if (started?.type === "text") {
       this.entries.set(end, toEntry({ ...started, text: this.shownText(end) }, end));
-    } else if (started?.type === "toolCall" && this.harness === "Local" && this.endsWithThinking) {
+    } else if (started?.type === "toolCall" && this.harness === "Local" && this.openThinkingId !== undefined) {
       // The tool call itself is only passed on at the end, and its input can take long.
       // Until then, VS Code would show the thinking as still going on. An empty part ends it
       // (live, VS Code 1.151.1).
-      this.reportThinking("", end);
+      this.reportThinking("", this.thinkingId(end));
     }
+  }
+
+  /**
+   * Whether an event is still about the old answer, although OMP has discarded that and
+   * the message of the event is already the new one (see `StreamEvent`).
+   *
+   * This can happen if the connection to ChatGPT breaks while events are still waiting.
+   * The events of the new answer follow, so if its message were used now, the answer
+   * would be shown twice.
+   *
+   * The places before `index`, the block of the event, give it away:
+   *
+   * - One has no block. So the new answer hasn't got as far as `index` yet.
+   * - One has a text, but thinking was shown there. An event of the new answer would have
+   *   announced this text before, and `forgetDiscarded` would have removed the thinking.
+   *
+   * Thinking in place of a text proves nothing, because thinking can come without events.
+   */
+  private isOutdated(message: AssistantMessage, index: number): boolean {
+    return [...this.shown]
+      .filter(([shownIndex]) => shownIndex < index)
+      .some(([shownIndex, shownBlock]) => {
+        const type = message.content[shownIndex]?.type;
+        return type === undefined || (type === "text" && shownBlock.type === "thinking");
+      });
   }
 
   /**
@@ -267,42 +351,99 @@ export class ResponseWriter {
    * The new blocks take the places of the old ones (all live, OMP 19.8.14).
    * So if a block starts, the old one at its place and all after it are discarded.
    * At other events, only a block whose place now has one of another type is discarded.
-   * The others can still be the same, for example if OMP has only moved thinking before a text.
-   * `started` is the place of the block that starts with this event, if one does.
+   * The others can still be the same.
+   * `startIndex` is the place of the block that starts with this event, if one does.
    *
-   * VS Code can't take back the text, so its length is noted.
-   * `inStateOrder` then leaves it out of later requests, as OMP does in its own history.
+   * VS Code can't take back the text. But the state has no entry for it, so `inStateOrder`
+   * leaves it out of later requests, as OMP does in its own history.
    */
-  private forgetDiscarded(message: AssistantMessage, started: number = Infinity): void {
-    this.discardedState = this.state;
+  private forgetDiscarded(message: AssistantMessage, startIndex: number = Infinity): void {
+    // Before anything is forgotten, because the new answer may never have any text.
+    this.lastStateWithText = this.state;
 
-    for (const index of [...this.entries.keys(), ...this.shown.keys()]) {
-      const type = this.entries.get(index)?.block.type;
+    const isDiscarded = (index: number, type: string): boolean =>
+      index >= startIndex || type !== message.content[index]?.type;
 
-      if (index >= started || (type !== undefined && type !== message.content[index]?.type)) {
+    for (const [index, entry] of this.entries) {
+      if (isDiscarded(index, entry.block.type)) {
         this.entries.delete(index);
-        this.shown.delete(index);
+        this.isRearranged = true;
       }
     }
 
-    // The length only tells which text was discarded if all text before that was too.
-    // If a text is kept, nothing is noted. The lengths then don't add up, and
-    // `inStateOrder` sends all of the text.
-    // That is rare: OMP moves thinking before a text that it has already sent, if the
-    // thinking belongs there, but nothing of it had arrived when the text began (source).
-    if (![...this.entries.values()].some((entry) => entry.block.type === "text")) {
-      this.discarded = this.textLength;
+    for (const [index, block] of this.shown) {
+      if (isDiscarded(index, block.type)) {
+        this.shown.delete(index);
+      }
     }
   }
 
   /**
-   * Passes on all tool calls of the finished reply.
+   * Gives the blocks in `shown` the places that they have in the finished reply, so that
+   * they are not shown again if OMP has moved them.
+   *
+   * For example, OMP leaves out thinking without a text until it is complete. If the answer
+   * has started by then, the thinking first comes after it, and only the finished reply has
+   * it at its real place, before the answer (live, OMP 19.9.1).
+   *
+   * It starts with the last block, because a discarded one can still be at the start. If a
+   * model repeats itself while it thinks, OMP keeps the beginning of this thinking as the
+   * first block of the new reply, without an event (source). `shown` then still has all of
+   * it, which could be taken for new thinking with the same text.
+   *
+   * `entries` keeps the old places on purpose, so that `forgetDiscarded` notices the move.
    */
-  private reportCalls(message: AssistantMessage): void {
+  private followMoves(message: AssistantMessage): void {
+    const shownBlocks = [...this.shown].reverse();
+    this.shown.clear();
+
+    for (const [oldIndex, shownBlock] of shownBlocks) {
+      const foundIndex = message.content.findLastIndex(
+        (block, index) => !this.shown.has(index) && isSameBlock(block, shownBlock),
+      );
+      // A block that isn't found has changed, or OMP has discarded it.
+      const newIndex = foundIndex === -1 ? oldIndex : foundIndex;
+
+      if (message.content[newIndex]?.type === shownBlock.type) {
+        this.shown.set(newIndex, shownBlock);
+      }
+    }
+  }
+
+  /**
+   * Passes on the state of the whole reply, if OMP has discarded or moved some of its blocks.
+   * Returns whether it has done so.
+   *
+   * In the Copilot harness, each block has its own state at the place where it was passed on.
+   * VS Code can't take these back or move them, so they would be wrong now. This state
+   * comes after them and replaces them, see `fromThinkingParts`.
+   *
+   * Right after thinking, it has the id of this thinking. With another one, Copilot would split
+   * the reply, and the thinking would lose its time when the chat is reopened (live).
+   */
+  private reportWholeReply(): boolean {
+    if (this.harness !== "Copilot" || !this.isRearranged) {
+      return false;
+    }
+
+    const id = this.openThinkingId ?? this.thinkingId("reply");
+    this.reportThinking([], id, thinkingMetadata(this.stateOfAllBlocks()));
+    return true;
+  }
+
+  /**
+   * Passes on all tool calls of the finished reply, and their states, unless the state of the
+   * whole reply already has them. Otherwise, the state of a call at the place of discarded
+   * thinking would have the same id, and Copilot would only keep this one.
+   */
+  private reportCalls(message: AssistantMessage, withStates: boolean): void {
     for (const [index, block] of message.content.entries()) {
       if (block.type === "toolCall") {
-        // The state comes first, because the Agent Host replays parts in this order.
-        this.carry(block, index);
+        if (withStates) {
+          // The state comes first, because the Agent Host replays parts in this order.
+          this.reportState(this.entries.get(index)!);
+        }
+
         this.report(
           new LanguageModelToolCallPart(
             String(block["id"]),
@@ -320,18 +461,27 @@ export class ResponseWriter {
    * because VS Code would only show an empty answer.
    */
   private finish(reply: AssistantMessage): void {
-    const note = isCutOff(reply) ? cutOffNote(reply, this.ownLimit) : undefined;
-    const message = note === undefined ? reply : withNote(reply, note);
-    // This needs the reply as it came, because `shown` and `entries` go by the positions
-    // of its blocks. Without the tool calls, the blocks after them have others.
+    this.followMoves(reply);
     this.forgetDiscarded(reply);
-    this.finishBlocks(reply, reply.content.length);
+    this.finishBlocks(reply, reply.content.length, true);
+    const note = cutOffNote(reply, this.ownLimit);
 
     if (note !== undefined) {
       this.show("text", reply.content.length, note);
     }
 
-    this.reportCalls(message);
+    // From here on, the blocks can have other positions, because the note replaces tool calls.
+    const message = note === undefined ? reply : withNote(reply, note);
+
+    // The state of the whole reply needs the tool calls, but must come before them.
+    for (const [index, block] of message.content.entries()) {
+      if (block.type === "toolCall") {
+        this.entries.set(index, toEntry(block, index));
+      }
+    }
+
+    const hasWholeState = this.reportWholeReply();
+    this.reportCalls(message, !hasWholeState);
 
     if (!message.content.some((block) => block.type === "toolCall" || block.type === "image" || hasText(block))) {
       throw new GatewayError(emptyReplyReason(message));
@@ -347,25 +497,28 @@ export class ResponseWriter {
   }
 
   /**
-   * Remembers the state of a complete block. If VS Code would lose it, it is also attached to
-   * a thinking part without text, mainly for the Copilot harness. This happens again if the
-   * block has changed since.
+   * Remembers the state of a complete block, and passes it on. This happens again if the
+   * block has changed since, or has another place now.
    */
   private carry(block: WireBlock, index: number): void {
     const entry = toEntry(block, index);
     const isNew = !isDeepStrictEqual(this.entries.get(index), entry);
     this.entries.set(index, entry);
 
-    if (isNew && isOpaque(block)) {
-      // In Local chats, VS Code shows the thinking after an empty part as a new group (live,
-      // VS Code 1.151.1), so each block would be a group of its own.
-      // With a blank line instead, blocks that follow each other are one group, as in Copilot
-      // chats, and the heading of the next block starts on a new line.
-      // If there is no thinking before it, the blank line would appear as an empty group.
-      const value = this.harness === "Local" && this.endsWithThinking ? "\n\n" : "";
+    if (isNew) {
+      this.reportState(entry);
+    }
+  }
+
+  /**
+   * Attaches the state of a block to a thinking part without text, mainly for the Copilot
+   * harness, if VS Code would lose it otherwise.
+   */
+  private reportState(entry: ReplayEntry): void {
+    if (isOpaque(entry.block)) {
       this.reportThinking(
-        value,
-        index,
+        this.invisibleText(),
+        this.thinkingId(entry.index),
         thinkingMetadata({
           reply: this.reply,
           turn: this.turn!,
@@ -376,11 +529,39 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on thinking, with an id for its block. The Agent Host only keeps ids that
-   * start with `rs`, and joins neighboring parts with the same id.
+   * The text of a thinking part that only carries a state, so that VS Code shows nothing for
+   * it (all live, VS Code 1.151.1).
    */
-  private reportThinking(value: string, index: number, metadata?: Record<string, unknown>): void {
-    const part = thinkingPart(value, `rs_omp_${this.reply}_${index}`, metadata);
+  private invisibleText(): string | string[] {
+    // Right after other thinking, an empty text stays in the same group. Copilot adds line breaks
+    // to it, and only thanks to these, VS Code keeps the time of the next reply's thinking when
+    // the chat is reopened.
+    // Anywhere else, these line breaks can appear as an empty group. An empty list doesn't.
+    if (this.harness === "Copilot") {
+      return this.openThinkingId === undefined ? [] : "";
+    }
+
+    // In Local chats, the thinking after an empty part is a new group, so each block would be
+    // a group of its own.
+    // With a blank line instead, blocks that follow each other are one group, as in Copilot
+    // chats, and the heading of the next block starts on a new line.
+    // If there is no thinking before it, the blank line would appear as an empty group.
+    return this.harness === "Local" && this.openThinkingId !== undefined ? "\n\n" : "";
+  }
+
+  /**
+   * The id for the thinking of a block. The Agent Host only keeps ids that start with `rs`, and
+   * joins neighboring parts with the same id.
+   *
+   * New thinking has the same id as the discarded one at its place. With another one, it would
+   * lose its time when a Copilot chat is reopened (live), see `docs/architecture.md`.
+   */
+  private thinkingId(place: number | "reply"): string {
+    return `rs_omp_${this.reply}_${place}`;
+  }
+
+  private reportThinking(value: string | string[], id: string, metadata?: Record<string, unknown>): void {
+    const part = thinkingPart(value, id, metadata);
 
     if (part !== undefined) {
       this.report(part);
@@ -388,15 +569,20 @@ export class ResponseWriter {
   }
 
   /**
-   * Passes on an image that the model created, but only once.
-   * Another one in its place is new.
+   * Passes on an image that the model created, but not again if OMP has only moved it.
+   * So it goes by the number of equal images up to this place, because a reply can have the
+   * same one twice.
    */
-  private reportImage(block: WireBlock, index: number): void {
+  private reportImage(message: AssistantMessage, index: number): void {
+    const block = message.content[index]!;
     const [data, mimeType] = [nonEmptyString(block["data"]), nonEmptyString(block["mimeType"])];
-    const key = `${index} ${data}`;
+    const same = message.content
+      .slice(0, index + 1)
+      .filter((other) => other.type === "image" && other["data"] === data);
+    const reported = this.reportedImages.filter((other) => other === data);
 
-    if (data !== undefined && mimeType !== undefined && !this.reportedImages.has(key)) {
-      this.reportedImages.add(key);
+    if (data !== undefined && mimeType !== undefined && reported.length < same.length) {
+      this.reportedImages.push(data);
       this.report(LanguageModelDataPart.image(Buffer.from(data, "base64"), mimeType));
     }
   }
@@ -433,10 +619,36 @@ function emptyReplyReason(reply: AssistantMessage): string {
 }
 
 /**
- * The note for a reply that was cut off at the output limit. Returns `undefined` if it
- * needs none, because the caller wanted it short or it has no text that could look finished.
+ * Whether a block of the finished reply is the one that was already shown.
+ */
+function isSameBlock(block: WireBlock, shownBlock: ShownBlock): boolean {
+  const text = block[shownBlock.type];
+
+  // A block without any text can't have been shown. Without this check, it would look the
+  // same as thinking with only line breaks.
+  if (block.type !== shownBlock.type || text === "") {
+    return false;
+  }
+
+  // The line breaks that OMP adds to thinking can be in `shown` twice, so they don't count.
+  // This happens if the message of an event is newer than the event (see `StreamEvent`):
+  // `finishBlocks` takes them from the message, and `show` adds them again when their own
+  // event arrives.
+  // Other thinking can be there twice for the same reason, but only if two blocks of it
+  // arrive at the same time. It isn't recognized here.
+  return String(text).trimEnd() === shownBlock.text.trimEnd();
+}
+
+/**
+ * The note for a reply that was cut off at the output limit. Returns `undefined` if the
+ * reply is complete, if the caller wanted it short, or if it has no text that could look
+ * finished.
  */
 function cutOffNote(reply: AssistantMessage, ownLimit: boolean): string | undefined {
+  if (!isCutOff(reply)) {
+    return undefined;
+  }
+
   if (reply.content.some((block) => block.type === "toolCall")) {
     return `\n\n${CUT_CALL_NOTE}`;
   }

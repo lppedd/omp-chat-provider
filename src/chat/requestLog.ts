@@ -253,8 +253,8 @@ export class RequestLog {
 function thinkingBlocks(message: AssistantMessage): string {
   const blocks = message.content.filter((block) => block.type === "thinking" || block.type === "redactedThinking");
   // Redacted thinking never has a text, so it always counts.
-  // Blank text doesn't count, because VS Code can show it, as an empty group.
-  const withoutText = blocks.filter((block) => (block["thinking"] ?? "") === "").length;
+  // Blank text counts too, because `ResponseWriter` doesn't let it become an empty group.
+  const withoutText = blocks.filter((block) => nonEmptyString(block["thinking"]) === undefined).length;
   return withoutText === 0 ? `${blocks.length}` : `${blocks.length} (${withoutText} without text)`;
 }
 
@@ -300,7 +300,7 @@ function droppedThinking(message: AssistantMessage): string {
 function hiddenData(entries: readonly ReplayEntry[]): string {
   const hidden = entries.flatMap((entry) => {
     if (entry.block.type === "text") {
-      const { length: _, ...rest } = entry.block;
+      const { length: _length, start: _start, ...rest } = entry.block;
       return Object.keys(rest).length > 1 ? [rest] : [];
     }
 

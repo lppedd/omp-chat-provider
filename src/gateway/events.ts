@@ -116,8 +116,9 @@ export function parseStreamEvent(data: string): StreamEvent {
       const message = assistantMessage(event["partial"]);
       const ended = event["type"].endsWith("_end");
 
-      // The message can be newer than the event. If OMP has just found out that a text is
-      // thinking, `text_end` already comes with the thinking, whose own events follow.
+      // The message can be newer than the event, see `StreamEvent`. If OMP has just found
+      // out that a text is thinking, `text_end` already comes with the thinking, whose
+      // own events follow.
       // Without this check, the thinking would be shown twice (live, OMP 19.8.14).
       if (ended && event["type"] !== `${message.content[index]?.type.toLowerCase()}_end`) {
         return { type: "ignored" };

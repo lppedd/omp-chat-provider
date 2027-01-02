@@ -318,6 +318,8 @@ export interface StreamRequest {
  *
  * - `text_delta` and `thinking_delta` bring the next few characters of the block at `contentIndex`.
  * - `block` says that a block has started or `ended`. It carries the message as it is so far.
+ *   The message can be newer than the event, because the gateway only writes an event
+ *   when it sends it.
  * - `done` brings the complete message.
  * - `ignored` stands for events this extension has no use for, including unknown ones
  *   from newer gateways.

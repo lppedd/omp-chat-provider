@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+> ⚠️ **Start new chats after this update, and don't go on with older ones.** In chats from version 0.8.1 or earlier, some models,
+> such as those of OpenAI and Google, may no longer be able to use what they were thinking before their earlier answers. Your next message
+> can also cost more, because the provider's prompt cache may no longer fit. All models still see your messages and the answers themselves.
+
 - In Local chats, the details of a model in the model picker show its prices as a table. It also has those for reading and writing the
   provider's prompt cache, and the higher ones that some models have for requests with a lot of input. The text above the prices
   no longer repeats context sizes that VS Code shows itself.
@@ -10,7 +14,11 @@
   now, for example for credits that you can use for 12 months.
 - If an answer starts over, for example because the model repeated itself or the connection to ChatGPT broke, the model no longer gets the
   abandoned beginning with your next messages. You still see it in the chat. The same goes for thinking that a model writes as normal text. It still
-  appears as text first, but then only once as thinking, not twice.
+  appears as text first, but then only once as thinking, not twice. New thinking now usually starts on a line of its own, not right
+  after the last word of the abandoned one.
+- Fixed empty "Finished thinking" lines, for example if a model of OpenAI thought a second time without a visible text (Copilot chats), or with
+  models of Devin through CLIProxyAPI (all chats).
+- Fixed answers, or parts of them, that appeared twice, for example with models of Devin and Cursor.
 
 ## 0.8.1
 
