@@ -77,7 +77,8 @@ explains much of what follows.
   Agent Host merges neighbours with equal ids.
 - **New thinking has the id of the discarded thinking at the same place, and a blank line before it** (`show` in `src/chat/response.ts`). Without
   the blank line, VS Code shows both as one text, as in "Let meHm" (live in both harnesses). With another id, the new thinking would lose its time
-  when VS Code reopens a Copilot chat (live), see below.
+  when VS Code reopens a Copilot chat (live), see below. This only works if one block was discarded. After several, Local can show the new thinking
+  without a line break, and a reopened Copilot chat loses its time (both live).
 - **The state of a thinking block follows it in a part without text.** In Local chats, VS Code shows the thinking after an empty part as a new
   group, but in Copilot chats, blocks that follow each other are one group (both live). So in Local, this part has a blank line instead if
   there is thinking right before it. Without thinking before it, the blank line would appear as an empty group (live). All of this also goes for
@@ -162,7 +163,7 @@ explains much of what follows.
   `src/chat/response.ts`). VS Code can't take back or move the states of single blocks that it already has. If only these were left, because the
   saved copy is missing, the discarded thinking would go back to the model, and moved thinking would follow the answer (live). Claude doesn't
   accept a message that ends with thinking. The tool calls after it then have no states of their own: one at the place of discarded thinking
-  has the same id, so Copilot would only keep the state of this call (live).
+  has the same id, so Copilot would only keep the state of this call, and a discarded text would go back to the model (live).
 - **Copilot can merge several replies into one message** (source), if no message of the user and no tool result is between them. We have never
   seen it. With the length of all its text (`textLength`), which the state of each whole reply has, the reply can be cut out again and rebuilt
   by itself (`fromThinkingParts` in `src/chat/convert.ts`, tried with the mock gateway).
