@@ -3025,22 +3025,53 @@ describe("the chat provider", () => {
       expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
 
-    it("adds the id to names that occur twice, and offers a larger context window", async () => {
+    it("tells models with the same name apart", async () => {
+      const row = (provider: string, id: string, name: string) => ({
+        ...MODEL,
+        provider: provider,
+        id: id,
+        name: name,
+      });
       const models = await list(
-        MODEL,
-        {
-          ...MODEL,
-          id: "claude-test-2",
-          maxContextWindow: 1_000_000,
-        },
-        { ...MODEL, provider: "openrouter" },
+        // One provider has it twice.
+        row("cursor", "sol", "GPT-6 Sol"),
+        row("cursor", "sol-fast", "GPT-6 Sol"),
+        // Several providers have it, and one of them twice.
+        row("kilo", "moonshotai/k3", "Kimi K3"),
+        row("kilo", "moonshotai/k3-max", "Kimi K3"),
+        row("moonshot", "k3", "Kimi K3"),
+        // Several providers have it, even if they write it differently.
+        row("openai", "luna", "GPT-6 Luna"),
+        row("openai-codex", "luna", "GPT-6 Luna"),
+        row("venice", "luna", "gpt-6-luna"),
+        // No other model has it.
+        row("anthropic", "claude", "Claude"),
       );
-      expect(models.map((entry) => entry.name)).toEqual([
-        "Claude Test",
-        "Claude Test (claude-test-2)",
-        "Claude Test (claude-test)",
-      ]);
-      expect(models[1]).toMatchObject({
+      expect(Object.fromEntries(models.map((entry) => [entry.id, entry.name]))).toEqual({
+        "cursor/sol": "GPT-6 Sol (sol)",
+        "cursor/sol-fast": "GPT-6 Sol (sol-fast)",
+        "kilo/moonshotai/k3": "Kimi K3 (moonshotai/k3, kilo)",
+        "kilo/moonshotai/k3-max": "Kimi K3 (moonshotai/k3-max, kilo)",
+        "moonshot/k3": "Kimi K3 (moonshot)",
+        "openai/luna": "GPT-6 Luna (openai)",
+        "openai-codex/luna": "GPT-6 Luna (openai-codex)",
+        "venice/luna": "gpt-6-luna (venice)",
+        "anthropic/claude": "Claude",
+      });
+    });
+
+    it("sorts models by the name that VS Code shows", async () => {
+      const models = await list(
+        { ...MODEL, name: "B" },
+        { ...MODEL, provider: "openrouter", name: "A" },
+        { ...MODEL, provider: "openai", name: "A" },
+      );
+      expect(models.map((entry) => entry.name)).toEqual(["A (openai)", "A (openrouter)", "B"]);
+    });
+
+    it("offers a larger context window", async () => {
+      const [model] = await list({ ...MODEL, maxContextWindow: 1_000_000 });
+      expect(model).toMatchObject({
         maxInputTokens: 936_000,
         configurationSchema: { properties: { contextSize: { enum: [136_000, 936_000], default: 136_000 } } },
       });

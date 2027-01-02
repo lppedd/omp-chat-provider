@@ -10,6 +10,9 @@
   provider's prompt cache, and the higher ones that some models have for requests with a lot of input. The text above the prices
   no longer repeats context sizes that VS Code shows itself.
 - VS Code's **Language Models** page and the list for the utility models also show the usual prices for the prompt cache.
+- If several providers have a model with the same name, the name now also says the provider, such as "GPT-6 Luna (openai)" and
+  "GPT-6 Luna (openai-codex)". Before, they looked the same in the model picker. Custom agents and settings that name such a model need
+  the new name, such as `GPT-6 Luna (openai) (omp-chat-provider)` for Local chats. Your utility models stay set.
 - The quotas now show the year of a date that isn't in the current year. Before, "expires Dec 25, 20:45" could mean today or a year from
   now, for example for credits that you can use for 12 months.
 - If an answer starts over, for example because the model repeated itself or the connection to ChatGPT broke, the model no longer gets the
