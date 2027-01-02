@@ -132,8 +132,9 @@ export interface ReplayState {
   readonly textLength?: number;
 
   /**
-   * Whether OMP has discarded all of the text, and the user stopped the reply before the
-   * new answer had any. `fit` then prefers another reply that looks the same.
+   * Whether OMP has discarded all of the text,
+   * and the reply was stopped or failed before the new answer had any.
+   * `fit` then prefers another reply that looks the same.
    */
   readonly abandoned?: true;
 
