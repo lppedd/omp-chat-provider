@@ -306,10 +306,14 @@ The copy is not encrypted. Copilot keeps the same reasoning in its own `events.j
 - **If several models have the same name, the provider, the id or both are added to it** (`distinctName` in `src/chat/models.ts`). The rows of the
   model picker don't show our `detail`, which has the provider (live). Our description has it too, but Copilot chats don't show that. The
   picker cuts off long names, so an id may not be readable to its end (live).
-- **The name of a model can therefore change**, when the user signs in to another provider. Open chats go on with the same model in both harnesses
-  (live), because VS Code refers to it by id. But custom agents and settings such as `chat.planAgent.defaultModel` can name a model as
-  `<name> (omp-chat-provider)`. With the old name, Local uses the chat's selected model without a word (live). In Local, the system prompt for
-  Claude also has the name (live), so an open chat then loses most of the prompt cache once (not measured).
+- **The name of a model can therefore change**, for example when the user signs in to another provider. Open chats go on with the same model in
+  both harnesses (live), because VS Code refers to it by id.
+- **Custom agents and some settings refer to a model by its name**, such as `chat.planAgent.defaultModel`. In Local, they name it as
+  `<name> (omp-chat-provider)`, and agents in Copilot chats as `<name> (agent-host-copilotcli)` (live). If no model has this name, the chat keeps
+  the selected one and doesn't say so. Only VS Code's log has a warning (live), and the editor of the agent's file (source).
+- **In Local, most system prompts contain the name of the model** (live). Those of newer GPT models in Agent mode don't. When the name changes, an
+  open chat therefore loses most of the prompt cache once (not measured). With the provider in its name, a model of GitHub Copilot can also have
+  `github-copilot` there. `removeCopilotMentions` leaves it, as it does with the rest of the name.
 - **The Local harness picks its system prompt by a model's `family`** (live). It recognizes Claude, GPT and Grok only at the start of the name, so
   `modelFamily` removes the maker and region that Bedrock and others put in front. MiniMax, Kimi, GLM 4.6 and GLM 4.7 are also found behind them
   (source). Venice writes `gpt-56` for GPT-5.6, which therefore gets the prompt for GPT-6, as other GPT models do that VS Code doesn't know (live).

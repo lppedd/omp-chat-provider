@@ -3025,7 +3025,7 @@ describe("the chat provider", () => {
       expect(client.logs.at(-1)).toMatch(/Missing or invalid: anthropic\/\? \(id\), a row that is not an object\.$/);
     });
 
-    it("tells models with the same name apart, and sorts them", async () => {
+    it("tells models with the same name apart", async () => {
       const row = (provider: string, id: string, name: string) => ({
         ...MODEL,
         provider: provider,
@@ -3044,19 +3044,29 @@ describe("the chat provider", () => {
         row("openai", "luna", "GPT-6 Luna"),
         row("openai-codex", "luna", "GPT-6 Luna"),
         row("venice", "luna", "gpt-6-luna"),
+        // No other model has it.
         row("anthropic", "claude", "Claude"),
       );
-      expect(models.map((entry) => entry.name)).toEqual([
-        "Claude",
-        "GPT-6 Luna (openai-codex)",
-        "GPT-6 Luna (openai)",
-        "GPT-6 Sol (sol-fast)",
-        "GPT-6 Sol (sol)",
-        "gpt-6-luna (venice)",
-        "Kimi K3 (moonshot)",
-        "Kimi K3 (moonshotai/k3-max, kilo)",
-        "Kimi K3 (moonshotai/k3, kilo)",
-      ]);
+      expect(Object.fromEntries(models.map((entry) => [entry.id, entry.name]))).toEqual({
+        "cursor/sol": "GPT-6 Sol (sol)",
+        "cursor/sol-fast": "GPT-6 Sol (sol-fast)",
+        "kilo/moonshotai/k3": "Kimi K3 (moonshotai/k3, kilo)",
+        "kilo/moonshotai/k3-max": "Kimi K3 (moonshotai/k3-max, kilo)",
+        "moonshot/k3": "Kimi K3 (moonshot)",
+        "openai/luna": "GPT-6 Luna (openai)",
+        "openai-codex/luna": "GPT-6 Luna (openai-codex)",
+        "venice/luna": "gpt-6-luna (venice)",
+        "anthropic/claude": "Claude",
+      });
+    });
+
+    it("sorts models by the name that VS Code shows", async () => {
+      const models = await list(
+        { ...MODEL, name: "B" },
+        { ...MODEL, provider: "openrouter", name: "A" },
+        { ...MODEL, provider: "openai", name: "A" },
+      );
+      expect(models.map((entry) => entry.name)).toEqual(["A (openai)", "A (openrouter)", "B"]);
     });
 
     it("offers a larger context window", async () => {

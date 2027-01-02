@@ -76,8 +76,8 @@ interface TokenLimits {
 }
 
 /**
- * Converts OMP's catalog into models for VS Code, sorted by name. If several have the same
- * one, `distinctName` adds what tells them apart.
+ * Converts OMP's catalog into models for VS Code, sorted by name. If several models have
+ * the same name, `distinctName` adds what tells them apart.
  */
 export function toOmpModels(models: readonly GatewayModel[]): OmpModel[] {
   return [...Map.groupBy(models, nameKey).values()]
@@ -86,36 +86,36 @@ export function toOmpModels(models: readonly GatewayModel[]): OmpModel[] {
 }
 
 /**
- * Models with the same key look the same in the model picker, or nearly so: some providers
- * write a name with other capital letters, or with hyphens instead of spaces.
+ * Models with the same key count as models with the same name.
+ * Some providers write a name with other capital letters, or with hyphens instead of spaces.
+ * In the model picker, such names look nearly the same.
  */
 function nameKey(model: GatewayModel): string {
   return model.name.toLowerCase().replace(/[\s-]+/g, " ");
 }
 
 /**
- * The name of a model. If others have the same one, what tells them apart is added:
+ * The name of a model in VS Code. If several models have the same name, what tells them
+ * apart is added:
  *
- * - The provider, if other providers have the name too.
  * - The model's id, if its own provider has the name more than once.
+ * - The provider, if other providers have the name too.
  *
  * ```
  * Kimi K3 (moonshot)
  * Kimi K3 (kimi-k3-max, cursor)
  * ```
  *
- * It has to be in the name, because the rows of the model picker don't show `detail`.
+ * The provider is also in `detail`, but the rows of the model picker don't show that.
  *
  * `sameName` has all models with this name, including the model itself.
  */
 function distinctName(model: GatewayModel, sameName: readonly GatewayModel[]): string {
-  const ofProvider = sameName.filter((other) => other.provider === model.provider);
+  const needsId = sameName.filter((other) => other.provider === model.provider).length > 1;
+  const needsProvider = sameName.some((other) => other.provider !== model.provider);
   // The picker cuts off long names, so the id comes first. After the provider, it would
   // often be cut off, and the models of one provider would look the same again.
-  const additions = [
-    ...(ofProvider.length > 1 ? [model.id] : []),
-    ...(ofProvider.length < sameName.length ? [model.provider] : []),
-  ];
+  const additions = [...(needsId ? [model.id] : []), ...(needsProvider ? [model.provider] : [])];
   return additions.length === 0 ? model.name : `${model.name} (${additions.join(", ")})`;
 }
 
